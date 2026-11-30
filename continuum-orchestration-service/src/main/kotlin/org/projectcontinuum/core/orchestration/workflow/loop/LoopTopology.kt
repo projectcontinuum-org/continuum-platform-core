@@ -7,8 +7,8 @@ import org.projectcontinuum.core.commons.model.LoopNode
  * The loop structure of one workflow run, built once from the model. Pure and immutable, so it is safe in
  * Temporal workflow code: every answer depends only on the model, and lists keep `nodes`/`edges` order.
  *
- * Membership follows `Node.parentNode`. The run's workflow passed the validator, so parents name loops and chains have
- * no cycle; defensively, a `parentNode` that is unknown, names a non-loop or closes a cycle is ignored (the node is
+ * Membership follows `Node.parentId`. The run's workflow passed the validator, so parents name loops and chains have
+ * no cycle; defensively, a `parentId` that is unknown, names a non-loop or closes a cycle is ignored (the node is
  * treated as top level), so this class never loops forever.
  */
 class LoopTopology private constructor(
@@ -30,8 +30,8 @@ class LoopTopology private constructor(
     fun of(workflow: ContinuumWorkflowModel): LoopTopology {
       val loopIds = workflow.nodes.filter { node -> LoopNode.isLoop(node = node) }.map { node -> node.id }.toSet()
       val candidateParents = workflow.nodes
-        .filter { node -> node.parentNode != null && node.parentNode in loopIds }
-        .associate { node -> node.id to node.parentNode!! }
+        .filter { node -> node.parentId != null && node.parentId in loopIds }
+        .associate { node -> node.id to node.parentId!! }
       return LoopTopology(
         nodeIdsInOrder = workflow.nodes.map { node -> node.id },
         edges = workflow.edges,

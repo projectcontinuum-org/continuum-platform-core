@@ -194,7 +194,7 @@ class FlowVariableLoopCarryCasesTest {
       width = 1,
       height = 1,
       selected = false,
-      parentNode = parent
+      parentId = parent
     )
   }
 

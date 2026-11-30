@@ -4,7 +4,7 @@ package org.projectcontinuum.core.commons.model
  * Constants of the built-in Loop node: a box around member nodes that the orchestrator re-runs while a condition holds.
  *
  * A loop is an ordinary entry of [ContinuumWorkflowModel.nodes] with React Flow `type` [NODE_TYPE] and
- * `data.nodeModel` [NODE_MODEL]. Its members point at it with [ContinuumWorkflowModel.Node.parentNode]. It has no ports
+ * `data.nodeModel` [NODE_MODEL]. Its members point at it with [ContinuumWorkflowModel.Node.parentId]. It has no ports
  * and no activity: the orchestration service registers it (task queue marker
  * [org.projectcontinuum.core.commons.constant.TaskQueues.BUILTIN_NO_ACTIVITY]) and runs it itself.
  */

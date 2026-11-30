@@ -71,7 +71,7 @@ class WorkflowSpecLoopTest {
   private fun messages(errors: List<McpWorkflowIssue>) = errors.joinToString(separator = "\n") { issue -> issue.message }
 
   private fun assertInside(member: ContinuumWorkflowModel.Node, box: ContinuumWorkflowModel.Node) {
-    assertEquals(box.id, member.parentNode)
+    assertEquals(box.id, member.parentId)
     assertTrue(member.position.x >= 0.0 && member.position.y >= 0.0, "${member.id} at ${member.position}")
     assertTrue(member.position.x + member.width <= box.width, "${member.id} exceeds the width of ${box.id}")
     assertTrue(member.position.y + member.height <= box.height, "${member.id} exceeds the height of ${box.id}")
@@ -149,7 +149,7 @@ class WorkflowSpecLoopTest {
     val nodesById = workflow.nodes.associateBy { node -> node.id }
     val loop = nodesById.getValue("L")
     assertEquals(LoopNode.NODE_TYPE, loop.type)
-    assertNull(loop.parentNode)
+    assertNull(loop.parentId)
     assertEquals(false, loop.data.collapsed)
     assertEquals(LoopNode.NODE_MODEL, loop.data.nodeModel)
     assertEquals(LoopNodeDescriptor.defaultProperties + mapOf("maxIterations" to 5), loop.data.properties)
@@ -159,7 +159,7 @@ class WorkflowSpecLoopTest {
       assertNull(member.data.collapsed)
       assertInside(member = member, box = loop)
     }
-    assertNull(nodesById.getValue("write").parentNode)
+    assertNull(nodesById.getValue("write").parentId)
     assertEquals(
       listOf("fetch", "parse", "append").map { memberId -> nodesById.getValue(memberId).position.x },
       listOf(60.0, 390.0, 720.0),

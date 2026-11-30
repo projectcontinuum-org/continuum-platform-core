@@ -13,7 +13,7 @@ import tools.jackson.module.kotlin.jacksonObjectMapper
 import tools.jackson.module.kotlin.readValue
 
 /**
- * Loop fields of the workflow model: `Node.parentNode` and `NodeData.collapsed` are optional, a workflow
+ * Loop fields of the workflow model: `Node.parentId` and `NodeData.collapsed` are optional, a workflow
  * without them parses and serializes as before, a workflow with them round-trips unchanged, and editor-only React Flow
  * fields are ignored. Uses the Jackson 3 Kotlin mapper, the family the api-server reads HTTP bodies with.
  */
@@ -58,31 +58,31 @@ class ContinuumWorkflowModelLoopFieldsTest {
 
     val workflow = objectMapper.readValue<ContinuumWorkflowModel>(json)
     val node = workflow.nodes.single()
-    assertNull(node.parentNode)
+    assertNull(node.parentId)
     assertNull(node.data.collapsed)
 
     val serializedNode = nodeTree(json = objectMapper.writeValueAsString(workflow), nodeId = "a")
-    assertFalse(serializedNode.has("parentNode"), "a null parentNode is omitted, so loop-free workflows are unchanged")
+    assertFalse(serializedNode.has("parentId"), "a null parentId is omitted, so loop-free workflows are unchanged")
     assertFalse(serializedNode.get("data").has("collapsed"), "a null collapsed flag is omitted")
   }
 
   @Test
-  fun `a workflow with a loop and a member round-trips parentNode and collapsed unchanged`() {
+  fun `a workflow with a loop and a member round-trips parentId and collapsed unchanged`() {
     val loopJson = nodeJson(
       id = "loop-1",
       type = LoopNode.NODE_TYPE,
       nodeModel = LoopNode.NODE_MODEL,
       extraDataFields = """, "collapsed": true"""
     )
-    val memberJson = nodeJson(id = "fetch", extraNodeFields = """, "parentNode": "loop-1"""")
+    val memberJson = nodeJson(id = "fetch", extraNodeFields = """, "parentId": "loop-1"""")
     val json = workflowJson(loopJson, memberJson)
 
     val workflow = objectMapper.readValue<ContinuumWorkflowModel>(json)
     val loop = workflow.nodes.first { node -> node.id == "loop-1" }
     val member = workflow.nodes.first { node -> node.id == "fetch" }
     assertEquals(true, loop.data.collapsed)
-    assertNull(loop.parentNode)
-    assertEquals("loop-1", member.parentNode)
+    assertNull(loop.parentId)
+    assertEquals("loop-1", member.parentId)
     assertNull(member.data.collapsed)
     assertTrue(LoopNode.isLoop(node = loop))
     assertFalse(LoopNode.isLoop(node = member))
@@ -94,7 +94,7 @@ class ContinuumWorkflowModelLoopFieldsTest {
     )
     assertEquals(
       objectMapper.readTree("\"loop-1\""),
-      nodeTree(json = serialized, nodeId = "fetch").get("parentNode")
+      nodeTree(json = serialized, nodeId = "fetch").get("parentId")
     )
     assertEquals(workflow, objectMapper.readValue<ContinuumWorkflowModel>(serialized), "a second round trip is stable")
   }
@@ -103,7 +103,7 @@ class ContinuumWorkflowModelLoopFieldsTest {
   fun `editor-only React Flow fields on a node and in its data are ignored`() {
     val memberJson = nodeJson(
       id = "fetch",
-      extraNodeFields = """, "parentNode": "loop-1", "extent": "parent", "expandParent": true, "zIndex": 3, "style": {"width": 520}""",
+      extraNodeFields = """, "parentId": "loop-1", "extent": "parent", "expandParent": true, "zIndex": 3, "style": {"width": 520}""",
       extraDataFields = """, "someFutureEditorFlag": {"nested": [1, 2]}"""
     )
     val json = workflowJson(memberJson)
@@ -114,7 +114,7 @@ class ContinuumWorkflowModelLoopFieldsTest {
 
     val workflow = strictMapper.readValue<ContinuumWorkflowModel>(json)
 
-    assertEquals("loop-1", workflow.nodes.single().parentNode)
+    assertEquals("loop-1", workflow.nodes.single().parentId)
   }
 
   @Test

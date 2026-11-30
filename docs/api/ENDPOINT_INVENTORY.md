@@ -38,7 +38,7 @@ Conventions for the spec itself are in [CONVENTIONS.md](CONVENTIONS.md).
   finished). **Port data status**: SUCCESS, FAILED, WARNING.
 - **Workflow nodes and loops** (`WorkflowNode`, `NodeData`). `type` is the React Flow node type: `BaseNode` for
   registered nodes, `Loop` for a loop box, whose `data.nodeModel` is `org.projectcontinuum.core.builtin.Loop`. A node
-  inside a loop has optional `parentNode` = id of its innermost loop, and its `position` is relative to that loop. The
+  inside a loop has optional `parentId` = id of its innermost loop, and its `position` is relative to that loop. The
   loop's `data.collapsed` (optional boolean) is editor state. Both fields are omitted when unset, so loop-free
   workflows are unchanged. Unknown properties of a node or its `data` (editor-only React Flow fields such as `extent`,
   `style`, `zIndex`) are ignored, not rejected. The api-server stores and returns these fields as sent (start body,
@@ -77,7 +77,7 @@ is not part of the OpenAPI spec.
 - **Body.** `ContinuumWorkflowModel` (`id`, `name` required; `active`, `nodes`, `edges` default). `name` becomes the
   run's `workflowUri` and the `Continuum:WorkflowFileName` search attribute, so it must be a valid URI
   (`URI.create`). Node `propertiesSchema`, `inputs`, `outputs` from the body are ignored for validation: the registry
-  decides. Nodes may carry the optional loop fields `parentNode` and `data.collapsed` (see "Workflow nodes and loops");
+  decides. Nodes may carry the optional loop fields `parentId` and `data.collapsed` (see "Workflow nodes and loops");
   unknown node fields are ignored.
 - **Validation.** Shared `WorkflowValidator`, `RUN` mode: unique node ids, every `data.nodeModel` registered, edge
   endpoints and ports exist, no self or duplicate edges, one edge per input port, no cycles, properties valid against
@@ -85,7 +85,7 @@ is not part of the OpenAPI spec.
   node definition must not start with `$` (reserved for system keys such as `$error` and `$variable`). All errors are
   collected.
   - Loops (each one error, client-visible texts): `type: "Loop"` without the loop `nodeModel` or the reverse ("Node 'k':
-    type 'Loop' is only for the built-in loop ..." / "... needs type 'Loop', not '...'"); a `parentNode` that is not a
+    type 'Loop' is only for the built-in loop ..." / "... needs type 'Loop', not '...'"); a `parentId` that is not a
     node ("... its parent 'p' is not a node of this workflow ...") or not a loop ("... is not a loop ..."); a parent chain
     that is a cycle ("Node 'k': its parent chain 'k' -> 'L' -> 'k' is a cycle ..."); an edge whose source or target is
     a loop ("Edge ...: 'L' is a loop. A loop has no ports; connect the nodes inside it instead.", `edge` set); a path

@@ -99,7 +99,7 @@
             "width": 224,
             "height": 100,
             "selected": false,
-            "parentNode": "L",
+            "parentId": "L",
             "extent": "parent"
         },
         {
@@ -134,7 +134,7 @@
             "width": 224,
             "height": 100,
             "selected": false,
-            "parentNode": "L",
+            "parentId": "L",
             "extent": "parent"
         },
         {
@@ -169,7 +169,7 @@
             "width": 224,
             "height": 100,
             "selected": false,
-            "parentNode": "L",
+            "parentId": "L",
             "extent": "parent"
         },
         {

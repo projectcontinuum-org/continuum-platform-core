@@ -92,7 +92,7 @@ class WorkflowSpecBuilder(
     /**
      * One node of the built workflow: the registry [registered] data with the spec properties merged over the
      * defaults (a null value removes the default). A loop gets type `Loop`, its box size and `collapsed = false`; a
-     * member gets `parentNode` and a position relative to its loop.
+     * member gets `parentId` and a position relative to its loop.
      */
     private fun workflowNode(
         specNode: McpWorkflowSpecNode,
@@ -119,7 +119,7 @@ class WorkflowSpecBuilder(
             selected = false,
             positionAbsolute = placement.absolutePosition,
             dragging = false,
-            parentNode = specNode.parent
+            parentId = specNode.parent
         )
     }
 }

@@ -92,7 +92,7 @@ class WorkflowDagExecutor(
         // Start the activity asynchronously, catching ActivityFailure to treat it as a node error
         Pair(node, Async.function {
           try {
-            // Workers never see the loop fields (parentNode, collapsed): see NodeDispatchPayload
+            // Workers never see the loop fields (parentId, collapsed): see NodeDispatchPayload
             nodeIdToActivityMap[node.id]!!.run(NodeDispatchPayload.of(node = node), nodeInputs)
           } catch (e: ActivityFailure) {
             if (e.cause is CanceledFailure) {
