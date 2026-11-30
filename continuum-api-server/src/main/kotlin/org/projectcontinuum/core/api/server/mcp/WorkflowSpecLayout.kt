@@ -13,7 +13,7 @@ import org.projectcontinuum.core.commons.model.ContinuumWorkflowModel
  *
  * A loop box holds its members with [LOOP_SIDE_PADDING] on the left, right and bottom and a [LOOP_HEADER_HEIGHT]
  * header on top, and is at least [LOOP_MIN_WIDTH] x [LOOP_MIN_HEIGHT] (the editor's default size). A member's position
- * is relative to its loop, as React Flow expects for `parentNode`; [Placement.absolutePosition] is the canvas
+ * is relative to its loop, as React Flow expects for `parentId`; [Placement.absolutePosition] is the canvas
  * position. [Result.orderedKeys] keeps the spec order but moves every loop in front of its first member, because
  * React Flow needs a parent before its children.
  *

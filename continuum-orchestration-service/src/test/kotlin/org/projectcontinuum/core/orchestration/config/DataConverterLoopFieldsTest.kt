@@ -13,7 +13,7 @@ import kotlin.test.assertNull
 
 /**
  * Loop fields through the Temporal data converter the orchestration service registers: the mapper from
- * [DataConverterConfig] round-trips `Node.parentNode` and `NodeData.collapsed`, omits them when null (so a stripped
+ * [DataConverterConfig] round-trips `Node.parentId` and `NodeData.collapsed`, omits them when null (so a stripped
  * node reaches a worker built on an older commons without them), and ignores editor-only node fields.
  */
 class DataConverterLoopFieldsTest {
@@ -28,7 +28,7 @@ class DataConverterLoopFieldsTest {
     collapsed = collapsed
   )
 
-  private fun node(id: String, type: String, data: ContinuumWorkflowModel.NodeData, parentNode: String? = null) =
+  private fun node(id: String, type: String, data: ContinuumWorkflowModel.NodeData, parentId: String? = null) =
     ContinuumWorkflowModel.Node(
       id = id,
       type = type,
@@ -37,7 +37,7 @@ class DataConverterLoopFieldsTest {
       width = 224,
       height = 100,
       selected = false,
-      parentNode = parentNode
+      parentId = parentId
     )
 
   private fun payloadJson(value: Any): String {
@@ -56,13 +56,13 @@ class DataConverterLoopFieldsTest {
   }
 
   @Test
-  fun `parentNode and collapsed round-trip through the Temporal data converter`() {
+  fun `parentId and collapsed round-trip through the Temporal data converter`() {
     val loop = node(
       id = "loop-1",
       type = LoopNode.NODE_TYPE,
       data = nodeData(nodeModel = LoopNode.NODE_MODEL, collapsed = true)
     )
-    val member = node(id = "fetch", type = "BaseNode", data = nodeData(nodeModel = "org.test.Step"), parentNode = "loop-1")
+    val member = node(id = "fetch", type = "BaseNode", data = nodeData(nodeModel = "org.test.Step"), parentId = "loop-1")
     val workflow = ContinuumWorkflowModel(id = "wf", name = "loops.cwf", nodes = listOf(loop, member))
 
     val payload = dataConverter.toPayload(workflow).get()
@@ -70,7 +70,7 @@ class DataConverterLoopFieldsTest {
 
     assertEquals(workflow, restored)
     assertEquals(true, restored.nodes.first { candidate -> candidate.id == "loop-1" }.data.collapsed)
-    assertEquals("loop-1", restored.nodes.first { candidate -> candidate.id == "fetch" }.parentNode)
+    assertEquals("loop-1", restored.nodes.first { candidate -> candidate.id == "fetch" }.parentId)
   }
 
   @Test
@@ -79,7 +79,7 @@ class DataConverterLoopFieldsTest {
 
     val json = payloadJson(value = plainNode)
 
-    assertFalse(json.contains("parentNode"), json)
+    assertFalse(json.contains("parentId"), json)
     assertFalse(json.contains("collapsed"), json)
   }
 
@@ -90,14 +90,14 @@ class DataConverterLoopFieldsTest {
         "id": "fetch", "type": "BaseNode", "position": {"x": 1.0, "y": 2.0},
         "data": {"description": "d", "title": "t", "nodeModel": "org.test.Step", "editorOnly": 1},
         "width": 224, "height": 100, "selected": false,
-        "parentNode": "loop-1", "extent": "parent", "expandParent": true, "zIndex": 3, "style": {"width": 520}
+        "parentId": "loop-1", "extent": "parent", "expandParent": true, "zIndex": 3, "style": {"width": 520}
       }], "edges": []}
     """.trimIndent()
 
     val restored = fromJson(json = json)
 
     val restoredNode = restored.nodes.single()
-    assertEquals("loop-1", restoredNode.parentNode)
+    assertEquals("loop-1", restoredNode.parentId)
     assertNull(restoredNode.data.collapsed)
   }
 }

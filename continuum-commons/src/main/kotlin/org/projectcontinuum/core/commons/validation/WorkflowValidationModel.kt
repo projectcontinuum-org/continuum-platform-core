@@ -24,7 +24,7 @@ enum class ValidationMode { AUTHORING, RUN }
 /**
  * A node to check. [key] identifies it in edges, [nodeId] is the registered node id, [embedded] is the definition the
  * client sent (RUN only). [type] is the React Flow node type when the caller has one (`BaseNode`, `Loop`); [parent] is
- * the key of the loop the node is directly inside (`Node.parentNode`), null at the top level.
+ * the key of the loop the node is directly inside (`Node.parentId`), null at the top level.
  */
 data class GraphNode(
   val key: String?,

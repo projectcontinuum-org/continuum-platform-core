@@ -90,7 +90,7 @@ class WorkflowControllerGraphValidationTest {
   )
 
   private fun memberNode(id: String, parent: String) = """
-    {"id": "$id", "type": "BaseNode", "parentNode": "$parent", "extent": "parent", "position": {"x": 40, "y": 60},
+    {"id": "$id", "type": "BaseNode", "parentId": "$parent", "extent": "parent", "position": {"x": 40, "y": 60},
      "width": 1, "height": 1, "selected": false,
      "data": {"title": "t", "description": "", "nodeModel": "org.test.Step", "properties": {"width": 1}}}
   """.trimIndent()

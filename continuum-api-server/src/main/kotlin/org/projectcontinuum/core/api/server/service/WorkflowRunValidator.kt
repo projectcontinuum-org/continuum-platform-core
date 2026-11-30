@@ -64,7 +64,7 @@ class WorkflowRunValidator(
           properties = node.data.properties,
           embedded = node.data,
           type = node.type,
-          parent = node.parentNode
+          parent = node.parentId
         )
       },
       edges = workflow.edges.map { edge ->

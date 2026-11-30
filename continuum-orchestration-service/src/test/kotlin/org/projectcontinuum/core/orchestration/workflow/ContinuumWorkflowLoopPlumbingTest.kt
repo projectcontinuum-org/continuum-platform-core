@@ -169,13 +169,13 @@ class ContinuumWorkflowLoopPlumbingTest {
   }
 
   @Test
-  fun `members are dispatched without parentNode and collapsed`() {
+  fun `members are dispatched without parentId and collapsed`() {
     newEnv().use { env ->
       runFixture(env = env)
 
       memberIds.forEach { memberId ->
         val received = env.fakeNodeActivity.receivedNodes.getValue(memberId)
-        assertNull(received.parentNode, "$memberId must not carry parentNode to the worker")
+        assertNull(received.parentId, "$memberId must not carry parentId to the worker")
         assertNull(received.data.collapsed, "$memberId must not carry collapsed to the worker")
       }
       assertEquals(listOf("seed", "fetch", "parse", "append", "write"), env.fakeNodeActivity.invokedNodeIds.toList())

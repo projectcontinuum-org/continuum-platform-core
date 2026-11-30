@@ -100,7 +100,7 @@ data class ContinuumWorkflowModel @JsonCreator constructor(
    * A node of the workflow. Unknown properties are ignored, so editor-only React Flow fields (`extent`, `expandParent`,
    * `style`, `zIndex`, ...) never break a start or a dispatch.
    *
-   * [parentNode] and [NodeData.collapsed] are omitted from the JSON when null, so a workflow without loops serializes
+   * [parentId] and [NodeData.collapsed] are omitted from the JSON when null, so a workflow without loops serializes
    * exactly as before and a worker built on an older commons never sees them.
    */
   @JsonIgnoreProperties(ignoreUnknown = true)
@@ -130,13 +130,13 @@ data class ContinuumWorkflowModel @JsonCreator constructor(
     @param:JsonProperty("dragging") val dragging: Boolean? = null,
     @field:Schema(
       description = "Id of the innermost loop (`type: Loop`) this node is inside. `position` is then relative to that " +
-        "loop (React Flow `parentNode`). Absent for top-level nodes.",
+        "loop (React Flow `parentId`). Absent for top-level nodes.",
       requiredMode = Schema.RequiredMode.NOT_REQUIRED,
       nullable = true,
       example = "fetch-until-done"
     )
     @field:JsonInclude(JsonInclude.Include.NON_NULL)
-    @param:JsonProperty("parentNode") val parentNode: String? = null
+    @param:JsonProperty("parentId") val parentId: String? = null
   )
 
   @Schema(name = "CanvasPosition", description = "A point on the editor canvas, in pixels.")

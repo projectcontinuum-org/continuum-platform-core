@@ -2593,13 +2593,13 @@ components:
           description: "Node id, unique in the workflow. Edges and node outputs refer\
             \ to it."
           example: normalize
-        parentNode:
+        parentId:
           type:
           - string
           - "null"
           description: "Id of the innermost loop (`type: Loop`) this node is inside.\
-            \ `position` is then relative to that loop (React Flow `parentNode`).\
-            \ Absent for top-level nodes."
+            \ `position` is then relative to that loop (React Flow `parentId`). Absent\
+            \ for top-level nodes."
           example: fetch-until-done
         position:
           $ref: "#/components/schemas/CanvasPosition"

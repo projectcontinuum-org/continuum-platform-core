@@ -73,10 +73,10 @@ class LoopPlumbingTest {
     val dispatchedMember = NodeDispatchPayload.of(node = member)
     val dispatchedTopLevel = NodeDispatchPayload.of(node = topLevel)
 
-    assertNull(dispatchedMember.parentNode)
+    assertNull(dispatchedMember.parentId)
     assertNull(dispatchedMember.data.collapsed)
-    assertEquals(member.copy(parentNode = null, data = member.data.copy(collapsed = null)), dispatchedMember)
-    assertEquals("L", member.parentNode, "the run's own model keeps its loop fields")
+    assertEquals(member.copy(parentId = null, data = member.data.copy(collapsed = null)), dispatchedMember)
+    assertEquals("L", member.parentId, "the run's own model keeps its loop fields")
     assertSame(topLevel, dispatchedTopLevel)
   }
 

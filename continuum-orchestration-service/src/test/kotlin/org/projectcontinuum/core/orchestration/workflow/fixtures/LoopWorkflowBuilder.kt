@@ -32,7 +32,7 @@ class LoopWorkflowBuilder {
       width = 520,
       height = 320,
       selected = false,
-      parentNode = parent
+      parentId = parent
     )
   }
 
@@ -69,6 +69,6 @@ class LoopWorkflowBuilder {
     width = 224,
     height = 100,
     selected = false,
-    parentNode = parent
+    parentId = parent
   )
 }
