@@ -251,17 +251,25 @@ and any other Temporal failure to 500. A delete that fails in Temporal keeps the
 
 ### GET /api/v1/node-explorer/children — one level of the node palette
 
-- **Callers.** Workbench node explorer, jsonforms playground, system tests.
+- **Callers.** Workbench node explorer, jsonforms playground, system tests; the MCP category-listing tool follows it.
 - **Identity.** Not user-scoped: every caller sees the same registry.
 - **Query.** `parentId` = category path (`Analytics/Text`), empty = root. Unknown path → empty list.
 - **200** `NodeExplorerTreeItem[]`: categories (`type: CATEGORY`, `hasChildren: true`, `id` = path) first, then nodes
   (`type: NODE`, `id` = node id = fully qualified class name, `nodeInfo` = registered `NodeData`).
+- **Visibility.** A node is listed only while its registration has not expired: `expires_at` is set and in the future
+  (database clock). A worker re-announces its nodes every interval (default 60 s) with a time to live (default 180 s),
+  so a node whose worker stopped disappears at most one time to live after its last announcement and returns when the
+  worker announces it again. A category is listed only while a listed node sits at any depth below it; a category
+  whose nodes have all expired is absent from its parent's list and its own path gives an empty list (not 404). A
+  registration without a time to live (a worker on an older SDK) has no expiry and is not listed. No row is deleted.
 
 ### GET /api/v1/node-explorer/search — search registered nodes
 
 - **Query.** `query` required (400 when missing; blank → `[]`). Case-insensitive substring of name, description,
   documentation or node id.
-- **200** tree of matches with their category ancestors (`children` filled). Not user-scoped.
+- **200** tree of matches with their category ancestors (`children` filled). Not user-scoped. Follows the same
+  visibility rule as `children`: expired nodes and nodes without an expiry are not matched, and only the categories on
+  the path of a matched node appear. The MCP search tool follows it.
 - **TODO:** `%` and `_` in `query` act as SQL LIKE wildcards (bound parameter, so no injection).
 
 ### GET /api/v1/node-explorer/nodes/{nodeId}/documentation — node docs
@@ -269,12 +277,16 @@ and any other Temporal failure to 500. A delete that fails in Temporal keeps the
 - **Callers.** Workbench `NodeExplorerService` (node docs tab), system tests.
 - **200** `text/markdown` documentation registered by the worker. **404** unknown node or no documentation (empty
   body before). Not user-scoped. Cached 30 s.
+- **Visibility.** Not affected by expiry: answers for a registered node that the palette and search do not list at the
+  moment.
 
 ### POST /api/v1/node-explorer/nodes/task-queues — resolve node ids to worker task queues
 
 - **Callers.** Orchestration `InitializeActivity` before dispatching nodes (no user header), system tests.
 - **Body.** JSON array of node ids. **200** `{nodeId: taskQueue}`; unknown ids are absent (the orchestrator retries).
   Not user-scoped. Read-only, idempotent.
+- **Visibility.** Not affected by expiry: a registered node that is not currently listed still resolves, so runs,
+  workflow start, validation and schedules keep working while a worker restarts.
 - **Built-in nodes.** The built-in Loop (`org.projectcontinuum.core.builtin.Loop`) is registered by the orchestration
   service at its start-up with the marker task queue `$builtin` (no Temporal queue, no activity). Asked for it, this
   endpoint returns `$builtin` like any stored queue; the orchestrator never asks, because a loop runs inside the

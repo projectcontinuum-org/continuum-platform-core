@@ -11,15 +11,18 @@ fun interface RetryScheduler {
 }
 
 /**
- * Registers one built-in node, retrying with the [policy]'s backoff until a send succeeds or the attempts are used up.
- * Each failed attempt is logged at WARN with the attempt count; the last one at ERROR, naming the node and the number
- * of attempts. Nothing is sent after a success. Every attempt reuses the same worker id and registration time, so the
- * registry sees one registration of this start.
+ * Registers one built-in node at start-up, retrying with the [policy]'s backoff until a send succeeds or the attempts
+ * are used up. Each failed attempt is logged at WARN with the attempt count; the last one at ERROR, naming the node and
+ * the number of attempts. Nothing is sent after a success. Every attempt reuses the same worker id and registration
+ * time, so the registry sees one registration of this start. The periodic [BuiltinNodeRegistrationHeartbeat] keeps
+ * announcing the node afterwards, so a node whose start-up attempts all failed still appears once a later heartbeat
+ * gets through.
  */
 class RetryingRegistration(
   private val definition: BuiltinNodeDefinition,
   private val workerId: String,
   private val registeredAt: Instant,
+  private val ttlSeconds: Int,
   private val sender: RegistrationSender,
   private val scheduler: RetryScheduler,
   private val policy: RegistrationRetryPolicy = RegistrationRetryPolicy(),
@@ -31,22 +34,33 @@ class RetryingRegistration(
     scheduleAttempt(attemptNumber = 1)
   }
 
+  /** Schedules the attempt with number [attemptNumber], waiting the policy's delay for that attempt first. */
   private fun scheduleAttempt(attemptNumber: Int) {
     scheduler.schedule(delay = policy.delayBeforeAttempt(attemptNumber = attemptNumber)) { attempt(attemptNumber = attemptNumber) }
   }
 
+  /** One attempt: send, and on failure either give up (last attempt) or schedule the next one. */
   private fun attempt(attemptNumber: Int) {
-    val result = sender.send(definition = definition, workerId = workerId, registeredAt = registeredAt)
+    // Try to send the registration.
+    val result = sender.send(
+      definition = definition,
+      workerId = workerId,
+      registeredAt = registeredAt,
+      ttlSeconds = ttlSeconds
+    )
+    // Success: nothing more to do, no further attempt is scheduled.
     if (result == RegistrationSendResult.Sent) {
       logger.info("Published built-in node registration '{}' (worker '{}', attempt {})", definition.nodeId, workerId, attemptNumber)
       return
     }
-    val reason = describe(result = result)
+    // Failure: keep the reason (and the exception, if any) for the log line.
+    val reason = result.describe()
     val failure = (result as? RegistrationSendResult.Failed)?.exception
+    // Last attempt used up: log at ERROR and stop retrying; the periodic heartbeat is the remaining way back.
     if (attemptNumber >= policy.maxAttempts) {
       logger.error(
-        "Built-in node registration '{}' failed after {} attempts ({}); the node is missing from the palette until the " +
-          "orchestration service is restarted",
+        "Built-in node registration '{}' failed after {} attempts ({}); the node is missing from the palette until a " +
+          "later periodic registration gets through",
         definition.nodeId,
         attemptNumber,
         reason,
@@ -54,6 +68,7 @@ class RetryingRegistration(
       )
       return
     }
+    // Attempts left: warn, tell how long the wait is, and schedule the next attempt.
     val nextDelay = policy.delayBeforeAttempt(attemptNumber = attemptNumber + 1)
     logger.warn(
       "Built-in node registration '{}' attempt {} of {} failed ({}); retrying in {} s",
@@ -64,11 +79,5 @@ class RetryingRegistration(
       nextDelay.toSeconds()
     )
     scheduleAttempt(attemptNumber = attemptNumber + 1)
-  }
-
-  private fun describe(result: RegistrationSendResult): String = when (result) {
-    is RegistrationSendResult.Failed -> result.exception.message ?: result.exception.javaClass.simpleName
-    RegistrationSendResult.NotAccepted -> "not accepted by the binder"
-    RegistrationSendResult.Sent -> "sent"
   }
 }

@@ -18,9 +18,16 @@ class RetryingRegistrationTest {
   private class FlakySender(private val failures: Int, private val refuse: Boolean = false) : RegistrationSender {
     val workerIds = mutableListOf<String>()
     val registeredAts = mutableListOf<Instant>()
+    val ttls = mutableListOf<Int>()
 
-    override fun send(definition: BuiltinNodeDefinition, workerId: String, registeredAt: Instant): RegistrationSendResult {
+    override fun send(
+      definition: BuiltinNodeDefinition,
+      workerId: String,
+      registeredAt: Instant,
+      ttlSeconds: Int
+    ): RegistrationSendResult {
       workerIds += workerId
+      ttls += ttlSeconds
       registeredAts += registeredAt
       if (workerIds.size > failures) return RegistrationSendResult.Sent
       return if (refuse) RegistrationSendResult.NotAccepted else RegistrationSendResult.Failed(exception = IllegalStateException("schema registry unreachable"))
@@ -38,6 +45,7 @@ class RetryingRegistrationTest {
     definition = BuiltinNodes.loop,
     workerId = "orchestration-fixed",
     registeredAt = Instant.EPOCH,
+    ttlSeconds = 180,
     sender = sender,
     scheduler = scheduler,
     logger = logger
@@ -74,7 +82,10 @@ class RetryingRegistrationTest {
       assertEquals(1, errors.size)
       assertEquals(4, warnings.size)
       val errorText = errors.single().formattedMessage
-      assertTrue(errorText.contains("org.projectcontinuum.core.builtin.Loop") && errorText.contains("5 attempts"), errorText)
+      assertTrue(
+        actual = errorText.contains(other = "org.projectcontinuum.core.builtin.Loop") && errorText.contains(other = "5 attempts"),
+        message = errorText
+      )
     }
   }
 
@@ -101,6 +112,20 @@ class RetryingRegistrationTest {
 
     assertEquals(setOf("orchestration-fixed"), sender.workerIds.toSet())
     assertEquals(setOf(Instant.EPOCH), sender.registeredAts.toSet())
+  }
+
+  @Test
+  fun `every attempt carries the time to live`() {
+    // Given a sender that fails twice before it succeeds; when the retries run; then all three attempts carry the
+    // same 180 s time to live.
+    val sender = FlakySender(failures = 2)
+    val scheduler = VirtualTimeScheduler()
+    val (logger, _) = capturingLogger()
+
+    registration(sender = sender, scheduler = scheduler, logger = logger).start()
+    scheduler.runAll()
+
+    assertEquals(expected = listOf(180, 180, 180), actual = sender.ttls)
   }
 
   @Test

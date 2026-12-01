@@ -37,5 +37,8 @@ data class NodeTreeEntryEntity(
   @Column("registered_at")
   val registeredAt: Instant? = null,
   @Column("last_seen_at")
-  val lastSeenAt: Instant? = null
+  val lastSeenAt: Instant? = null,
+  /** When the registration stops being valid; null if the worker reported no time to live. Not read by exact-id lookups. */
+  @Column("expires_at")
+  val expiresAt: Instant? = null
 )

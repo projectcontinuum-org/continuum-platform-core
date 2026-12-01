@@ -10,6 +10,13 @@ import org.projectcontinuum.core.commons.model.ContinuumWorkflowModel
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Service
 
+/**
+ * Serves the node palette: the category tree, search, and exact-id lookups of node data.
+ *
+ * Which registrations are listed is decided in the repository's SQL ([NodeTreeEntryRepository]): [getChildren] and
+ * [search] only see nodes whose registration has not expired and the categories that hold one. [getDocumentation],
+ * [getNodeMetadata] and [getTaskQueues] look nodes up by their exact id and answer for expired registrations too.
+ */
 @Service
 class NodeExplorerService(
   private val repository: NodeTreeEntryRepository,
@@ -18,24 +25,39 @@ class NodeExplorerService(
 
   private val log = LoggerFactory.getLogger(NodeExplorerService::class.java)
 
+  /**
+   * Lists the direct children of a category ([parentId] is its path such as `Processing/KNIME`, blank for the root).
+   *
+   * @return the listed categories and nodes; empty for a path that does not exist or holds no live node.
+   */
   fun getChildren(parentId: String): List<NodeExplorerTreeItem> {
+    // Which rows are listed (live nodes and categories that hold one) is decided in the repository's SQL.
     val rows = if (parentId.isBlank()) {
       repository.findRootChildren()
     } else {
+      // Turn the category path into an id; an unknown path has no children.
       val resolvedId = resolvePathToId(parentId) ?: return emptyList()
       repository.findChildrenByParentId(resolvedId)
     }
     return rows.map { toTreeItem(it, parentId) }
   }
 
+  /**
+   * Finds live nodes matching [query] and returns them nested under the categories on their paths.
+   *
+   * @return the matches as a tree; empty for a blank query or when no live node matches.
+   */
   fun search(query: String): List<NodeExplorerTreeItem> {
+    // A blank query would match everything; return nothing instead.
     if (query.isBlank()) return emptyList()
     val pattern = "%${query}%"
+    // Only live nodes are matched, and every ancestor of a live node is shown, so no empty category can appear here.
     val matches = repository.searchNodes(pattern)
 
     val root = mutableListOf<NodeExplorerTreeItem>()
     val categoryByEntryId = mutableMapOf<Long, NodeExplorerTreeItem>()
 
+    // Place each match under its category chain, creating each category item once and sharing it between matches.
     for (match in matches) {
       var insertionList = root
       for (ancestor in walkAncestorsRootFirst(match.parentId)) {

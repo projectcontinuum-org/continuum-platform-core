@@ -88,6 +88,10 @@ dependencies {
     // In-memory database for OpenApiSpecTest, which boots the full context without PostgreSQL
     testRuntimeOnly("com.h2database:h2")
     testRuntimeOnly("org.junit.platform:junit-platform-launcher")
+    // Real PostgreSQL for the node registry queries (recursive category visibility cannot be checked on H2); same
+    // versions as continuum-message-bridge
+    testImplementation("org.testcontainers:junit-jupiter:1.21.3")
+    testImplementation("org.testcontainers:postgresql:1.21.3")
 }
 
 // META-INF/build-info.properties: the OpenAPI `info.version` is the build's platformVersion.

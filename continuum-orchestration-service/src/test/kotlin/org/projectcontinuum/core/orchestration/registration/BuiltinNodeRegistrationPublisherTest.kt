@@ -13,6 +13,7 @@ import org.projectcontinuum.core.commons.event.Channels
 import org.projectcontinuum.core.commons.model.ContinuumWorkflowModel
 import org.projectcontinuum.core.commons.model.LoopNode
 import org.projectcontinuum.core.commons.node.builtin.LoopNodeDescriptor
+import org.projectcontinuum.core.commons.registration.RegistrationTiming
 import org.projectcontinuum.core.protocol.event.FeatureRegistrationRequest
 import org.springframework.cloud.stream.function.StreamBridge
 import org.springframework.kafka.support.KafkaHeaders
@@ -29,24 +30,48 @@ class BuiltinNodeRegistrationPublisherTest {
   /** Reads the manifest the way the message bridge does (Jackson 3 into the commons model). */
   private val bridgeMapper = jacksonObjectMapper()
 
-  private fun publisherOn(streamBridge: StreamBridge, scheduler: VirtualTimeScheduler = VirtualTimeScheduler()) =
-    BuiltinNodeRegistrationPublisher(
-      sender = BuiltinNodeRegistrationSender(streamBridge = streamBridge),
+  private val timing = RegistrationTiming(intervalSeconds = 60, ttlSeconds = 180, jitterPercent = 0)
+
+  /**
+   * The start-up retries run on [scheduler]; the periodic renewal runs on [heartbeatScheduler], which a test only
+   * advances when it is about the renewal, so retry tests count only start-up sends.
+   */
+  private fun publisherOn(
+    streamBridge: StreamBridge,
+    scheduler: VirtualTimeScheduler = VirtualTimeScheduler(),
+    heartbeatScheduler: VirtualTimeScheduler = VirtualTimeScheduler()
+  ): BuiltinNodeRegistrationPublisher {
+    val sender = BuiltinNodeRegistrationSender(streamBridge = streamBridge)
+    return BuiltinNodeRegistrationPublisher(
+      sender = sender,
       scheduler = scheduler,
       retryPolicy = RegistrationRetryPolicy(),
+      ttlSeconds = timing.ttlSeconds,
+      heartbeat = BuiltinNodeRegistrationHeartbeat(
+        sender = sender,
+        timing = timing,
+        scheduler = heartbeatScheduler,
+        clock = heartbeatScheduler.clock(start = Instant.parse("2026-11-25T10:00:00Z"))
+      ),
       shutdownAction = { scheduler.shutDown() }
     )
+  }
 
   private fun capturedMessages(streamBridge: StreamBridge, expectedSends: Int): List<Message<*>> {
     val captor = argumentCaptor<Any>()
-    verify(streamBridge, times(expectedSends)).send(eq(Channels.CONTINUUM_FEATURE_REGISTRATION_OUTPUT), captor.capture())
+    verify(mock = streamBridge, mode = times(numInvocations = expectedSends)).send(
+      eq(value = Channels.CONTINUUM_FEATURE_REGISTRATION_OUTPUT),
+      captor.capture()
+    )
     return captor.allValues.map { value -> value as Message<*> }
   }
 
   @Test
   fun `the ready event sends exactly one Loop registration with the contract fields`() {
+    // Given a stream bridge that accepts messages; when the ready event runs; then exactly one registration for the
+    // Loop is sent, with the built-in feature id, task queue, category and a time to live of 180 s.
     val streamBridge = mock<StreamBridge>()
-    whenever(streamBridge.send(any<String>(), any<Any>())).thenReturn(true)
+    whenever(methodCall = streamBridge.send(any<String>(), any<Any>())).thenReturn(true)
     val scheduler = VirtualTimeScheduler()
     val publisher = publisherOn(streamBridge = streamBridge, scheduler = scheduler)
 
@@ -60,10 +85,53 @@ class BuiltinNodeRegistrationPublisherTest {
     assertEquals("org.projectcontinuum.core.builtin", request.getFeatureId())
     assertEquals(TaskQueues.BUILTIN_NO_ACTIVITY, request.getTaskQueue())
     assertEquals("\$builtin", request.getTaskQueue())
-    assertTrue(request.getWorkerId().startsWith("orchestration-"), "workerId was ${request.getWorkerId()}")
+    assertTrue(
+      actual = request.getWorkerId().startsWith(prefix = "orchestration-"),
+      message = "workerId was ${request.getWorkerId()}"
+    )
     assertEquals(listOf("Flow Control"), request.getCategories())
     assertEquals(emptyMap(), request.getExtensions())
     assertEquals(LoopNodeDescriptor.documentationMarkdown, request.getDocumentationMarkdown())
+    assertEquals(expected = 180, actual = request.getTtlSeconds())
+  }
+
+  @Test
+  fun `the start-up retries and the periodic renewal use one worker id and the same time to live`() {
+    // Given a ready publisher whose start-up send succeeds; when three renewal intervals pass; then one start-up
+    // send plus three renewals were sent, all with the same worker id and a 180 s time to live.
+    val streamBridge = mock<StreamBridge>()
+    whenever(methodCall = streamBridge.send(any<String>(), any<Any>())).thenReturn(true)
+    val scheduler = VirtualTimeScheduler()
+    val heartbeatScheduler = VirtualTimeScheduler()
+    val publisher = publisherOn(streamBridge = streamBridge, scheduler = scheduler, heartbeatScheduler = heartbeatScheduler)
+
+    publisher.publishBuiltinNodeRegistrations()
+    scheduler.runAll()
+    heartbeatScheduler.advanceBy(duration = java.time.Duration.ofSeconds(60 * 3))
+
+    val requests = capturedMessages(streamBridge = streamBridge, expectedSends = 1 + 3)
+      .map { message -> message.payload as FeatureRegistrationRequest }
+    assertEquals(expected = 1, actual = requests.map { request -> request.getWorkerId() }.toSet().size)
+    assertEquals(expected = setOf(180), actual = requests.map { request -> request.getTtlSeconds() }.toSet())
+  }
+
+  @Test
+  fun `shutdown stops the periodic renewal as well as the retries`() {
+    // Given a ready publisher that has renewed once; when it is shut down and ten more minutes pass; then no further
+    // renewal is sent (two sends in total: start-up and the one renewal).
+    val streamBridge = mock<StreamBridge>()
+    whenever(methodCall = streamBridge.send(any<String>(), any<Any>())).thenReturn(true)
+    val scheduler = VirtualTimeScheduler()
+    val heartbeatScheduler = VirtualTimeScheduler()
+    val publisher = publisherOn(streamBridge = streamBridge, scheduler = scheduler, heartbeatScheduler = heartbeatScheduler)
+
+    publisher.publishBuiltinNodeRegistrations()
+    scheduler.runAll()
+    heartbeatScheduler.advanceBy(duration = java.time.Duration.ofSeconds(60))
+    publisher.stopRegistrations()
+    heartbeatScheduler.advanceBy(duration = java.time.Duration.ofSeconds(60 * 10))
+
+    verify(mock = streamBridge, mode = times(numInvocations = 2)).send(any<String>(), any<Any>())
   }
 
   @Test
@@ -71,7 +139,8 @@ class BuiltinNodeRegistrationPublisherTest {
     val request = BuiltinNodeRegistrationRequests.build(
       definition = BuiltinNodes.loop,
       workerId = "orchestration-test",
-      registeredAt = Instant.parse("2026-11-25T10:00:00Z")
+      registeredAt = Instant.parse("2026-11-25T10:00:00Z"),
+      ttlSeconds = 180
     )
 
     val manifest = bridgeMapper.readValue(request.getNodeManifest(), ContinuumWorkflowModel.NodeData::class.java)
@@ -88,7 +157,7 @@ class BuiltinNodeRegistrationPublisherTest {
   @Test
   fun `one worker id is shared by every registration of one start`() {
     val streamBridge = mock<StreamBridge>()
-    whenever(streamBridge.send(any<String>(), any<Any>())).thenReturn(true)
+    whenever(methodCall = streamBridge.send(any<String>(), any<Any>())).thenReturn(true)
     val scheduler = VirtualTimeScheduler()
     val publisher = publisherOn(streamBridge = streamBridge, scheduler = scheduler)
     val definitions = listOf(BuiltinNodes.loop, BuiltinNodes.loop.copy(nodeId = "org.projectcontinuum.core.builtin.Other"))
@@ -104,7 +173,7 @@ class BuiltinNodeRegistrationPublisherTest {
   @Test
   fun `a throwing stream bridge is retried and the next node is still sent`() {
     val streamBridge = mock<StreamBridge>()
-    whenever(streamBridge.send(any<String>(), any<Any>()))
+    whenever(methodCall = streamBridge.send(any<String>(), any<Any>()))
       .thenThrow(IllegalStateException("schema registry unreachable"))
       .thenReturn(true)
     val scheduler = VirtualTimeScheduler()
@@ -126,24 +195,24 @@ class BuiltinNodeRegistrationPublisherTest {
   @Test
   fun `the ready event returns at once even when every send fails, and shutdown stops the retries`() {
     val streamBridge = mock<StreamBridge>()
-    whenever(streamBridge.send(any<String>(), any<Any>())).thenThrow(IllegalStateException("broker down"))
+    whenever(methodCall = streamBridge.send(any<String>(), any<Any>())).thenThrow(IllegalStateException("broker down"))
     val scheduler = VirtualTimeScheduler()
     val publisher = publisherOn(streamBridge = streamBridge, scheduler = scheduler)
 
     publisher.publishBuiltinNodeRegistrations()
 
-    verify(streamBridge, times(0)).send(any<String>(), any<Any>())
+    verify(mock = streamBridge, mode = times(numInvocations = 0)).send(any<String>(), any<Any>())
     assertEquals(1, scheduler.pendingCount, "the first attempt runs on the background scheduler")
     scheduler.advanceBy(duration = java.time.Duration.ofSeconds(1))
-    publisher.stopRetries()
+    publisher.stopRegistrations()
     scheduler.runAll()
-    verify(streamBridge, times(1)).send(any<String>(), any<Any>())
+    verify(mock = streamBridge, mode = times(numInvocations = 1)).send(any<String>(), any<Any>())
   }
 
   @Test
   fun `a send the binder refuses does not throw and is retried`() {
     val streamBridge = mock<StreamBridge>()
-    whenever(streamBridge.send(any<String>(), any<Any>())).thenReturn(false)
+    whenever(methodCall = streamBridge.send(any<String>(), any<Any>())).thenReturn(false)
     val scheduler = VirtualTimeScheduler()
     val publisher = publisherOn(streamBridge = streamBridge, scheduler = scheduler)
 
@@ -157,15 +226,18 @@ class BuiltinNodeRegistrationPublisherTest {
   fun `the production publisher sends on its own background thread`() {
     val streamBridge = mock<StreamBridge>()
     val sentOnThread = java.util.concurrent.CompletableFuture<String>()
-    whenever(streamBridge.send(any<String>(), any<Any>())).thenAnswer {
+    whenever(methodCall = streamBridge.send(any<String>(), any<Any>())).thenAnswer {
       sentOnThread.complete(Thread.currentThread().name)
       true
     }
-    val publisher = BuiltinNodeRegistrationPublisher(streamBridge = streamBridge)
+    val publisher = BuiltinNodeRegistrationPublisher(
+      streamBridge = streamBridge,
+      properties = BuiltinRegistrationProperties(intervalSeconds = 60, ttlSeconds = 180, jitterPercent = 10)
+    )
 
     publisher.publishBuiltinNodeRegistrations()
 
     assertEquals("builtin-node-registration", sentOnThread.get(5, java.util.concurrent.TimeUnit.SECONDS))
-    publisher.stopRetries()
+    publisher.stopRegistrations()
   }
 }

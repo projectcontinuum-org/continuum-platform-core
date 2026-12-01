@@ -46,6 +46,11 @@ class NodeExplorerController(
 Returns the categories and nodes directly under a category of the node palette: categories first (`type: CATEGORY`,
 `id` = category path to pass as `parentId`), then nodes (`type: NODE`, `id` = node id, `nodeInfo` = the registered
 definition). The workbench's node explorer loads the palette lazily with this. An unknown category is an empty list.
+Only nodes that are currently alive are returned: a worker re-announces its nodes every interval, and a node whose
+worker has not announced it within its time to live (3 minutes by default, set by the worker) is left out until the
+worker registers it again. A category is returned only while at least one such node is somewhere below it, so a
+category whose nodes have all expired is absent, and `parentId` of such a category gives an empty list. A node that is
+left out is not deleted; it is still resolved by node id (see `resolveNodeTaskQueues` and `getNodeDocumentation`).
 $NOT_USER_SCOPED Read-only."""
     )
     @ApiResponse(
@@ -68,6 +73,9 @@ $NOT_USER_SCOPED Read-only."""
         description = """
 Finds registered nodes whose name, description, documentation or node id contains `query` (case-insensitive), and
 returns them inside their category path (each category has `children`). A blank query returns an empty list.
+Like `listNodeExplorerChildren`, it returns only nodes that are currently alive (announced by their worker within its
+time to live), and only the categories on their paths; a node whose worker has stopped is not found even when its name
+matches, and is found again once the worker registers it again.
 $NOT_USER_SCOPED Read-only."""
     )
     @ApiResponse(
@@ -91,8 +99,10 @@ $NOT_USER_SCOPED Read-only."""
         operationId = "getNodeDocumentation",
         summary = "Get a node's documentation",
         description = """
-Returns the Markdown documentation the node's worker registered. Cached for a short time (30 s by default), so a
-re-registered node's documentation can lag that long. $NOT_USER_SCOPED Read-only."""
+Returns the Markdown documentation the node's worker registered. Also answers for a registered node that the palette
+and search do not list at the moment (its worker has stopped or is restarting): expiry only hides a node from the
+listings. Cached for a short time (30 s by default), so a re-registered node's documentation can lag that long.
+$NOT_USER_SCOPED Read-only."""
     )
     @ApiResponse(
         responseCode = "200",
@@ -119,7 +129,9 @@ re-registered node's documentation can lag that long. $NOT_USER_SCOPED Read-only
         description = """
 Maps each node id to the Temporal task queue of the feature worker that registered it. The orchestration service calls
 this before dispatching a run's nodes; a node id that is not registered is absent from the result (the orchestrator
-retries until its worker registers). $NOT_USER_SCOPED Read-only and idempotent."""
+retries until its worker registers). Also answers for a registered node that the palette and search do not list at the
+moment (its worker has stopped or is restarting): expiry only hides a node from the listings, it never removes the
+registration. $NOT_USER_SCOPED Read-only and idempotent."""
     )
     @OpenApiRequestBody(
         description = "Node ids to resolve.",

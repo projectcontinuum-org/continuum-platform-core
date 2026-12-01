@@ -16,12 +16,20 @@ object BuiltinNodeRegistrationRequests {
 
   private val manifestMapper = ObjectMapper()
 
+  /**
+   * @param ttlSeconds how long the registry keeps listing the node after this message; every message of a built-in
+   *   node carries it, so the node expires like any worker's node if the orchestration service stops.
+   */
   fun build(
     definition: BuiltinNodeDefinition,
     workerId: String,
-    registeredAt: Instant
+    registeredAt: Instant,
+    ttlSeconds: Int
   ): FeatureRegistrationRequest {
+    // The manifest is the node's definition (ports, schemas, defaults) as JSON, the same form a worker announces.
     val nodeManifestJson = manifestMapper.writeValueAsString(definition.nodeData)
+    // Fill in the message: built-in nodes share one feature id and the marker task queue (they run in the
+    // orchestrator, not on a worker queue); ttlSeconds lets the registry expire the node like any other.
     return FeatureRegistrationRequest.newBuilder()
       .setNodeId(definition.nodeId)
       .setWorkerId(workerId)
@@ -32,6 +40,7 @@ object BuiltinNodeRegistrationRequests {
       .setRegisteredAtTimestampUtc(registeredAt)
       .setCategories(definition.categories)
       .setExtensions(emptyMap())
+      .setTtlSeconds(ttlSeconds)
       .build()
   }
 }

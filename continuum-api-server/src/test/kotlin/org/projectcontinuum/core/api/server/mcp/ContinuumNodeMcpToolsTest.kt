@@ -133,4 +133,20 @@ class ContinuumNodeMcpToolsTest {
 
     assertTrue(error.message!!.contains("No registered node with id 'SvgNode'"))
   }
+
+  @Test
+  fun `a node hidden from listing and search is still answered by exact id`() {
+    // Given a node that the listing and the search no longer return (its registration expired) but whose metadata
+    // and documentation the service still knows; when the MCP tools list, search and look the node up by id;
+    // then listing and search are empty while the exact-id tools still answer.
+    whenever(methodCall = nodeExplorerService.getChildren(parentId = "")).thenReturn(emptyList())
+    whenever(methodCall = nodeExplorerService.search(query = "svg")).thenReturn(emptyList())
+    whenever(methodCall = nodeExplorerService.getNodeMetadata(nodeId = "org.test.SvgNode")).thenReturn(nodeData)
+    whenever(methodCall = nodeExplorerService.getDocumentation(nodeId = "org.test.SvgNode")).thenReturn("# RDKit to SVG")
+
+    assertEquals(expected = emptyList(), actual = tools.listContinuumNodeCategories(parentId = null))
+    assertEquals(expected = emptyList(), actual = tools.searchContinuumNodes(query = "svg"))
+    assertEquals(expected = nodeData, actual = tools.getContinuumNodeMetadata(nodeId = "org.test.SvgNode"))
+    assertEquals(expected = "# RDKit to SVG", actual = tools.getContinuumNodeDocumentation(nodeId = "org.test.SvgNode"))
+  }
 }
