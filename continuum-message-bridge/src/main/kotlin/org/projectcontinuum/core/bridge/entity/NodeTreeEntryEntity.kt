@@ -37,5 +37,11 @@ data class NodeTreeEntryEntity(
   @Column("registered_at")
   val registeredAt: Instant? = null,
   @Column("last_seen_at")
-  val lastSeenAt: Instant? = null
+  val lastSeenAt: Instant? = null,
+  /**
+   * When this registration stops being valid (latest announcement time + time to live). The api-server lists a node
+   * only while this is set and in the future; null means the worker reported no time to live. Categories carry null.
+   */
+  @Column("expires_at")
+  val expiresAt: Instant? = null
 )

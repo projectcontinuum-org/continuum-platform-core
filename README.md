@@ -53,12 +53,12 @@ This monorepo contains the **core backend infrastructure** for Project Continuum
 
 | Module | Purpose |
 |--------|---------|
-| `continuum-commons` | Shared library — node model base classes, data types, Parquet/S3 utilities |
+| `continuum-commons` | Shared library — node model base classes, data types, Parquet/S3 utilities, node registration timing and heartbeat |
 | `continuum-worker-springboot-starter` | Spring Boot starter for building workers — auto-registers nodes with Temporal |
-| `continuum-api-server` | REST API server — manages workflows, node registry, executions |
+| `continuum-api-server` | REST API server — manages workflows, node registry (the node explorer lists only nodes whose registration has not expired), executions |
 | `continuum-orchestration-service` | Temporal workflow engine — runs workflow DAGs and registers the built-in nodes (the Loop) at start-up |
-| `continuum-message-bridge` | Kafka-to-MQTT bridge — streams execution events to the browser |
-| `continuum-avro-schemas` | Shared Avro schemas for Kafka messages |
+| `continuum-message-bridge` | Kafka-to-MQTT bridge — streams execution events to the browser and stores node registrations (with their expiry) in the node registry |
+| `continuum-avro-schemas` | Shared Avro schemas for Kafka messages (the node registration message carries an optional time to live) |
 | `continuum-loop-condition` | Loop condition validator and evaluator (full CEL, Google cel-java), used by the API server and the orchestration service only ([README](continuum-loop-condition/README.md)) |
 | `continuum-knime-base` | KNIME compatibility layer (experimental) |
 
@@ -251,12 +251,38 @@ CI checkouts that build modules use `actions/checkout` with `lfs: true` for the 
 
 ### Backend tests
 
-The message-bridge tests include a PostgreSQL integration test for the run-record upsert guard. Docker must be
-available to run it:
+The message-bridge tests include PostgreSQL integration tests (the run-record upsert guard, the node registry upsert,
+the registration sync and the `schema.sql` migration), and the api-server tests include one for the node explorer
+queries (listing and search hide expired nodes). Docker must be available to run them; without Docker they are skipped:
 
 ```bash
 ./gradlew :continuum-message-bridge:test
+./gradlew :continuum-api-server:test
 ```
+
+### Node registration (heartbeat and expiry)
+
+Every feature worker announces its nodes to the node registry when it is ready and **again every interval**, and each
+announcement says how long it stays valid (its time to live). The node explorer and node search list a node only while
+its announcement has not expired, so a stopped or unreachable worker disappears from the palette by itself and returns
+when it announces again. Nothing is deleted: runs, validation, documentation and task-queue lookups by node id keep
+working for a node that is not listed. The orchestration service does the same for the built-in Loop. A worker built
+against a platform version without a time to live is announced without an expiry and is **not listed**, so rebuild
+feature workers against 0.0.23.
+
+| Setting (environment variable) | Used by | Default | Rule |
+|--------------------------------|---------|---------|------|
+| `continuum.core.worker.registration.interval-seconds` (`CONTINUUM_CORE_WORKER_REGISTRATION_INTERVAL_SECONDS`) | feature workers | 60 | greater than 0 |
+| `continuum.core.worker.registration.ttl-seconds` | feature workers | 180 | greater than the interval; otherwise the worker refuses to start |
+| `continuum.core.worker.registration.jitter-percent` | feature workers | 10 | 0 to 50; each wait is the interval minus up to this share of it |
+| `continuum.core.orchestration.registration.interval-seconds` / `.ttl-seconds` / `.jitter-percent` | orchestration service | 60 / 180 / 10 | same rules |
+| `continuum.core.bridge.registration.min-ttl-seconds` | message bridge | 30 | at least 1 and not above the maximum |
+| `continuum.core.bridge.registration.max-ttl-seconds` | message bridge | 3600 | a time to live outside the range is clamped and logged, not rejected |
+
+The bridge counts the time to live from the Kafka record timestamp (never later than the time it processes the
+message), so keep the clocks of the nodes synchronised (NTP). A replayed backlog only leaves nodes whose latest
+announcement is still inside its time to live. The schema, the expiry rules, the upgrade order and troubleshooting are in
+[`docs/feature-registration-system.md`](docs/feature-registration-system.md); the release notes carry the upgrade warning.
 
 ### API documentation (OpenAPI)
 

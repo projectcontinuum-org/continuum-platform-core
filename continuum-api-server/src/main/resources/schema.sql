@@ -44,3 +44,9 @@ CREATE INDEX IF NOT EXISTS ix_workflow_runs_run_id ON workflow_runs (run_id) WHE
 UPDATE workflow_runs
 SET run_id = (regexp_match(data::text, '\{remote\}([0-9a-fA-F-]{36})/'))[1]
 WHERE run_id IS NULL AND data::text LIKE '%{remote}%';
+
+-- The message-bridge owns node_tree_entries (it creates and writes it). The node explorer lists only nodes whose
+-- registration has not expired, so every query here needs expires_at. This guarantees the column exists when the
+-- api-server starts before the bridge has migrated an existing table, instead of failing every listing. A no-op when the
+-- column is already there or the table does not exist yet.
+ALTER TABLE IF EXISTS node_tree_entries ADD COLUMN IF NOT EXISTS expires_at TIMESTAMPTZ NULL;

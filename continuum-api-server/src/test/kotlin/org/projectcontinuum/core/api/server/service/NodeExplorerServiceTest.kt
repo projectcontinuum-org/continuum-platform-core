@@ -292,4 +292,99 @@ class NodeExplorerServiceTest {
 
     assertTrue(result.isEmpty())
   }
+
+  // --- expired registrations: hidden from listing and search, still answered by exact-id lookups ---
+
+  private val expiredAt: Instant = Instant.now().minusSeconds(3600)
+
+  /** A node entity whose registration expired an hour ago, as the registry would still hold it. */
+  private fun expiredNodeEntity(nodeId: String): NodeTreeEntryEntity =
+    nodeEntity(id = nextEntryId(), parentId = null, nodeId = nodeId, title = "Expired", documentation = "# Still here")
+      .copy(expiresAt = expiredAt)
+
+  /** A node entity from a worker that reported no expiry (an older SDK), as the registry would hold it. */
+  private fun nodeWithoutExpiryEntity(nodeId: String): NodeTreeEntryEntity =
+    nodeEntity(id = nextEntryId(), parentId = null, nodeId = nodeId, title = "Legacy", documentation = "# Legacy docs")
+      .copy(expiresAt = null)
+
+  @Test
+  fun `getNodeMetadata answers for a node whose registration has expired`() {
+    // Given the repository still returns an expired entity by id; when the metadata is requested; then the service
+    // answers with the node's data (exact-id lookups ignore expiry).
+    whenever(methodCall = repository.findByNodeId(nodeId = "org.test.Expired")).thenReturn(expiredNodeEntity(nodeId = "org.test.Expired"))
+
+    val result = service.getNodeMetadata(nodeId = "org.test.Expired")
+
+    assertEquals(expected = "Expired", actual = result?.title)
+  }
+
+  @Test
+  fun `getNodeMetadata answers for a node that never reported an expiry`() {
+    // Given an entity with no expiry; when the metadata is requested; then the service answers as for any node.
+    whenever(methodCall = repository.findByNodeId(nodeId = "org.test.Legacy")).thenReturn(nodeWithoutExpiryEntity(nodeId = "org.test.Legacy"))
+
+    val result = service.getNodeMetadata(nodeId = "org.test.Legacy")
+
+    assertEquals(expected = "Legacy", actual = result?.title)
+  }
+
+  @Test
+  fun `getDocumentation answers for a node whose registration has expired`() {
+    // Given an expired entity; when its documentation is requested; then the stored documentation is returned.
+    whenever(methodCall = repository.findByNodeId(nodeId = "org.test.Expired")).thenReturn(expiredNodeEntity(nodeId = "org.test.Expired"))
+
+    val result = service.getDocumentation(nodeId = "org.test.Expired")
+
+    assertEquals(expected = "# Still here", actual = result)
+  }
+
+  @Test
+  fun `getDocumentation answers for a node that never reported an expiry`() {
+    // Given an entity with no expiry; when its documentation is requested; then the stored documentation is returned.
+    whenever(methodCall = repository.findByNodeId(nodeId = "org.test.Legacy")).thenReturn(nodeWithoutExpiryEntity(nodeId = "org.test.Legacy"))
+
+    val result = service.getDocumentation(nodeId = "org.test.Legacy")
+
+    assertEquals(expected = "# Legacy docs", actual = result)
+  }
+
+  @Test
+  fun `getTaskQueues maps expired and expiry-less nodes like live ones`() {
+    // Given an expired and an expiry-less entity returned by the id lookup; when the task queues are requested for
+    // both ids; then both map to their task queue (task-queue resolution ignores expiry).
+    val expired = expiredNodeEntity(nodeId = "org.test.Expired")
+    val legacy = nodeWithoutExpiryEntity(nodeId = "org.test.Legacy")
+    val nodeIds = listOf("org.test.Expired", "org.test.Legacy")
+    whenever(methodCall = repository.findByNodeIdIn(nodeIds = nodeIds)).thenReturn(listOf(expired, legacy))
+
+    val result = service.getTaskQueues(nodeIds = nodeIds)
+
+    assertEquals(
+      expected = mapOf("org.test.Expired" to "TASK_QUEUE", "org.test.Legacy" to "TASK_QUEUE"),
+      actual = result
+    )
+  }
+
+  @Test
+  fun `getChildren returns exactly the rows the repository lists, so hidden nodes stay hidden`() {
+    // Given a repository that lists only one live node at the root (expired ones are filtered in its SQL);
+    // when the root is requested; then the service returns exactly that node and adds nothing.
+    val live = nodeEntity(id = nextEntryId(), parentId = null, nodeId = "org.test.Live", title = "Live")
+    whenever(methodCall = repository.findRootChildren()).thenReturn(listOf(live))
+
+    val result = service.getChildren(parentId = "")
+
+    assertEquals(expected = listOf("org.test.Live"), actual = result.map { it.id })
+  }
+
+  @Test
+  fun `search returns nothing when the repository lists no live match`() {
+    // Given a repository whose search finds no live node for "expired"; when the service searches; then the result
+    // is empty.
+    whenever(methodCall = repository.searchNodes(pattern = "%expired%")).thenReturn(emptyList())
+
+    val result = service.search(query = "expired")
+
+    assertTrue(actual = result.isEmpty())
+  }
 }
