@@ -40,6 +40,7 @@ import software.amazon.awssdk.transfer.s3.model.DownloadFileRequest
 import software.amazon.awssdk.transfer.s3.model.UploadFileRequest
 import software.amazon.awssdk.transfer.s3.progress.LoggingTransferListener
 import java.nio.file.Files
+import java.nio.file.LinkOption
 import java.nio.file.Path
 import java.nio.file.StandardCopyOption
 import java.util.UUID
@@ -262,8 +263,10 @@ class ContinuumNodeActivity(
         nodeId = node.id,
         cacheStoragePath = cacheStoragePath
       )
-      // Create local cache directory for this node's input/output files
-      Files.createDirectories(storageLayout.nodeCacheFolder(nodeId = node.id))
+      // Start every attempt with an empty node folder. The folder is keyed by workflow id and node id only, so a retry
+      // or the next loop iteration on this worker finds the files of the previous attempt: a stale input would be read
+      // instead of the new one, and a stale output would be uploaded again.
+      resetNodeFolder(folder = storageLayout.nodeCacheFolder(nodeId = node.id))
 
       val nodeOutput = when {
         processNodeClassNames.contains(nodeModel) ->
@@ -756,18 +759,30 @@ class ContinuumNodeActivity(
     return inputs.mapValues { (portId, portData) ->
       val filePath = storageLayout.inputFile(nodeId = nodeId, portId = portId)
 
-      // A retried attempt reuses an input it already downloaded; downloadFromS3 only ever leaves a complete file here
-      if (!Files.exists(filePath)) {
-        downloadFromS3(
-          s3Key = portData.data.toString().removePrefix(NodeRunStorageLayout.REMOTE_DATA_PREFIX),
-          destination = filePath
-        )
-      } else {
-        LOGGER.info("File '$filePath' already exists, skipping download")
-      }
+      // Always download: the node folder was emptied at the start of this attempt, and the reference may point to a
+      // different object than the previous attempt or loop iteration read
+      downloadFromS3(
+        s3Key = portData.data.toString().removePrefix(NodeRunStorageLayout.REMOTE_DATA_PREFIX),
+        destination = filePath
+      )
 
       NodeInputReader(filePath)
     }
+  }
+
+  /**
+   * Leaves [folder] existing and empty: deletes everything in it (files and sub-folders, without following links),
+   * then creates it when it was missing.
+   */
+  private fun resetNodeFolder(folder: Path) {
+    if (Files.exists(folder, LinkOption.NOFOLLOW_LINKS)) {
+      Files.walk(folder).use { entries ->
+        entries.sorted(Comparator.reverseOrder()).filter { entry -> entry != folder }.forEach { entry ->
+          Files.delete(entry)
+        }
+      }
+    }
+    Files.createDirectories(folder)
   }
 
   /**

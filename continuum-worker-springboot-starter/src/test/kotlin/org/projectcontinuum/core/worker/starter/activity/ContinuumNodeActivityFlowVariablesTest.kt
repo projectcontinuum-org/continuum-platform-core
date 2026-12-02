@@ -224,12 +224,16 @@ class ContinuumNodeActivityFlowVariablesTest {
   )
 
   /** Runs [node] through Temporal (so inputs are serialized like in production) and returns the activity's output. */
-  private fun runActivity(node: ContinuumWorkflowModel.Node, inputs: Map<String, PortData>): IContinuumNodeActivity.NodeActivityOutput {
+  private fun runActivity(
+    node: ContinuumWorkflowModel.Node,
+    inputs: Map<String, PortData>,
+    workflowId: String = "flow-variables-${UUID.randomUUID()}"
+  ): IContinuumNodeActivity.NodeActivityOutput {
     NEXT_INPUTS = inputs
     val workflow = testEnv!!.workflowClient.newWorkflowStub(
       IContinuumWorkflow::class.java,
       WorkflowOptions.newBuilder()
-        .setWorkflowId("flow-variables-${UUID.randomUUID()}")
+        .setWorkflowId(workflowId)
         .setTaskQueue(WORKFLOW_TASK_QUEUE)
         .build()
     )
@@ -426,5 +430,52 @@ class ContinuumNodeActivityFlowVariablesTest {
     // and only the complete input file is left in the node's folder, no temporary file
     val nodeFolder = destinations.first().parent
     assertEquals(listOf("input.table.parquet"), Files.list(nodeFolder).use { files -> files.map { it.fileName.toString() }.toList() }.sorted())
+  }
+
+  @Test
+  fun `an attempt starts with an empty node folder, so a stale input is never reused`() {
+    // Given files an earlier attempt, retry or loop iteration of the same node left on this worker
+    val workflowId = "flow-variables-${UUID.randomUUID()}"
+    val nodeFolder = cacheDir.resolve(workflowId).resolve("n1")
+    Files.createDirectories(nodeFolder)
+    Files.writeString(nodeFolder.resolve("input.table.parquet"), "iteration 1 input")
+    Files.writeString(nodeFolder.resolve("output.stale.parquet"), "iteration 1 output")
+    val downloadedKeys = Collections.synchronizedList(mutableListOf<String>())
+    val staleInputBeforeDownload = AtomicReference<Boolean>()
+    whenever(s3TransferManager.downloadFile(any<DownloadFileRequest>())).thenAnswer { invocation ->
+      val request = invocation.getArgument<DownloadFileRequest>(0)
+      downloadedKeys.add(element = request.getObjectRequest().key())
+      staleInputBeforeDownload.set(Files.exists(nodeFolder.resolve("input.table.parquet")))
+      val source = cacheDir.resolve("source-${UUID.randomUUID()}").also { Files.createDirectories(it) }
+      NodeOutputWriter(outputDirectoryPath = source).createOutputPortWriter(portId = "table").use { writer ->
+        writer.write(rowNumber = 0, row = mapOf("n" to 2))
+      }
+      Files.move(source.resolve("output.table.parquet"), request.destination())
+      mock<FileDownload>().also { download ->
+        whenever(download.completionFuture()).thenReturn(CompletableFuture.completedFuture(mock<CompletedFileDownload>()))
+      }
+    }
+    startActivity()
+
+    // When iteration 2 of the node runs with a different upstream reference
+    val output = runActivity(
+      node = workflowNode(processNode.metadata),
+      workflowId = workflowId,
+      inputs = mapOf(
+        "table" to PortData(
+          status = PortDataStatus.SUCCESS,
+          contentType = "application/parquet",
+          tableSpec = emptyList(),
+          data = "{remote}$workflowId/up/output.table.parquet"
+        )
+      )
+    )
+
+    // Then the input is downloaded again from the new reference, not skipped because a file was already there
+    assertEquals(listOf("base/$workflowId/up/output.table.parquet"), downloadedKeys.toList())
+    assertFalse(staleInputBeforeDownload.get(), "the iteration 1 input must be gone before the download")
+    // and the stale output of the earlier attempt is neither kept nor uploaded again
+    assertFalse(Files.exists(nodeFolder.resolve("output.stale.parquet")))
+    assertFalse(output.outputs.containsKey("stale"), "a stale output file must not become an output port")
   }
 }
