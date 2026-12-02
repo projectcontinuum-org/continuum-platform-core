@@ -19,6 +19,7 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
 import org.mockito.kotlin.any
+import org.mockito.kotlin.argumentCaptor
 import org.mockito.kotlin.doReturn
 import org.mockito.kotlin.mock
 import org.mockito.kotlin.never
@@ -72,6 +73,7 @@ class ContinuumNodeActivityFlowVariablesTest {
     val receivedDataPortIds = AtomicReference<Set<String>?>()
     var variablesToSet: Map<String, Any> = emptyMap()
     var rowsToWrite: Map<String, Int> = emptyMap()
+    var beforeWrite: () -> Unit = {}
 
     override val inputPorts = emptyMap<String, ContinuumWorkflowModel.NodePort>()
     override val outputPorts = emptyMap<String, ContinuumWorkflowModel.NodePort>()
@@ -90,6 +92,7 @@ class ContinuumNodeActivityFlowVariablesTest {
       receivedFlowVariables.set(executionContext.inputFlowVariables)
       receivedDataPortIds.set(inputs.keys)
       executionContext.setFlowVariables(variables = variablesToSet)
+      beforeWrite()
       rowsToWrite.forEach { (portId, rowCount) ->
         nodeOutputWriter.createOutputPortWriter(portId).use { writer ->
           (0 until rowCount).forEach { rowNumber -> writer.write(rowNumber = rowNumber.toLong(), row = mapOf("n" to rowNumber)) }
@@ -477,5 +480,28 @@ class ContinuumNodeActivityFlowVariablesTest {
     // and the stale output of the earlier attempt is neither kept nor uploaded again
     assertFalse(Files.exists(nodeFolder.resolve("output.stale.parquet")))
     assertFalse(output.outputs.containsKey("stale"), "a stale output file must not become an output port")
+  }
+
+  @Test
+  fun `only ports the node wrote in this attempt are uploaded, never a stale output file`() {
+    // Given a node that writes port "fresh" and an output file of another port that is in its folder anyway
+    // (written outside NodeOutputWriter, e.g. by a node or library writing into the folder directly)
+    val workflowId = "flow-variables-${UUID.randomUUID()}"
+    val nodeFolder = cacheDir.resolve(workflowId).resolve("n1")
+    processNode.rowsToWrite = mapOf("fresh" to 2)
+    processNode.beforeWrite = { Files.writeString(nodeFolder.resolve("output.stale.parquet"), "not a parquet file") }
+    startActivity()
+
+    // When the node runs
+    val output = runActivity(node = workflowNode(processNode.metadata), inputs = emptyMap(), workflowId = workflowId)
+
+    // Then it succeeds on the first attempt instead of failing on a port without a table spec
+    assertEquals(1, counting.attempts.get(), "a stale output file must not fail the attempt")
+    assertFalse(output.outputs.containsKey(NodeOutputSystemPort.ERROR.key), output.outputs.toString())
+    // and only the port the node wrote is an output and was uploaded
+    assertEquals(setOf("fresh"), output.outputs.keys.filterNot { key -> key.startsWith("$") }.toSet())
+    val uploads = argumentCaptor<UploadFileRequest>()
+    verify(s3TransferManager).uploadFile(uploads.capture())
+    assertEquals(listOf("base/$workflowId/n1/output.fresh.parquet"), uploads.allValues.map { it.putObjectRequest().key() })
   }
 }

@@ -802,14 +802,15 @@ class ContinuumNodeActivity(
     storageLayout: NodeRunStorageLayout
   ): Map<String, PortData> {
     val nodeOutputPath = storageLayout.nodeCacheFolder(nodeId = nodeId)
+    val writerPortIds = nodeOutputWriter.getPortIds()
 
-    return nodeOutputPath.listDirectoryEntries()
-      .filter { it.fileName.toString().startsWith(OUTPUT_FILE_PREFIX) && it.fileName.toString().endsWith(PARQUET_EXTENSION) }
-      .associate { outputFile ->
-        val portId = outputFile.fileName.toString()
-          .removePrefix(OUTPUT_FILE_PREFIX)
-          .removeSuffix(PARQUET_EXTENSION)
-
+    // Files in the folder that no writer of this attempt created: a reserved one fails the node, any other is ignored
+    nodeOutputPath.listDirectoryEntries()
+      .map { file -> file.fileName.toString() }
+      .filter { fileName -> fileName.startsWith(OUTPUT_FILE_PREFIX) && fileName.endsWith(PARQUET_EXTENSION) }
+      .map { fileName -> fileName.removePrefix(OUTPUT_FILE_PREFIX).removeSuffix(PARQUET_EXTENSION) }
+      .filter { portId -> portId !in writerPortIds }
+      .forEach { portId ->
         if (IContinuumNodeActivity.NodeOutputSystemPort.isSystemPort(portId)) {
           throw NodeRuntimeException(
             isRetriable = false,
@@ -820,7 +821,17 @@ class ContinuumNodeActivity(
               "such as \$error and \$variable."
           )
         }
+        LOGGER.warn(
+          "Node '$nodeId' left 'output.$portId.parquet' without creating a writer for it; it is not an output and " +
+            "is not uploaded. Write output ports through NodeOutputWriter.createOutputPortWriter."
+        )
+      }
 
+    // Only the ports the node created a writer for in this attempt are outputs; their table spec always exists
+    return writerPortIds
+      .map { portId -> portId to nodeOutputPath.resolve("$OUTPUT_FILE_PREFIX$portId$PARQUET_EXTENSION") }
+      .filter { (_, outputFile) -> Files.exists(outputFile) }
+      .associate { (portId, outputFile) ->
         // Upload under the workflow id and return the matching reference
         val relativeFileKey = storageLayout.outputFileKey(nodeId = nodeId, portId = portId)
         uploadToS3(outputFile, relativeFileKey)
