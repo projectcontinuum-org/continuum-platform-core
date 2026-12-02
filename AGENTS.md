@@ -293,7 +293,7 @@ Flow variables (small JSON key/value pairs) travel beside the data ports under t
 | Temporal UI | 38081 |
 | Kafka (x3) | 39092–39094 |
 | Schema Registry | 38080 |
-| Kafka UI | 38082 |
+| Redpanda Console | 38082 |
 | MinIO API / Console | 39000 / 39001 |
 | Mosquitto TCP / WS | 31883 / 31884 |
 | Credentials Server (container) | 38083 |

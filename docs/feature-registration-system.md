@@ -310,7 +310,7 @@ implementation(project(":continuum-avro-schemas"))
 2. `./gradlew build` — all modules compile
 3. Start message-bridge — verify the PostgreSQL connection and that `node_tree_entries` has the `expires_at` column
 4. Start any worker — check logs for `"Published feature registration for node:"` per node and `"Feature registration complete."`
-5. Kafka UI (port 38082) — verify messages on `continuum-core-event-FeatureRegistration` topic, repeating every interval
+5. Redpanda Console (port 38082) — verify messages on `continuum-core-event-FeatureRegistration` topic, repeating every interval
 6. Query database:
    ```sql
    SELECT node_id, feature_id, node_manifest->>'title' AS title, expires_at
