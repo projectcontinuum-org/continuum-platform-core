@@ -74,6 +74,8 @@ class ContinuumNodeActivityFlowVariablesTest {
     var variablesToSet: Map<String, Any> = emptyMap()
     var rowsToWrite: Map<String, Int> = emptyMap()
     var beforeWrite: () -> Unit = {}
+    val folderContentsDuringRun = AtomicReference<List<String>?>()
+    @Volatile var watchedFolder: Path? = null
 
     override val inputPorts = emptyMap<String, ContinuumWorkflowModel.NodePort>()
     override val outputPorts = emptyMap<String, ContinuumWorkflowModel.NodePort>()
@@ -92,6 +94,9 @@ class ContinuumNodeActivityFlowVariablesTest {
       receivedFlowVariables.set(executionContext.inputFlowVariables)
       receivedDataPortIds.set(inputs.keys)
       executionContext.setFlowVariables(variables = variablesToSet)
+      watchedFolder?.let { folder ->
+        folderContentsDuringRun.set(Files.list(folder).use { files -> files.map { it.fileName.toString() }.toList() }.sorted())
+      }
       beforeWrite()
       rowsToWrite.forEach { (portId, rowCount) ->
         nodeOutputWriter.createOutputPortWriter(portId).use { writer ->
@@ -409,10 +414,13 @@ class ContinuumNodeActivityFlowVariablesTest {
       download
     }
     startActivity()
+    val workflowId = "flow-variables-${UUID.randomUUID()}"
+    processNode.watchedFolder = cacheDir.resolve(workflowId).resolve("n1")
 
     // When the node runs with one table input and its first attempt fails during the download
     runActivity(
       node = workflowNode(processNode.metadata),
+      workflowId = workflowId,
       inputs = mapOf(
         "table" to PortData(
           status = PortDataStatus.SUCCESS,
@@ -430,9 +438,8 @@ class ContinuumNodeActivityFlowVariablesTest {
     destinations.forEach { destination ->
       assertTrue(destination.fileName.toString().matches(Regex("""input\.table\.parquet\..+\.tmp""")), destination.toString())
     }
-    // and only the complete input file is left in the node's folder, no temporary file
-    val nodeFolder = destinations.first().parent
-    assertEquals(listOf("input.table.parquet"), Files.list(nodeFolder).use { files -> files.map { it.fileName.toString() }.toList() }.sorted())
+    // and while the node ran, only the complete input file was in its folder, no temporary file
+    assertEquals(listOf("input.table.parquet"), processNode.folderContentsDuringRun.get())
   }
 
   @Test

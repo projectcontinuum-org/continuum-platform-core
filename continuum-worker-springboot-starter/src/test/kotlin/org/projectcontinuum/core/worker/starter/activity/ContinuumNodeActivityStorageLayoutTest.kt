@@ -215,8 +215,8 @@ class ContinuumNodeActivityStorageLayoutTest {
     // and neither contains the run id
     assertFalse(uploadKey.contains(hostRun.runId), uploadKey)
     assertFalse(reference.contains(hostRun.runId), reference)
-    // and the local scratch folder is keyed by the workflow id too
-    assertTrue(Files.isDirectory(cacheDir.resolve(workflowId).resolve("n1")))
+    // and the local scratch folder was keyed by the workflow id too: the file uploaded came from it
+    assertEquals(cacheDir.resolve(workflowId).resolve("n1").resolve("output.data.parquet"), upload.firstValue.source())
     assertFalse(Files.exists(cacheDir.resolve(hostRun.runId)))
   }
 
@@ -262,5 +262,32 @@ class ContinuumNodeActivityStorageLayoutTest {
     verify(s3TransferManager, never()).downloadFile(any<DownloadFileRequest>())
     assertEquals(0L, Files.list(cacheDir).use { entries -> entries.count() })
     assertFalse(Files.exists(cacheDir.parent.resolve("escaped")))
+  }
+
+  @Test
+  fun `the node folder and the empty run folder are deleted once the attempt is over`() {
+    // Given a run whose node writes an output that is uploaded
+    val workflowId = "storage-${UUID.randomUUID()}"
+
+    // When the attempt finishes
+    runUnder(workflowId = workflowId)
+
+    // Then nothing of it is left in the worker's cache
+    verify(s3TransferManager).uploadFile(any<UploadFileRequest>())
+    assertFalse(Files.exists(cacheDir.resolve(workflowId)), "the run folder must not outlive the attempt")
+  }
+
+  @Test
+  fun `the node folder is deleted when the upload fails too`() {
+    // Given an upload that fails
+    val failedUpload = mock<FileUpload>().also { upload ->
+      whenever(upload.completionFuture()).thenReturn(CompletableFuture.failedFuture(IllegalStateException("storage down")))
+    }
+    whenever(s3TransferManager.uploadFile(any<UploadFileRequest>())).thenReturn(failedUpload)
+    val workflowId = "storage-${UUID.randomUUID()}"
+
+    // When the attempt fails, then its folder is gone as well
+    runCatching { runUnder(workflowId = workflowId) }
+    assertFalse(Files.exists(cacheDir.resolve(workflowId).resolve("n1")), "a failed attempt must not leave its folder")
   }
 }

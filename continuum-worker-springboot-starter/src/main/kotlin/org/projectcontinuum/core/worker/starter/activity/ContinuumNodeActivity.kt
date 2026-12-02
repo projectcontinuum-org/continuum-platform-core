@@ -254,6 +254,8 @@ class ContinuumNodeActivity(
     // Report BUSY before any input download so the UI sees the node start working
     reportBusy(node.id)
 
+    // The node folder of this attempt, once the layout accepted the ids; deleted in finally whatever the outcome
+    var nodeFolder: Path? = null
     return try {
       // Every file of this run lives under its workflow id and node id. Building the layout refuses an unsafe
       // workflow id or node id with a non-retriable error before any file or S3 access; the catch below turns it
@@ -266,7 +268,8 @@ class ContinuumNodeActivity(
       // Start every attempt with an empty node folder. The folder is keyed by workflow id and node id only, so a retry
       // or the next loop iteration on this worker finds the files of the previous attempt: a stale input would be read
       // instead of the new one, and a stale output would be uploaded again.
-      resetNodeFolder(folder = storageLayout.nodeCacheFolder(nodeId = node.id))
+      nodeFolder = storageLayout.nodeCacheFolder(nodeId = node.id)
+      resetNodeFolder(folder = nodeFolder)
 
       val nodeOutput = when {
         processNodeClassNames.contains(nodeModel) ->
@@ -311,6 +314,26 @@ class ContinuumNodeActivity(
     } finally {
       heartbeatScheduler.shutdownNow()
       cancellation.close()
+      // The inputs and outputs are in object storage by now (or the attempt failed and a retry downloads again), so
+      // nothing in the folder is read later; without this the worker's cache grows by every node it ever ran
+      nodeFolder?.let { folder -> deleteNodeFolder(folder = folder) }
+    }
+  }
+
+  /**
+   * Deletes [folder] and its contents, and then its run folder when that became empty. A failure is logged, never
+   * thrown: it must not replace the node's result.
+   */
+  private fun deleteNodeFolder(folder: Path) {
+    try {
+      deleteRecursively(folder = folder)
+      val runFolder = folder.parent
+      if (runFolder != null && runFolder.startsWith(cacheStoragePath)) {
+        // Another node of the same run may be writing into it right now; then it is not empty and stays
+        runCatching { Files.deleteIfExists(runFolder) }
+      }
+    } catch (e: Exception) {
+      LOGGER.warn("Could not delete node folder '$folder'", e)
     }
   }
 
@@ -775,14 +798,16 @@ class ContinuumNodeActivity(
    * then creates it when it was missing.
    */
   private fun resetNodeFolder(folder: Path) {
-    if (Files.exists(folder, LinkOption.NOFOLLOW_LINKS)) {
-      Files.walk(folder).use { entries ->
-        entries.sorted(Comparator.reverseOrder()).filter { entry -> entry != folder }.forEach { entry ->
-          Files.delete(entry)
-        }
-      }
-    }
+    deleteRecursively(folder = folder)
     Files.createDirectories(folder)
+  }
+
+  /** Deletes [folder] with everything in it, without following links. Nothing happens when it does not exist. */
+  private fun deleteRecursively(folder: Path) {
+    if (!Files.exists(folder, LinkOption.NOFOLLOW_LINKS)) return
+    Files.walk(folder).use { entries ->
+      entries.sorted(Comparator.reverseOrder()).forEach { entry -> Files.deleteIfExists(entry) }
+    }
   }
 
   /**

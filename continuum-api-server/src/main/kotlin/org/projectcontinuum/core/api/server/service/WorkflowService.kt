@@ -19,14 +19,12 @@ import io.temporal.common.SearchAttributes
 import org.projectcontinuum.core.api.server.model.WorkflowRunData
 import org.projectcontinuum.core.commons.context.ContinuumOwnerContext
 import org.slf4j.LoggerFactory
-import org.springframework.scheduling.annotation.EnableScheduling
 import org.springframework.stereotype.Service
 import java.net.URI
 import java.time.Instant
 import java.util.UUID
 
 @Service
-@EnableScheduling
 class WorkflowService(
   val workflowClient: WorkflowClient,
   val workflowRunRepository: WorkflowRunRepository,

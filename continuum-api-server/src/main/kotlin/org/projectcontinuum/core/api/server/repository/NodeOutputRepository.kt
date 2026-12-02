@@ -20,6 +20,8 @@ import java.io.File
 import java.nio.file.Files
 import java.nio.file.Path
 import java.nio.file.StandardCopyOption
+import java.nio.file.attribute.FileTime
+import java.time.Instant
 import java.util.UUID
 import java.util.concurrent.CompletionException
 
@@ -235,6 +237,8 @@ class NodeOutputRepository(
       }
     }
 
+    // Mark the file as used, so the cache pruner measures its age from the last read, not from the download
+    runCatching { Files.setLastModifiedTime(localCacheFile.toPath(), FileTime.from(Instant.now())) }
     LOGGER.debug("Using local cache file: {} for S3 object: {}", localCacheFile, bucketKey)
     return localCacheFile
   }

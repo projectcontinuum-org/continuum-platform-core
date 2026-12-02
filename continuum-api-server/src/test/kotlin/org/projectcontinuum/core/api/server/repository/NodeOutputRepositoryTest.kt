@@ -388,4 +388,19 @@ class NodeOutputRepositoryTest {
     }
     assertEquals(expected = emptyList(), actual = cachedFileNames())
   }
+
+  @Test
+  fun `a cache hit refreshes the file's modified time, so the pruner measures age from the last read`() {
+    // Given a cached output last touched two days ago
+    writeCachedOutput(workflowId = "wf-1", nodeId = "node-1", outputId = "data", rows = 1)
+    val cacheFile = cacheDir.resolve("wf-1").resolve("node-1").resolve("output.data.parquet")
+    val twoDaysAgo = java.nio.file.attribute.FileTime.from(java.time.Instant.now().minus(java.time.Duration.ofDays(2)))
+    Files.setLastModifiedTime(cacheFile, twoDaysAgo)
+
+    // When it is read from the cache
+    repository.getOutput(workflowId = "wf-1", nodeId = "node-1", outputId = "data", page = 0, pageSize = 10, cacheable = true)
+
+    // Then its modified time is now, not two days ago
+    assertTrue(actual = Files.getLastModifiedTime(cacheFile) > twoDaysAgo)
+  }
 }
