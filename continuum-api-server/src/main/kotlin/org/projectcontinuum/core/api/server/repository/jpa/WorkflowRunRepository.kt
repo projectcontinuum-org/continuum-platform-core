@@ -24,6 +24,13 @@ interface WorkflowRunRepository : JpaRepository<WorkflowRunEntity, String>, JpaS
 
     fun existsByWorkflowIdAndOwnedBy(workflowId: String, ownedBy: String): Boolean
 
+    /** The status of the run [workflowId] when [ownedBy] owns it, or null for an unknown or unowned run. */
+    @Query("SELECT w.status FROM WorkflowRunEntity w WHERE w.workflowId = :workflowId AND w.ownedBy = :ownedBy")
+    fun findStatusByWorkflowIdAndOwnedBy(
+        @Param("workflowId") workflowId: String,
+        @Param("ownedBy") ownedBy: String
+    ): String?
+
     /**
      * Records that Temporal terminated the run: sets only `status` to `TERMINATED` and `updated_at` to [terminatedAt],
      * so the snapshot and outputs the message-bridge stored stay as they are. A run stuck retrying a workflow task never

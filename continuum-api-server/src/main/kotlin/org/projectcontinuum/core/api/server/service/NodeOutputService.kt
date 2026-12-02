@@ -5,6 +5,7 @@ import org.projectcontinuum.core.api.server.model.CellDto
 import org.projectcontinuum.core.api.server.model.Page
 import org.projectcontinuum.core.api.server.repository.NodeOutputRepository
 import org.projectcontinuum.core.api.server.repository.jpa.WorkflowRunRepository
+import org.projectcontinuum.core.commons.model.WorkflowRunStatuses
 import org.springframework.stereotype.Service
 
 @Service
@@ -38,16 +39,17 @@ class NodeOutputService(
     pageSize: Int
   ): Page<List<CellDto>> {
     // Ownership first: unknown and other tenants' runs give the same 404
-    if (!workflowRunRepository.existsByWorkflowIdAndOwnedBy(workflowId = workflowId, ownedBy = ownedBy)) {
-      throw ResourceNotFoundException(message = "Workflow run not found")
-    }
-    // Only an owned run's output is located and read
+    val status = workflowRunRepository.findStatusByWorkflowIdAndOwnedBy(workflowId = workflowId, ownedBy = ownedBy)
+      ?: throw ResourceNotFoundException(message = "Workflow run not found")
+    // Only an owned run's output is located and read. A run that is not final may still rewrite this output (every
+    // loop iteration and retry writes the same key), so it is read fresh; a final run's output no longer changes.
     return nodeOutputRepository.getOutput(
       workflowId = workflowId,
       nodeId = nodeId,
       outputId = outputId,
       page = page,
-      pageSize = pageSize
+      pageSize = pageSize,
+      cacheable = status in WorkflowRunStatuses.TERMINAL
     )
   }
 }

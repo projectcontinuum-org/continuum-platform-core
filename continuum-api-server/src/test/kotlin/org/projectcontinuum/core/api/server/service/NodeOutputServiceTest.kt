@@ -3,6 +3,8 @@ package org.projectcontinuum.core.api.server.service
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
+import org.junit.jupiter.params.ParameterizedTest
+import org.junit.jupiter.params.provider.CsvSource
 import org.mockito.kotlin.any
 import org.mockito.kotlin.inOrder
 import org.mockito.kotlin.mock
@@ -50,9 +52,9 @@ class NodeOutputServiceTest {
   fun `owner can read the output of their own run, addressed by workflow id`() {
     // Given alice owns the run and its output exists
     val page = emptyPage()
-    whenever(workflowRunRepository.existsByWorkflowIdAndOwnedBy(workflowId = workflowId, ownedBy = "alice")).thenReturn(true)
+    whenever(workflowRunRepository.findStatusByWorkflowIdAndOwnedBy(workflowId = workflowId, ownedBy = "alice")).thenReturn("FINISHED")
     whenever(
-      nodeOutputRepository.getOutput(workflowId = workflowId, nodeId = "node-1", outputId = "output", page = 0, pageSize = 10)
+      nodeOutputRepository.getOutput(workflowId = workflowId, nodeId = "node-1", outputId = "output", page = 0, pageSize = 10, cacheable = true)
     ).thenReturn(page)
 
     // When she reads it, then she gets the repository's page
@@ -62,9 +64,9 @@ class NodeOutputServiceTest {
   @Test
   fun `ownership is checked by workflow id before the output is read`() {
     // Given alice owns the run
-    whenever(workflowRunRepository.existsByWorkflowIdAndOwnedBy(workflowId = workflowId, ownedBy = "alice")).thenReturn(true)
+    whenever(workflowRunRepository.findStatusByWorkflowIdAndOwnedBy(workflowId = workflowId, ownedBy = "alice")).thenReturn("FINISHED")
     whenever(
-      nodeOutputRepository.getOutput(workflowId = any(), nodeId = any(), outputId = any(), page = any(), pageSize = any())
+      nodeOutputRepository.getOutput(workflowId = any(), nodeId = any(), outputId = any(), page = any(), pageSize = any(), cacheable = any())
     ).thenReturn(emptyPage())
 
     // When she reads an output
@@ -72,24 +74,24 @@ class NodeOutputServiceTest {
 
     // Then the ownership lookup by workflow id comes first, and the read uses the same id
     val order = inOrder(workflowRunRepository, nodeOutputRepository)
-    order.verify(workflowRunRepository).existsByWorkflowIdAndOwnedBy(workflowId = workflowId, ownedBy = "alice")
+    order.verify(workflowRunRepository).findStatusByWorkflowIdAndOwnedBy(workflowId = workflowId, ownedBy = "alice")
     order.verify(nodeOutputRepository).getOutput(workflowId = workflowId, nodeId = "node-1", outputId = "output", page = 0, pageSize = 10)
   }
 
   @Test
   fun `another owner's output is not found and no data is located or read`() {
     // Given mallory does not own the run
-    whenever(workflowRunRepository.existsByWorkflowIdAndOwnedBy(workflowId = workflowId, ownedBy = "mallory")).thenReturn(false)
+    whenever(workflowRunRepository.findStatusByWorkflowIdAndOwnedBy(workflowId = workflowId, ownedBy = "mallory")).thenReturn(null)
 
     // When she asks for its output, then it is not found and the repository is never asked
     assertThrows<ResourceNotFoundException> { readOutput(ownedBy = "mallory", workflowId = workflowId) }
-    verify(nodeOutputRepository, never()).getOutput(workflowId = any(), nodeId = any(), outputId = any(), page = any(), pageSize = any())
+    verify(nodeOutputRepository, never()).getOutput(workflowId = any(), nodeId = any(), outputId = any(), page = any(), pageSize = any(), cacheable = any())
   }
 
   @Test
   fun `unknown run and another owner's run are indistinguishable`() {
     // Given no run is owned by anyone asking
-    whenever(workflowRunRepository.existsByWorkflowIdAndOwnedBy(workflowId = any(), ownedBy = any())).thenReturn(false)
+    whenever(workflowRunRepository.findStatusByWorkflowIdAndOwnedBy(workflowId = any(), ownedBy = any())).thenReturn(null)
 
     // When an unknown id and someone else's id are read
     val unknown = assertThrows<ResourceNotFoundException> {
@@ -107,11 +109,29 @@ class NodeOutputServiceTest {
   @Test
   fun `validation of ids still applies to the owner`() {
     // Given alice owns the run but sends a node id the repository rejects
-    whenever(workflowRunRepository.existsByWorkflowIdAndOwnedBy(workflowId = workflowId, ownedBy = "alice")).thenReturn(true)
-    whenever(nodeOutputRepository.getOutput(workflowId = workflowId, nodeId = "../x", outputId = "output", page = 0, pageSize = 10))
+    whenever(workflowRunRepository.findStatusByWorkflowIdAndOwnedBy(workflowId = workflowId, ownedBy = "alice")).thenReturn("FINISHED")
+    whenever(nodeOutputRepository.getOutput(workflowId = workflowId, nodeId = "../x", outputId = "output", page = 0, pageSize = 10, cacheable = true))
       .thenThrow(InvalidRequestException(message = "Invalid nodeId"))
 
     // Then the rejection reaches her unchanged
     assertThrows<InvalidRequestException> { readOutput(ownedBy = "alice", workflowId = workflowId, nodeId = "../x") }
+  }
+
+  @ParameterizedTest
+  @CsvSource("PENDING,false", "STARTED,false", "RUNNING,false", "FINISHED,true", "FAILED,true", "CANCELLED,true", "TERMINATED,true")
+  fun `only the output of a run in a final status may come from the cache`(status: String, cacheable: Boolean) {
+    // Given alice owns a run in that status
+    whenever(workflowRunRepository.findStatusByWorkflowIdAndOwnedBy(workflowId = workflowId, ownedBy = "alice")).thenReturn(status)
+    whenever(
+      nodeOutputRepository.getOutput(workflowId = any(), nodeId = any(), outputId = any(), page = any(), pageSize = any(), cacheable = any())
+    ).thenReturn(emptyPage())
+
+    // When she reads an output
+    readOutput(ownedBy = "alice", workflowId = workflowId)
+
+    // Then a run that can still rewrite it is read fresh, and only a final one is served from the cache
+    verify(nodeOutputRepository).getOutput(
+      workflowId = workflowId, nodeId = "node-1", outputId = "output", page = 0, pageSize = 10, cacheable = cacheable
+    )
   }
 }

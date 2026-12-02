@@ -18,6 +18,7 @@ import software.amazon.awssdk.transfer.s3.S3TransferManager
 import software.amazon.awssdk.transfer.s3.model.DownloadFileRequest
 import java.io.File
 import java.nio.file.Files
+import java.nio.file.Path
 import java.nio.file.StandardCopyOption
 import java.util.UUID
 import java.util.concurrent.CompletionException
@@ -65,22 +66,40 @@ class NodeOutputRepository(
    * Reads one page of the output of node [nodeId], port [outputId], of the run with workflow id [workflowId].
    * Outputs are stored under the workflow id (`<workflowId>/<nodeId>/output.<outputId>.<ext>`), the same id
    * `POST /api/v1/workflow` returns. The caller must have checked ownership first.
+   *
+   * [cacheable] is true only when the run reached a final status. Until then a loop iteration or a retry rewrites the
+   * same object, so the output is downloaded fresh for this request and the file is deleted after the read, instead of
+   * pinning the first version in the shared cache.
    */
   fun getOutput(
     workflowId: String,
     nodeId: String,
     outputId: String,
     page: Int = 0,
-    pageSize: Int = 100
+    pageSize: Int = 100,
+    cacheable: Boolean = true
   ): Page<List<CellDto>> {
     // Validate the paging before anything is located or downloaded
     validatePaging(page = page, pageSize = pageSize)
-    // Resolve the cached Parquet file (downloads it from S3 on a cache miss)
+    // Resolve the Parquet file: the shared cache file, or a private fresh download for a run that is not final
     val localFile = getCachedOutputFile(
       workflowId = workflowId,
       nodeId = nodeId,
-      outputId = outputId
+      outputId = outputId,
+      cacheable = cacheable
     )
+    try {
+      return readPage(file = localFile, page = page, pageSize = pageSize)
+    } finally {
+      if (!cacheable) {
+        Files.deleteIfExists(localFile.toPath())
+      }
+    }
+  }
+
+  /** Reads page [page] of [pageSize] rows from the Parquet [file] through DuckDB. */
+  private fun readPage(file: File, page: Int, pageSize: Int): Page<List<CellDto>> {
+    val localFile = file
     // The path is passed as a bound parameter (DuckDB JDBC supports `read_parquet(?)`), never interpolated
     // into SQL: the connection has httpfs loaded, so SQL injection here would reach the network and filesystem.
     val filePath = localFile.path
@@ -147,11 +166,15 @@ class NodeOutputRepository(
    * file `<cache-directory>/<workflowId>/<nodeId>/output.<outputId>.<ext>`, the layout the worker writes.
    * Throws [InvalidRequestException] for ids that fail [NodeOutputIdRules] or would resolve outside
    * [cacheDirectoryBasePath].
+   *
+   * When [cacheable] is false the shared cache file is neither read nor written: the object is downloaded to a file
+   * unique to this request, which is returned and which the caller deletes after use.
    */
   fun getCachedOutputFile(
     workflowId: String,
     nodeId: String,
-    outputId: String
+    outputId: String,
+    cacheable: Boolean = true
   ): File {
     // Validate every id against its allow-list before it is used in a path
     NodeOutputIdRules.validateWorkflowId(value = workflowId)
@@ -169,6 +192,21 @@ class NodeOutputRepository(
       throw InvalidRequestException("Invalid output path")
     }
 
+    // A run that is not final may still rewrite the object: always download it, into a file only this request uses
+    if (!cacheable) {
+      localCacheFile.parentFile?.mkdirs()
+      val privateFile = localCacheFile.toPath()
+        .resolveSibling("${localCacheFile.name}.${UUID.randomUUID()}.fresh")
+      try {
+        downloadOutput(bucketKey = bucketKey, destination = privateFile)
+      } catch (e: Throwable) {
+        Files.deleteIfExists(privateFile)
+        throw e
+      }
+      LOGGER.debug("Read S3 object {} fresh into {} (run not final)", bucketKey, privateFile)
+      return privateFile.toFile()
+    }
+
     // Check if the file exists locally
     if (!localCacheFile.exists()) {
 
@@ -184,31 +222,13 @@ class NodeOutputRepository(
         .resolveSibling("${localCacheFile.name}.${UUID.randomUUID()}.tmp")
       LOGGER.debug("Downloading file from S3: {} to {}", bucketKey, localCacheFile)
       try {
-        s3TransferManager
-          .downloadFile(
-            DownloadFileRequest.builder()
-              .getObjectRequest(
-                GetObjectRequest.builder()
-                  .bucket(s3BucketName)
-                  .key(bucketKey)
-                  .build()
-              )
-              .destination(temporaryFile)
-              .build()
-          )
-          .completionFuture()
-          .join()
+        downloadOutput(bucketKey = bucketKey, destination = temporaryFile)
         Files.move(
           temporaryFile,
           localCacheFile.toPath(),
           StandardCopyOption.ATOMIC_MOVE,
           StandardCopyOption.REPLACE_EXISTING
         )
-      } catch (e: CompletionException) {
-        if (isMissingObject(e)) {
-          throw ResourceNotFoundException("Node output not found")
-        }
-        throw e
       } finally {
         // Only this request's own partial download is removed; the shared cache file is never touched here.
         Files.deleteIfExists(temporaryFile)
@@ -217,5 +237,33 @@ class NodeOutputRepository(
 
     LOGGER.debug("Using local cache file: {} for S3 object: {}", localCacheFile, bucketKey)
     return localCacheFile
+  }
+
+  /**
+   * Downloads [bucketKey] to [destination]. A missing object is a [ResourceNotFoundException]; any other storage
+   * failure is rethrown as the [CompletionException] the transfer manager reported.
+   */
+  private fun downloadOutput(bucketKey: String, destination: Path) {
+    try {
+      s3TransferManager
+        .downloadFile(
+          DownloadFileRequest.builder()
+            .getObjectRequest(
+              GetObjectRequest.builder()
+                .bucket(s3BucketName)
+                .key(bucketKey)
+                .build()
+            )
+            .destination(destination)
+            .build()
+        )
+        .completionFuture()
+        .join()
+    } catch (e: CompletionException) {
+      if (isMissingObject(e)) {
+        throw ResourceNotFoundException("Node output not found")
+      }
+      throw e
+    }
   }
 }

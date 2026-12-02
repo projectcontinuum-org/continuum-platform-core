@@ -314,4 +314,78 @@ class NodeOutputRepositoryTest {
     assertEquals(expected = listOf("output.data.parquet"), actual = cachedFileNames())
     assertEquals(expected = "complete", actual = Files.readString(cacheFile))
   }
+
+  /** Makes every S3 download write a real parquet file with [rows] rows of column `n` to its destination. */
+  private fun stubDownloadWithRows(rows: () -> Int): MutableList<Path> {
+    val destinations = mutableListOf<Path>()
+    whenever(s3TransferManager.downloadFile(any<DownloadFileRequest>())).thenAnswer { invocation ->
+      val destination = invocation.getArgument<DownloadFileRequest>(0).destination()
+      destinations.add(element = destination)
+      val source = cacheDir.resolve("source-${java.util.UUID.randomUUID()}").also { it.toFile().mkdirs() }
+      NodeOutputWriter(outputDirectoryPath = source).createOutputPortWriter(portId = "data").use { writer ->
+        repeat(times = rows()) { rowNumber -> writer.write(rowNumber = rowNumber.toLong(), row = mapOf("n" to rowNumber)) }
+      }
+      Files.move(source.resolve("output.data.parquet"), destination)
+      mock<FileDownload>().also { download ->
+        whenever(download.completionFuture()).thenReturn(CompletableFuture.completedFuture(null))
+      }
+    }
+    return destinations
+  }
+
+  @Test
+  fun `a run that is not final is read fresh on every request and never pins the cache`() {
+    // Given an output that a loop rewrites between two reads: iteration 1 has 1 row, iteration 2 has 3
+    var rowsInStorage = 1
+    stubDownloadWithRows(rows = { rowsInStorage })
+
+    // When it is read during iteration 1 and again during iteration 2
+    val first = repository.getOutput(workflowId = "wf-1", nodeId = "node-1", outputId = "data", page = 0, pageSize = 10, cacheable = false)
+    rowsInStorage = 3
+    val second = repository.getOutput(workflowId = "wf-1", nodeId = "node-1", outputId = "data", page = 0, pageSize = 10, cacheable = false)
+
+    // Then each read sees the current version, and no file is left behind for a later read to reuse
+    assertEquals(expected = 1, actual = first.totalElements)
+    assertEquals(expected = 3, actual = second.totalElements)
+    verify(s3TransferManager, org.mockito.kotlin.times(2)).downloadFile(any<DownloadFileRequest>())
+    assertEquals(expected = emptyList(), actual = cachedFileNames())
+  }
+
+  @Test
+  fun `a read while the run is not final ignores a cache file that is already there`() {
+    // Given a cache file of iteration 1 (1 row) and storage holding iteration 2 (3 rows)
+    writeCachedOutput(workflowId = "wf-1", nodeId = "node-1", outputId = "data", rows = 1)
+    stubDownloadWithRows(rows = { 3 })
+
+    // When the run is still in progress, then the read returns the current 3 rows, not the cached 1
+    val page = repository.getOutput(workflowId = "wf-1", nodeId = "node-1", outputId = "data", page = 0, pageSize = 10, cacheable = false)
+    assertEquals(expected = 3, actual = page.totalElements)
+    // and the shared cache file is left as it was, without the private download next to it
+    assertEquals(expected = listOf("output.data.parquet"), actual = cachedFileNames())
+  }
+
+  @Test
+  fun `a final run's output is downloaded once and then served from the cache`() {
+    // Given storage holding the final version
+    stubDownloadWithRows(rows = { 2 })
+
+    // When it is read twice after the run finished
+    repeat(times = 2) {
+      repository.getOutput(workflowId = "wf-1", nodeId = "node-1", outputId = "data", page = 0, pageSize = 10, cacheable = true)
+    }
+
+    // Then it was downloaded once and kept
+    verify(s3TransferManager, org.mockito.kotlin.times(1)).downloadFile(any<DownloadFileRequest>())
+    assertEquals(expected = listOf("output.data.parquet"), actual = cachedFileNames())
+  }
+
+  @Test
+  fun `a missing output of a run that is not final is not found and leaves no file`() {
+    stubDownloadFailure(failure = NoSuchKeyException.builder().message("The specified key does not exist.").build())
+
+    assertThrows<ResourceNotFoundException> {
+      repository.getOutput(workflowId = "wf-1", nodeId = "node-1", outputId = "data", page = 0, pageSize = 10, cacheable = false)
+    }
+    assertEquals(expected = emptyList(), actual = cachedFileNames())
+  }
 }
