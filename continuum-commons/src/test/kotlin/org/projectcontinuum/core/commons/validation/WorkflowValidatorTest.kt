@@ -119,6 +119,38 @@ class WorkflowValidatorTest {
   }
 
   @Test
+  fun `a node key outside the node id rule is one error in both modes and its edges still resolve`() {
+    for (mode in ValidationMode.values()) {
+      for (badKey in listOf("node-1", "../escape", "a\u0000b", "a.b")) {
+        // Given a workflow whose first node has a key outside the rule, connected to a valid node
+        val result = validator.validate(
+          nodes = listOf(node(key = badKey), node(key = "b")),
+          edges = listOf(edge(from = badKey, to = "b")),
+          mode = mode
+        )
+
+        // Then exactly one error names that key, and its edge is not also reported as pointing at a missing node
+        val keyErrors = result.errors.filter { issue -> issue.node == badKey && issue.message.contains(other = "is not a valid node id") }
+        assertEquals(1, keyErrors.size, "mode $mode, key $badKey: ${result.errors}")
+        assertFalse(
+          result.errors.any { issue -> issue.message.contains(other = "does not exist") },
+          "a malformed key must not also break its edges: ${result.errors}"
+        )
+      }
+    }
+  }
+
+  @Test
+  fun `a reserved key gets only the reserved-prefix error, not also the node id error`() {
+    // Given a key starting with the reserved prefix, which also breaks the node id rule
+    val result = validator.validate(nodes = listOf(node(key = "\$error")), edges = emptyList(), mode = ValidationMode.RUN)
+
+    // Then only the more specific reserved-prefix error is reported
+    assertEquals(1, result.errors.count { issue -> issue.node == "\$error" }, result.errors.toString())
+    assertTrue(result.errors.single().message.contains(other = "reserved for system keys"), result.errors.toString())
+  }
+
+  @Test
   fun `edges using a reserved port id are errors without a duplicate missing-port error`() {
     val result = validator.validate(
       nodes = listOf(node(key = "a"), node(key = "b")),

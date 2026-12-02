@@ -14,25 +14,36 @@ class NodeOutputService(
 ) {
 
   /**
-   * Returns one page of a node output, but only if [ownedBy] owns the run. Outputs are stored under the Temporal
-   * **run id** (`{remote}<runId>/<nodeId>/output.<port>.parquet`), which is not the workflow id the API returns, so
-   * ownership is looked up by `workflow_runs.run_id`. The check runs before the output is located, downloaded or
-   * read, so nothing about another tenant's run (not even whether it exists) is revealed: an unowned and a
-   * nonexistent run are both a [ResourceNotFoundException].
+   * Returns one page of a node output, but only if [ownedBy] owns the run.
+   *
+   * Outputs are stored under the run's workflow id (`{remote}<workflowId>/<nodeId>/output.<port>.parquet`), the id
+   * `POST /api/v1/workflow` returns and the primary key of `workflow_runs`. So the row with that key and the caller
+   * as owner decides access. The check runs before the output is located, downloaded or read, so nothing about
+   * another tenant's run (not even whether it exists) is revealed: an unowned and a nonexistent run are both a
+   * [ResourceNotFoundException] with the same message.
+   *
+   * @param ownedBy the caller (`x-continuum-user-id`)
+   * @param workflowId the workflow id of the run whose output is read
+   * @param nodeId the node that produced the output
+   * @param outputId the output port of that node
+   * @param page zero-based page number
+   * @param pageSize rows per page
    */
   fun getOutput(
     ownedBy: String,
-    runId: String,
+    workflowId: String,
     nodeId: String,
     outputId: String,
     page: Int,
     pageSize: Int
   ): Page<List<CellDto>> {
-    if (!workflowRunRepository.existsByRunIdAndOwnedBy(runId, ownedBy)) {
-      throw ResourceNotFoundException("Workflow run not found")
+    // Ownership first: unknown and other tenants' runs give the same 404
+    if (!workflowRunRepository.existsByWorkflowIdAndOwnedBy(workflowId = workflowId, ownedBy = ownedBy)) {
+      throw ResourceNotFoundException(message = "Workflow run not found")
     }
+    // Only an owned run's output is located and read
     return nodeOutputRepository.getOutput(
-      runId = runId,
+      workflowId = workflowId,
       nodeId = nodeId,
       outputId = outputId,
       page = page,

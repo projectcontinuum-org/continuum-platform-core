@@ -34,7 +34,7 @@ class TimeBoxedConditionEvaluationRunnerTest {
     budgetMillis = budgetMillis,
     waitMillis = waitMillis,
     warn = { message -> warnings += message },
-    workflowContext = { "workflow 'w-1' (run 'r-1')" }
+    workflowContext = { "workflow 'w-1'" }
   )
 
   /** An evaluation stuck in one long call: it ignores interrupts until [release] opens. */
@@ -85,7 +85,10 @@ class TimeBoxedConditionEvaluationRunnerTest {
       assertTrue(interrupted.await(2, TimeUnit.SECONDS), "the abandoned evaluation must be interrupted")
       assertEquals(1, warnings.size, "$warnings")
       val warning = warnings.single()
-      assertTrue(warning.contains("Loop 'L'") && warning.contains("in iteration 3") && warning.contains("workflow 'w-1' (run 'r-1')"), warning)
+      assertTrue(
+        actual = warning.contains("Loop 'L'") && warning.contains("in iteration 3") && warning.contains("workflow 'w-1'"),
+        message = warning
+      )
       assertTrue(!warning.contains("secret-value-123"), warning)
     }
   }

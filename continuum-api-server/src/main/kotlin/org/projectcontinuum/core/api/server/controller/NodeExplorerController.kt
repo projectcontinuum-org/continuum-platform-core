@@ -155,6 +155,11 @@ registration. $NOT_USER_SCOPED Read-only and idempotent."""
             )
         ]
     )
+    @ApiResponse(
+        responseCode = "400",
+        description = "The body is not a JSON array of strings (title `Bad Request`, detail `Failed to read request`), contains a NUL character in a node id (title `Invalid request body`, `pointer` names the index, for example `/1`), or cannot be decoded with the charset its `Content-Type` declares, or its `Content-Type` names an unknown charset (title `Invalid request body`, no `pointer`). The refused-body problem has the same shape on every api-server endpoint: `errors` holds one entry with the text of `detail`, and `warnings` is empty.",
+        content = [Content(mediaType = OpenApiConfig.PROBLEM_JSON, schema = Schema(ref = OpenApiConfig.WORKFLOW_VALIDATION_PROBLEM_SCHEMA), examples = [ExampleObject(name = "nulCharacter", summary = "A node id in the list contains NUL", value = ApiExamples.NUL_IN_TASK_QUEUES_BODY_PROBLEM)])]
+    )
     fun getTaskQueues(
         @RequestBody nodeIds: List<String>
     ): Map<String, String> {

@@ -81,4 +81,19 @@ object CredentialApiExamples {
 
   const val SCHEMA_PROBLEM =
     """{"type":"about:blank","title":"Bad Request","status":400,"detail":"Credential data does not match the schema: $.password: is missing but it is required","instance":"/api/v1/credentials","error":"Credential data does not match the schema: $.password: is missing but it is required"}"""
+
+  /** A NUL character in a credential value: only its place is named, never the (secret) value. */
+  const val NUL_IN_BODY_PROBLEM =
+    """{"type":"about:blank","title":"Invalid request body","status":400,"detail":"The request body contains a NUL character (\\u0000) at '/data/password'. NUL cannot be stored; remove it from every string value and object key.","instance":"/api/v1/credentials","error":"The request body contains a NUL character (\\u0000) at '/data/password'. NUL cannot be stored; remove it from every string value and object key.","pointer":"/data/password"}"""
+
+  /** A NUL character inside a credential type's JSON Schema. */
+  const val NUL_IN_TYPE_BODY_PROBLEM =
+    """{"type":"about:blank","title":"Invalid request body","status":400,"detail":"The request body contains a NUL character (\\u0000) at '/schema/properties/host/title'. NUL cannot be stored; remove it from every string value and object key.","instance":"/api/v1/credential-types","error":"The request body contains a NUL character (\\u0000) at '/schema/properties/host/title'. NUL cannot be stored; remove it from every string value and object key.","pointer":"/schema/properties/host/title"}"""
+
+  /** Description shared by the 400 responses of every operation with a JSON body. */
+  const val NUL_IN_BODY_DESCRIPTION =
+    "A NUL character (`\\u0000`) anywhere in the body (a value, a key, the name, the description, a nested schema " +
+      "string) is refused with title \"Invalid request body\" and `pointer` naming its place, before anything is " +
+      "stored; PostgreSQL cannot store NUL. A body that cannot be decoded with the charset its `Content-Type` " +
+      "declares, or that names an unknown charset, gets the same title without `pointer`."
 }

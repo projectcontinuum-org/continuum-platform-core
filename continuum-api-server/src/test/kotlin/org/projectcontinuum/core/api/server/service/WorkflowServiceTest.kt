@@ -19,6 +19,7 @@ import org.mockito.kotlin.mock
 import org.mockito.kotlin.never
 import org.mockito.kotlin.times
 import org.mockito.kotlin.verify
+import org.mockito.kotlin.verifyNoMoreInteractions
 import org.mockito.kotlin.whenever
 import org.projectcontinuum.core.api.server.entity.jpa.WorkflowRunEntity
 import org.projectcontinuum.core.api.server.exception.InvalidRequestException
@@ -175,12 +176,13 @@ class WorkflowServiceTest {
     verify(workflowRunRepository, never()).markTerminated(workflowId = any(), ownedBy = any(), terminatedAt = any())
   }
 
-  // --- startWorkflow: the Temporal run id is recorded right after the start ---
+  // --- startWorkflow: the run row is inserted first, and the start writes nothing else to it ---
 
   private val emptyWorkflow = ContinuumWorkflowModel(id = "id", name = "/systest/wf.cwf")
 
-  private fun execution(workflowId: String, runId: String?): WorkflowExecution =
-    WorkflowExecution.newBuilder().setWorkflowId(workflowId).apply { runId?.let { setRunId(it) } }.build()
+  /** What Temporal returns from a start: the execution of [workflowId]. */
+  private fun execution(workflowId: String): WorkflowExecution =
+    WorkflowExecution.newBuilder().setWorkflowId(workflowId).build()
 
   /** Runs [block] with the static `WorkflowClient.start(...)` replaced by [onStart]. */
   private fun <T> withTemporalStart(onStart: () -> WorkflowExecution, block: () -> T): T {
@@ -195,19 +197,21 @@ class WorkflowServiceTest {
   }
 
   @Test
-  fun `start records the Temporal run id on the run row`() {
-    val workflowId = withTemporalStart({ execution("ignored", "run-123") }) {
-      service.startWorkflow(emptyWorkflow, "alice").workflowId
+  fun `start inserts the pending run row and makes no other write to it`() {
+    // When a workflow is started
+    val workflowId = withTemporalStart(onStart = { execution(workflowId = "wf-started") }) {
+      service.startWorkflow(continuumWorkflowModel = emptyWorkflow, ownedBy = "alice").workflowId
     }
 
+    // Then exactly one PENDING row owned by the caller is inserted
     val saved = argumentCaptor<WorkflowRunEntity>()
     verify(workflowRunRepository).save(saved.capture())
-    assertEquals("alice", saved.firstValue.ownedBy)
-    assertEquals("PENDING", saved.firstValue.status)
-    // The run id is written with a targeted update, never with a second save() that would overwrite newer data.
-    verify(workflowRunRepository).updateRunId(eq(saved.firstValue.workflowId), eq("run-123"))
-    verify(workflowRunRepository, times(1)).save(any<WorkflowRunEntity>())
-    assertEquals("ignored", workflowId)
+    assertEquals(expected = "alice", actual = saved.firstValue.ownedBy)
+    assertEquals(expected = "PENDING", actual = saved.firstValue.status)
+    // and nothing else is written: the message bridge owns every later update of the row
+    verifyNoMoreInteractions(workflowRunRepository)
+    // and the caller gets the workflow id Temporal started, the id its node outputs are stored under
+    assertEquals(expected = "wf-started", actual = workflowId)
   }
 
   @Test
@@ -215,7 +219,9 @@ class WorkflowServiceTest {
     val order = mutableListOf<String>()
     whenever(workflowRunRepository.save(any<WorkflowRunEntity>())).thenAnswer { order += "save"; it.arguments[0] }
 
-    withTemporalStart({ order += "start"; execution("wf", "run-1") }) { service.startWorkflow(emptyWorkflow, "alice") }
+    withTemporalStart(onStart = { order += "start"; execution(workflowId = "wf") }) {
+      service.startWorkflow(continuumWorkflowModel = emptyWorkflow, ownedBy = "alice")
+    }
 
     assertEquals(listOf("save", "start"), order)
   }
@@ -225,30 +231,15 @@ class WorkflowServiceTest {
     val failure = RuntimeException("temporal is down")
 
     val thrown = assertThrows<RuntimeException> {
-      withTemporalStart({ throw failure }) { service.startWorkflow(emptyWorkflow, "alice") }
+      withTemporalStart(onStart = { throw failure }) {
+        service.startWorkflow(continuumWorkflowModel = emptyWorkflow, ownedBy = "alice")
+      }
     }
 
     assertSame(failure, thrown)
     val saved = argumentCaptor<WorkflowRunEntity>()
     verify(workflowRunRepository).save(saved.capture())
     verify(workflowRunRepository).deleteById(saved.firstValue.workflowId)
-    verify(workflowRunRepository, never()).updateRunId(any(), any())
-  }
-
-  @Test
-  fun `failing to record the run id does not fail a workflow that is already running`() {
-    whenever(workflowRunRepository.updateRunId(any(), any())).thenThrow(RuntimeException("db down"))
-
-    val workflowId = withTemporalStart({ execution("wf-1", "run-1") }) { service.startWorkflow(emptyWorkflow, "alice").workflowId }
-
-    assertEquals("wf-1", workflowId)
-  }
-
-  @Test
-  fun `a start with no run id leaves it for the message bridge`() {
-    withTemporalStart({ execution("wf-1", null) }) { service.startWorkflow(emptyWorkflow, "alice") }
-
-    verify(workflowRunRepository, never()).updateRunId(any(), any())
   }
 
   // --- startWorkflow: node properties are validated against the registry before anything is stored or started ---
@@ -289,7 +280,9 @@ class WorkflowServiceTest {
 
   private fun assertRejectedBeforeStart(workflow: ContinuumWorkflowModel): InvalidRequestException {
     val e = assertThrows<InvalidRequestException> {
-      withTemporalStart({ error("must not start") }) { service.startWorkflow(workflow, "alice") }
+      withTemporalStart(onStart = { error(message = "must not start") }) {
+        service.startWorkflow(continuumWorkflowModel = workflow, ownedBy = "alice")
+      }
     }
     verify(workflowRunRepository, never()).save(any<WorkflowRunEntity>())
     return e
@@ -339,7 +332,9 @@ class WorkflowServiceTest {
     registerTypedNode()
     val workflow = emptyWorkflow.copy(nodes = listOf(nodeWith("ok", mapOf("width" to 1)), nodeWith("ok2", mapOf("width" to 2))))
 
-    withTemporalStart({ execution("wf-1", "run-1") }) { service.startWorkflow(workflow, "alice") }
+    withTemporalStart(onStart = { execution(workflowId = "wf-1") }) {
+      service.startWorkflow(continuumWorkflowModel = workflow, ownedBy = "alice")
+    }
 
     verify(workflowRunRepository).save(any<WorkflowRunEntity>())
     // Each node type is looked up once, however many times it appears.
@@ -367,7 +362,9 @@ class WorkflowServiceTest {
     registerStepNode()
     val workflow = emptyWorkflow.copy(nodes = listOf(stepNode("a")))
 
-    val response = withTemporalStart({ execution("wf-1", "run-1") }) { service.startWorkflow(workflow, "alice") }
+    val response = withTemporalStart(onStart = { execution(workflowId = "wf-1") }) {
+      service.startWorkflow(continuumWorkflowModel = workflow, ownedBy = "alice")
+    }
 
     assertEquals("wf-1", response.workflowId)
     assertTrue(response.warnings.any { it.message.contains("input port 'in' has no incoming edge") }, response.warnings.toString())
@@ -390,7 +387,9 @@ class WorkflowServiceTest {
     )
 
     val e = assertThrows<WorkflowValidationException> {
-      withTemporalStart({ error("must not start") }) { service.startWorkflow(workflow, "alice") }
+      withTemporalStart(onStart = { error(message = "must not start") }) {
+        service.startWorkflow(continuumWorkflowModel = workflow, ownedBy = "alice")
+      }
     }
 
     assertTrue(e.errors.single().message.contains("cycle"), e.message)
@@ -403,7 +402,9 @@ class WorkflowServiceTest {
     val loose = mapOf("type" to "object", "properties" to mapOf("width" to mapOf("type" to "integer")))
     val workflow = emptyWorkflow.copy(nodes = listOf(nodeWith(id = "ok", properties = mapOf("width" to 1), sentSchema = loose)))
 
-    val response = withTemporalStart({ execution("wf-1", "run-1") }) { service.startWorkflow(workflow, "alice") }
+    val response = withTemporalStart(onStart = { execution(workflowId = "wf-1") }) {
+      service.startWorkflow(continuumWorkflowModel = workflow, ownedBy = "alice")
+    }
 
     assertTrue(response.warnings.any { it.node == "ok" && it.message.contains("propertiesSchema") }, response.warnings.toString())
   }

@@ -1,6 +1,8 @@
 package org.projectcontinuum.core.api.server.controller
 
 import org.junit.jupiter.api.Test
+import kotlin.test.assertFalse
+import org.mockito.kotlin.verifyNoInteractions
 import org.mockito.kotlin.whenever
 import org.projectcontinuum.core.api.server.model.NodeExplorerItemType
 import org.projectcontinuum.core.api.server.model.NodeExplorerTreeItem
@@ -8,9 +10,11 @@ import org.projectcontinuum.core.api.server.service.NodeExplorerService
 import org.projectcontinuum.core.commons.model.ContinuumWorkflowModel
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest
+import org.springframework.http.MediaType
 import org.springframework.test.context.bean.override.mockito.MockitoBean
 import org.springframework.test.web.servlet.MockMvc
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get
+import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.content
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
@@ -161,5 +165,65 @@ class NodeExplorerControllerTest {
 
     mockMvc.perform(get("/api/v1/node-explorer/nodes/org.test.NonExistent/documentation"))
       .andExpect(status().isNotFound)
+  }
+
+  @Test
+  fun `POST task-queues with a NUL in a node id is 400 with the documented refused-body problem`() {
+    // Given a list of node ids whose second entry holds the escape of a NUL
+    val body = """["org.test.A", "org.test.B\u0000"]"""
+
+    // When the task queues are resolved
+    mockMvc.perform(
+      post("/api/v1/node-explorer/nodes/task-queues").contentType(MediaType.APPLICATION_JSON).content(body)
+    )
+      // Then the body check answers with the index of the entry and the shape the spec documents for this endpoint
+      .andExpect(status().isBadRequest)
+      .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+      .andExpect(jsonPath("$.title").value("Invalid request body"))
+      .andExpect(jsonPath("$.pointer").value("/1"))
+      .andExpect(jsonPath("$.errors.length()").value(1))
+      .andExpect(jsonPath("$.warnings.length()").value(0))
+
+    // And the registry was never asked
+    verifyNoInteractions(nodeExplorerService)
+  }
+
+  @Test
+  fun `POST task-queues with malformed JSON is 400 with the refused-body shape and no echo`() {
+    // Given a body that is not valid JSON and carries a recognisable marker
+    val body = """["org.test.A", SECRET_MARK"""
+
+    // When the task queues are resolved
+    val response = mockMvc.perform(
+      post("/api/v1/node-explorer/nodes/task-queues").contentType(MediaType.APPLICATION_JSON).content(body)
+    )
+      // Then Spring's malformed-body 400 carries the documented errors and warnings lists
+      .andExpect(status().isBadRequest)
+      .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+      .andExpect(jsonPath("$.title").value("Bad Request"))
+      .andExpect(jsonPath("$.detail").value("Failed to read request"))
+      .andExpect(jsonPath("$.errors.length()").value(1))
+      .andExpect(jsonPath("$.errors[0].message").value("Failed to read request"))
+      .andExpect(jsonPath("$.warnings.length()").value(0))
+      .andReturn().response.contentAsString
+
+    // And no part of the body comes back, and the registry was never asked
+    assertFalse(actual = response.contains(other = "ECRET_MARK"), message = response)
+    verifyNoInteractions(nodeExplorerService)
+  }
+
+  @Test
+  fun `POST task-queues with a JSON object instead of an array is 400 with the refused-body shape`() {
+    // Given valid JSON of the wrong shape: an object where a list of node ids is expected
+    val body = """{"nodeIds": ["org.test.A"]}"""
+
+    // When the task queues are resolved, then the same refused-body shape comes back
+    mockMvc.perform(
+      post("/api/v1/node-explorer/nodes/task-queues").contentType(MediaType.APPLICATION_JSON).content(body)
+    )
+      .andExpect(status().isBadRequest)
+      .andExpect(jsonPath("$.errors[0].message").value("Failed to read request"))
+      .andExpect(jsonPath("$.warnings.length()").value(0))
+    verifyNoInteractions(nodeExplorerService)
   }
 }

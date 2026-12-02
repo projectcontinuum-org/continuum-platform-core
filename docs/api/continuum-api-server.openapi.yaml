@@ -44,24 +44,26 @@ tags:
     \ and task queues. Not user-scoped."
   name: Node explorer
 paths:
-  /api/v1/data/{runId}/nodes/{nodeId}/outputs/{outputId}:
+  /api/v1/data/{workflowId}/nodes/{nodeId}/outputs/{outputId}:
     get:
       description: |2-
 
         Returns one page of rows of a table a node produced, for previews in the workbench. The ids come from the output's
-        location in the run (`{remote}<runId>/<nodeId>/output.<outputId>.parquet`, see `data.nodeToOutputMap` of
-        `GET /api/v1/workflow-runs/{workflowId}`).
+        location in the run (`{remote}<workflowId>/<nodeId>/output.<outputId>.parquet`, see `data.nodeToOutputMap` of
+        `GET /api/v1/workflow-runs/{workflowId}`). `workflowId` is the id `POST /api/v1/workflow` returned for the run.
 
         The caller must own the run. On first access the Parquet file is downloaded from object storage into the server's
         cache; the page is then read from it. Read-only.
       operationId: getNodeOutputPage
       parameters:
-      - description: "Temporal **run id** of the run (`runId` of `GET /api/v1/workflow-runs/{workflowId}`,\
-          \ the first segment of the output location), not the workflow id. Must match\
-          \ `^[A-Za-z0-9._-]{1,255}$`, must not be `.` and must not contain `..`."
-        example: 0b7c6f0a-2a55-4f43-9a36-0c8f4d2b1e77
+      - description: "Workflow id of the run (returned by `POST /api/v1/workflow`,\
+          \ also `workflowId` of `GET /api/v1/workflow-runs/{workflowId}` and the\
+          \ first segment of the output location). Must match `^[A-Za-z0-9._:-]{1,255}$`,\
+          \ must not be `.` and must not contain `..`. The `:` is allowed because\
+          \ runs started by a schedule have ids that end in a time (`<scheduleId>-2026-11-22T01:00:00Z`)."
+        example: 6b1f0e4e-8f4a-4d8c-9d61-3c2b7f1a9e10
         in: path
-        name: runId
+        name: workflowId
         required: true
         schema:
           type: string
@@ -131,7 +133,7 @@ paths:
                 title: Bad Request
                 status: 400
                 detail: "Invalid pageSize: must be between 1 and 1000"
-                instance: /api/v1/data/0b7c6f0a-2a55-4f43-9a36-0c8f4d2b1e77/nodes/normalize/outputs/data
+                instance: /api/v1/data/6b1f0e4e-8f4a-4d8c-9d61-3c2b7f1a9e10/nodes/normalize/outputs/data
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
           description: "An id is not allowed, `page` is negative or `pageSize` is\
@@ -144,11 +146,11 @@ paths:
                 title: Not Found
                 status: 404
                 detail: Workflow run not found
-                instance: /api/v1/data/0b7c6f0a-2a55-4f43-9a36-0c8f4d2b1e77/nodes/normalize/outputs/data
+                instance: /api/v1/data/6b1f0e4e-8f4a-4d8c-9d61-3c2b7f1a9e10/nodes/normalize/outputs/data
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
-          description: "No run with this run id is owned by the caller (unknown and\
-            \ other tenants' runs are indistinguishable), or the run has no stored\
+          description: "No run with this workflow id is owned by the caller (unknown\
+            \ and other tenants' runs are indistinguishable), or the run has no stored\
             \ output for this node and port."
         "406":
           content:
@@ -305,18 +307,33 @@ paths:
           content:
             application/problem+json:
               examples:
-                error:
+                nulCharacter:
+                  description: nulCharacter
+                  summary: A node id in the list contains NUL
                   value:
-                    detail: Required request parameter 'baseDir' for method parameter
-                      type String is not present
-                    instance: /api/v1/workflow-runs
-                    status: 400
-                    title: Bad Request
                     type: about:blank
+                    title: Invalid request body
+                    status: 400
+                    detail: The request body contains a NUL character (\u0000) at
+                      '/1'. NUL cannot be stored; remove it from every string value
+                      and object key.
+                    instance: /api/v1/node-explorer/nodes/task-queues
+                    pointer: /1
+                    errors:
+                    - message: The request body contains a NUL character (\u0000)
+                        at '/1'. NUL cannot be stored; remove it from every string
+                        value and object key.
+                    warnings: []
               schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: "Malformed request: a missing or unparsable parameter, or a\
-            \ body that is not valid JSON for this operation."
+                $ref: "#/components/schemas/WorkflowValidationProblem"
+          description: "The body is not a JSON array of strings (title `Bad Request`,\
+            \ detail `Failed to read request`), contains a NUL character in a node\
+            \ id (title `Invalid request body`, `pointer` names the index, for example\
+            \ `/1`), or cannot be decoded with the charset its `Content-Type` declares,\
+            \ or its `Content-Type` names an unknown charset (title `Invalid request\
+            \ body`, no `pointer`). The refused-body problem has the same shape on\
+            \ every api-server endpoint: `errors` holds one entry with the text of\
+            \ `detail`, and `warnings` is empty."
         "406":
           content:
             application/problem+json:
@@ -524,11 +541,16 @@ paths:
         Starts one run of a complete workflow (the content of a `.cwf` file), owned by the caller. The workbench calls this
         when the user runs the open workflow.
 
-        The workflow is first checked exactly like `POST /api/v1/workflow/validate`: unique node ids, every `data.nodeModel`
+        The workflow is first checked exactly like `POST /api/v1/workflow/validate`: unique node ids, every node id 1 to 64
+        letters, digits or underscores (`^[A-Za-z0-9_]{1,64}$`; the workbench's numeric ids qualify), every `data.nodeModel`
         registered, edge endpoints and ports, no self or duplicate edges, one edge per input port, no cycles, and every node's
         `properties` against the **registered** properties schema (the `propertiesSchema`, `inputs` and `outputs` in the body
         are ignored), and the workflow `name` must be a valid URI path (it becomes the run's `workflowUri`). An invalid workflow is rejected with every problem listed, and nothing is stored or started. A node type
         whose worker has not registered yet is an error: retry once the worker is up.
+
+        A body with a NUL character (`\u0000`) in any string value or object key (node properties, ids, names, nested
+        values) is rejected with 400 before it is read, because PostgreSQL cannot store it. This applies to every JSON body of
+        this API.
 
         On success the run is recorded (`PENDING`) and a Temporal workflow is started; the response returns its workflow id.
         Status then streams over MQTT (`continuum/workflow/execution/{workflowId}/update`) and is mirrored into
@@ -616,23 +638,85 @@ paths:
         "400":
           content:
             application/problem+json:
-              example:
-                type: about:blank
-                title: Invalid workflow
-                status: 400
-                detail: "Invalid workflow: 1 error(s). Node 'normalize' (org.projectcontinuum.feature.base.analytics.node.TextNormalizerNodeModel):\
-                  \ property 'outputCol' is required."
-                instance: /api/v1/workflow
-                errors:
-                - message: "Node 'normalize' (org.projectcontinuum.feature.base.analytics.node.TextNormalizerNodeModel):\
-                    \ property 'outputCol' is required."
-                  node: normalize
-                  property: outputCol
-                warnings: []
+              examples:
+                invalidNodeId:
+                  description: invalidNodeId
+                  summary: A node key is not a valid node id
+                  value:
+                    type: about:blank
+                    title: Invalid workflow
+                    status: 400
+                    detail: "Invalid workflow: 1 error(s). Node key '../escape' is\
+                      \ not a valid node id: a node id must be 1 to 64 letters (A-Z,\
+                      \ a-z), digits or underscores (pattern ^[A-Za-z0-9_]{1,64}$).\
+                      \ Rename the node and update the edges that use it."
+                    instance: /api/v1/workflow
+                    errors:
+                    - message: "Node key '../escape' is not a valid node id: a node\
+                        \ id must be 1 to 64 letters (A-Z, a-z), digits or underscores\
+                        \ (pattern ^[A-Za-z0-9_]{1,64}$). Rename the node and update\
+                        \ the edges that use it."
+                      node: ../escape
+                    warnings: []
+                invalidProperties:
+                  description: invalidProperties
+                  summary: A required property is missing
+                  value:
+                    type: about:blank
+                    title: Invalid workflow
+                    status: 400
+                    detail: "Invalid workflow: 1 error(s). Node 'normalize' (org.projectcontinuum.feature.base.analytics.node.TextNormalizerNodeModel):\
+                      \ property 'outputCol' is required."
+                    instance: /api/v1/workflow
+                    errors:
+                    - message: "Node 'normalize' (org.projectcontinuum.feature.base.analytics.node.TextNormalizerNodeModel):\
+                        \ property 'outputCol' is required."
+                      node: normalize
+                      property: outputCol
+                    warnings: []
+                nulCharacter:
+                  description: nulCharacter
+                  summary: A string or key in the body contains NUL
+                  value:
+                    type: about:blank
+                    title: Invalid request body
+                    status: 400
+                    detail: The request body contains a NUL character (\u0000) at
+                      '/nodes/1/data/properties/text'. NUL cannot be stored; remove
+                      it from every string value and object key.
+                    instance: /api/v1/workflow
+                    pointer: /nodes/1/data/properties/text
+                    errors:
+                    - message: The request body contains a NUL character (\u0000)
+                        at '/nodes/1/data/properties/text'. NUL cannot be stored;
+                        remove it from every string value and object key.
+                    warnings: []
+                undecodableBody:
+                  description: undecodableBody
+                  summary: The body is not valid text in its declared charset
+                  value:
+                    type: about:blank
+                    title: Invalid request body
+                    status: 400
+                    detail: "The request body is not valid text in its declared charset\
+                      \ 'windows-1252'. Send the body in the charset named in Content-Type,\
+                      \ preferably UTF-8."
+                    instance: /api/v1/workflow
+                    errors:
+                    - message: "The request body is not valid text in its declared\
+                        \ charset 'windows-1252'. Send the body in the charset named\
+                        \ in Content-Type, preferably UTF-8."
+                    warnings: []
               schema:
                 $ref: "#/components/schemas/WorkflowValidationProblem"
-          description: "The workflow is invalid (`errors` lists every problem), or\
-            \ the body is malformed."
+          description: "The workflow is invalid (`errors` lists every problem, for\
+            \ example a node id outside `^[A-Za-z0-9_]{1,64}$`, which names the id),\
+            \ the body contains a NUL character anywhere (title `Invalid request body`,\
+            \ `pointer` names the place, `errors` has one entry), the body cannot\
+            \ be decoded with the charset its `Content-Type` declares, or its `Content-Type`\
+            \ names an unknown charset (title `Invalid request body`, no `pointer`),\
+            \ or the body is malformed (title `Bad Request`, detail `Failed to read\
+            \ request`, `errors` has one entry with that text)."
         "406":
           content:
             application/problem+json:
@@ -1117,24 +1201,86 @@ paths:
         "400":
           content:
             application/problem+json:
-              example:
-                type: about:blank
-                title: Invalid workflow
-                status: 400
-                detail: "Invalid workflow: 1 error(s). Node 'normalize' (org.projectcontinuum.feature.base.analytics.node.TextNormalizerNodeModel):\
-                  \ property 'outputCol' is required."
-                instance: /api/v1/workflow
-                errors:
-                - message: "Node 'normalize' (org.projectcontinuum.feature.base.analytics.node.TextNormalizerNodeModel):\
-                    \ property 'outputCol' is required."
-                  node: normalize
-                  property: outputCol
-                warnings: []
+              examples:
+                invalidNodeId:
+                  description: invalidNodeId
+                  summary: A node key is not a valid node id
+                  value:
+                    type: about:blank
+                    title: Invalid workflow
+                    status: 400
+                    detail: "Invalid workflow: 1 error(s). Node key '../escape' is\
+                      \ not a valid node id: a node id must be 1 to 64 letters (A-Z,\
+                      \ a-z), digits or underscores (pattern ^[A-Za-z0-9_]{1,64}$).\
+                      \ Rename the node and update the edges that use it."
+                    instance: /api/v1/workflow
+                    errors:
+                    - message: "Node key '../escape' is not a valid node id: a node\
+                        \ id must be 1 to 64 letters (A-Z, a-z), digits or underscores\
+                        \ (pattern ^[A-Za-z0-9_]{1,64}$). Rename the node and update\
+                        \ the edges that use it."
+                      node: ../escape
+                    warnings: []
+                invalidProperties:
+                  description: invalidProperties
+                  summary: A required property is missing
+                  value:
+                    type: about:blank
+                    title: Invalid workflow
+                    status: 400
+                    detail: "Invalid workflow: 1 error(s). Node 'normalize' (org.projectcontinuum.feature.base.analytics.node.TextNormalizerNodeModel):\
+                      \ property 'outputCol' is required."
+                    instance: /api/v1/workflow
+                    errors:
+                    - message: "Node 'normalize' (org.projectcontinuum.feature.base.analytics.node.TextNormalizerNodeModel):\
+                        \ property 'outputCol' is required."
+                      node: normalize
+                      property: outputCol
+                    warnings: []
+                nulCharacter:
+                  description: nulCharacter
+                  summary: A string or key in the body contains NUL
+                  value:
+                    type: about:blank
+                    title: Invalid request body
+                    status: 400
+                    detail: The request body contains a NUL character (\u0000) at
+                      '/nodes/1/data/properties/text'. NUL cannot be stored; remove
+                      it from every string value and object key.
+                    instance: /api/v1/workflow
+                    pointer: /nodes/1/data/properties/text
+                    errors:
+                    - message: The request body contains a NUL character (\u0000)
+                        at '/nodes/1/data/properties/text'. NUL cannot be stored;
+                        remove it from every string value and object key.
+                    warnings: []
+                undecodableBody:
+                  description: undecodableBody
+                  summary: The body is not valid text in its declared charset
+                  value:
+                    type: about:blank
+                    title: Invalid request body
+                    status: 400
+                    detail: "The request body is not valid text in its declared charset\
+                      \ 'windows-1252'. Send the body in the charset named in Content-Type,\
+                      \ preferably UTF-8."
+                    instance: /api/v1/workflow
+                    errors:
+                    - message: "The request body is not valid text in its declared\
+                        \ charset 'windows-1252'. Send the body in the charset named\
+                        \ in Content-Type, preferably UTF-8."
+                    warnings: []
               schema:
                 $ref: "#/components/schemas/WorkflowValidationProblem"
           description: "The workflow is invalid (`errors` lists every problem, including\
-            \ a workflow `name` that is not a valid URI path), Temporal rejected the\
-            \ cron expression or time zone, or the body is malformed."
+            \ a workflow `name` that is not a valid URI path and a node id outside\
+            \ `^[A-Za-z0-9_]{1,64}$`), Temporal rejected the cron expression or time\
+            \ zone, the body contains a NUL character anywhere (title `Invalid request\
+            \ body`, `pointer` names the place, `errors` has one entry), the body\
+            \ cannot be decoded with the charset its `Content-Type` declares, or its\
+            \ `Content-Type` names an unknown charset (title `Invalid request body`,\
+            \ no `pointer`), or the body is malformed (title `Bad Request`, detail\
+            \ `Failed to read request`, `errors` has one entry with that text)."
         "406":
           content:
             application/problem+json:
@@ -1703,18 +1849,49 @@ paths:
           content:
             application/problem+json:
               examples:
-                error:
+                nulCharacter:
+                  description: nulCharacter
+                  summary: A string or key in the body contains NUL
                   value:
-                    detail: Required request parameter 'baseDir' for method parameter
-                      type String is not present
-                    instance: /api/v1/workflow-runs
-                    status: 400
-                    title: Bad Request
                     type: about:blank
+                    title: Invalid request body
+                    status: 400
+                    detail: The request body contains a NUL character (\u0000) at
+                      '/nodes/1/data/properties/text'. NUL cannot be stored; remove
+                      it from every string value and object key.
+                    instance: /api/v1/workflow
+                    pointer: /nodes/1/data/properties/text
+                    errors:
+                    - message: The request body contains a NUL character (\u0000)
+                        at '/nodes/1/data/properties/text'. NUL cannot be stored;
+                        remove it from every string value and object key.
+                    warnings: []
+                undecodableBody:
+                  description: undecodableBody
+                  summary: The body is not valid text in its declared charset
+                  value:
+                    type: about:blank
+                    title: Invalid request body
+                    status: 400
+                    detail: "The request body is not valid text in its declared charset\
+                      \ 'windows-1252'. Send the body in the charset named in Content-Type,\
+                      \ preferably UTF-8."
+                    instance: /api/v1/workflow
+                    errors:
+                    - message: "The request body is not valid text in its declared\
+                        \ charset 'windows-1252'. Send the body in the charset named\
+                        \ in Content-Type, preferably UTF-8."
+                    warnings: []
               schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: "Malformed request: a missing or unparsable parameter, or a\
-            \ body that is not valid JSON for this operation."
+                $ref: "#/components/schemas/WorkflowValidationProblem"
+          description: "The body is malformed (title `Bad Request`, detail `Failed\
+            \ to read request`, `errors` has one entry with that text), contains a\
+            \ NUL character anywhere (title `Invalid request body`, `pointer` names\
+            \ the place, `errors` has one entry), or cannot be decoded with the charset\
+            \ its `Content-Type` declares, or its `Content-Type` names an unknown\
+            \ charset (title `Invalid request body`, no `pointer`), exactly as on\
+            \ start. An invalid workflow is not a 400 here: it is a 200 with `valid:\
+            \ false`."
         "406":
           content:
             application/problem+json:
@@ -1847,8 +2024,9 @@ paths:
         Stops one of the caller's runs without waiting for its nodes. The run is signalled at once (it reports `TERMINATED`),
         and 5 seconds later Temporal terminates it with `reason` (default "Terminated via API"); no code of the run executes
         after that. Once Temporal has terminated it, the run record says `TERMINATED`, with `updatedAt` as the end time, also
-        for a stuck run that could not handle the signal. A run that ended on its own within the 5 seconds keeps its status.
-        Prefer `cancel` unless the run is stuck. On a finished run it is a 404.
+        for a stuck run that could not handle the signal. The first final status wins: a run that ended on its own within the
+        5 seconds keeps its status, and a run that was cancelled before stays `CANCELLED` in its record although Temporal
+        terminates it. Prefer `cancel` unless the run is stuck. On a finished run it is a 404.
       operationId: terminateWorkflow
       parameters:
       - description: Workflow id returned by `POST /api/v1/workflow`.
@@ -2383,11 +2561,11 @@ components:
           example: application/parquet
         data:
           description: "A string or a JSON object, depending on the port. For a table:\
-            \ a string, its location `{remote}<runId>/<nodeId>/output.<port>.parquet`\
-            \ (read it with the node output endpoint). For `$error`: a string, the\
-            \ error message. For `$variable`: a JSON object of flow variable names\
-            \ to values."
-          example: "{remote}0b7c6f0a-2a55-4f43-9a36-0c8f4d2b1e77/normalize/output.data.parquet"
+            \ a string, its location `{remote}<workflowId>/<nodeId>/output.<port>.parquet`,\
+            \ under the run's workflow id (read it with the node output endpoint).\
+            \ For `$error`: a string, the error message. For `$variable`: a JSON object\
+            \ of flow variable names to values."
+          example: "{remote}6b1f0e4e-8f4a-4d8c-9d61-3c2b7f1a9e10/normalize/output.data.parquet"
           oneOf:
           - type: string
           - $ref: "#/components/schemas/PortDataJsonObject"
@@ -2430,6 +2608,14 @@ components:
           format: uri-reference
           description: Path of the request that produced the problem.
           example: /api/v1/workflow-runs/3f2c...
+        pointer:
+          type: string
+          description: "Only on 400 `Invalid request body` for a JSON body with a\
+            \ NUL character (`\\u0000`): JSON pointer (RFC 6901) of the first string\
+            \ value or object key holding it; the empty string is the whole document.\
+            \ Control characters in it are written as `\\uXXXX`, and it is cut after\
+            \ 200 characters. Absent for every other problem."
+          example: /nodes/1/data/properties/text
         status:
           type: integer
           format: int32
@@ -2603,8 +2789,11 @@ components:
         id:
           type: string
           description: "Node id, unique in the workflow. Edges and node outputs refer\
-            \ to it."
+            \ to it. 1 to 64 letters, digits or underscores; a start or schedule with\
+            \ any other id is rejected (400). The workbench uses numeric ids (`1`,\
+            \ `2`, ...)."
           example: normalize
+          pattern: "^[A-Za-z0-9_]{1,64}$"
         parentId:
           type:
           - string
@@ -2612,7 +2801,7 @@ components:
           description: "Id of the innermost loop (`type: Loop`) this node is inside.\
             \ `position` is then relative to that loop (React Flow `parentId`). Absent\
             \ for top-level nodes."
-          example: fetch-until-done
+          example: fetch_until_done
         position:
           $ref: "#/components/schemas/CanvasPosition"
           description: Position of the node in the editor canvas.
@@ -2668,13 +2857,6 @@ components:
           example: 100
           maximum: 100
           minimum: 0
-        runId:
-          type:
-          - string
-          - "null"
-          description: "Temporal run id. Node outputs are stored under it, so it is\
-            \ the `runId` of the node output endpoint. Null until the run has started."
-          example: 0b7c6f0a-2a55-4f43-9a36-0c8f4d2b1e77
         scheduleId:
           type:
           - string
@@ -2742,8 +2924,9 @@ components:
               $ref: "#/components/schemas/PortData"
             description: "Outputs per node: node id → port id → output."
           description: "Outputs per node: node id → port id → output. A port produced\
-            \ by the node points to its Parquet file (`{remote}<runId>/<nodeId>/output.<port>.parquet`);\
-            \ a node that failed has the port `$error` with the message."
+            \ by the node points to its Parquet file (`{remote}<workflowId>/<nodeId>/output.<port>.parquet`,\
+            \ under the run's `workflowId`); a node that failed has the port `$error`\
+            \ with the message."
           example:
             normalize:
               data:
@@ -2752,7 +2935,7 @@ components:
                 tableSpec:
                 - name: clean
                   contentType: text/plain
-                data: "{remote}0b7c6f0a-2a55-4f43-9a36-0c8f4d2b1e77/normalize/output.data.parquet"
+                data: "{remote}6b1f0e4e-8f4a-4d8c-9d61-3c2b7f1a9e10/normalize/output.data.parquet"
         workflowSnapshot:
           $ref: "#/components/schemas/ContinuumWorkflowModel"
           description: The submitted workflow with the live `data.status` of every
@@ -2904,15 +3087,29 @@ components:
       type: object
       allOf:
       - $ref: "#/components/schemas/ProblemDetail"
-      description: Problem detail for a workflow that failed validation (title `Invalid
-        workflow`). `detail` joins every error message; `errors` and `warnings` list
-        them one by one.
+      description: "Problem detail for a request body that was refused. Title `Invalid\
+        \ workflow`: the workflow failed validation; `detail` joins every error message,\
+        \ and `errors` and `warnings` list them one by one. Title `Invalid request\
+        \ body`: the body was refused before it was read, because a string or key\
+        \ holds a NUL character (then `pointer` names the place), because its declared\
+        \ charset cannot decode it, or because its `Content-Type` names an unknown\
+        \ charset. Title `Bad Request` with detail `Failed to read request`: the body\
+        \ is not valid JSON of the expected shape. For both of these titles `errors`\
+        \ has one entry with the same text as `detail`, and `warnings` is empty."
       properties:
         errors:
           type: array
           description: Every error found. Any error rejects the workflow.
           items:
             $ref: "#/components/schemas/WorkflowIssue"
+        pointer:
+          type: string
+          description: "Only on 400 `Invalid request body` for a JSON body with a\
+            \ NUL character (`\\u0000`): JSON pointer (RFC 6901) of the first string\
+            \ value or object key holding it; the empty string is the whole document.\
+            \ Control characters in it are written as `\\uXXXX`, and it is cut after\
+            \ 200 characters. Absent for every other problem."
+          example: /nodes/1/data/properties/text
         warnings:
           type: array
           description: "Findings that would not block a start, e.g. an input port\

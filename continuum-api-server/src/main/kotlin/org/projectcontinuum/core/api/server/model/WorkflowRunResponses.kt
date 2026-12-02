@@ -77,13 +77,6 @@ data class WorkflowRunResponse(
   val workflowUri: URI,
   @field:Schema(description = "Schedule that started the run; null for runs started directly.", format = "uuid", nullable = true, example = "null")
   val scheduleId: UUID?,
-  @field:Schema(
-    description = "Temporal run id. Node outputs are stored under it, so it is the `runId` of the node output endpoint. " +
-      "Null until the run has started.",
-    nullable = true,
-    example = "0b7c6f0a-2a55-4f43-9a36-0c8f4d2b1e77"
-  )
-  val runId: String?,
   @field:Schema(description = "Share of nodes that are done, in percent (0-100).", minimum = "0", maximum = "100", example = "100")
   val progressPercentage: Int,
   @field:Schema(description = WorkflowRunStatusValues.DESCRIPTION, allowableValues = ["PENDING", "STARTED", "RUNNING", "FINISHED", "FAILED", "CANCELLED", "TERMINATED"], example = "FINISHED")
@@ -102,7 +95,6 @@ data class WorkflowRunResponse(
       ownedBy = entity.ownedBy,
       workflowUri = entity.workflowUri,
       scheduleId = entity.scheduleId,
-      runId = entity.runId,
       progressPercentage = entity.progressPercentage,
       status = entity.status,
       data = WorkflowRunDataResponse(
@@ -127,9 +119,9 @@ data class WorkflowRunDataResponse(
    */
   @field:Schema(
     description = "Outputs per node: node id → port id → output. A port produced by the node points to its Parquet " +
-      "file (`{remote}<runId>/<nodeId>/output.<port>.parquet`); a node that failed has the port `\$error` with the message.",
+      "file (`{remote}<workflowId>/<nodeId>/output.<port>.parquet`, under the run's `workflowId`); a node that failed has the port `\$error` with the message.",
     implementation = NodeToOutputMapSchema::class,
-    example = """{"normalize":{"data":{"status":"SUCCESS","contentType":"application/parquet","tableSpec":[{"name":"clean","contentType":"text/plain"}],"data":"{remote}0b7c6f0a-2a55-4f43-9a36-0c8f4d2b1e77/normalize/output.data.parquet"}}}"""
+    example = """{"normalize":{"data":{"status":"SUCCESS","contentType":"application/parquet","tableSpec":[{"name":"clean","contentType":"text/plain"}],"data":"{remote}6b1f0e4e-8f4a-4d8c-9d61-3c2b7f1a9e10/normalize/output.data.parquet"}}}"""
   )
   val nodeToOutputMap: Map<String, Any>
 )

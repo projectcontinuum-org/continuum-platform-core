@@ -109,7 +109,6 @@ class WorkflowService(
       ContinuumOwnerContext.clear()
     }
 
-    recordRunId(workflowId, workflowExecution.runId)
     return StartWorkflowResponse(workflowId = workflowExecution.workflowId, warnings = warnings)
   }
 
@@ -142,23 +141,6 @@ class WorkflowService(
   /** The checks of [WorkflowRunValidator], shared with schedule creation so start, validate and schedule agree. */
   private fun runValidation(workflow: ContinuumWorkflowModel): WorkflowValidationResult =
     workflowRunValidator.validate(workflow)
-
-  /**
-   * Stores the Temporal run id, which node outputs are stored under, as soon as the workflow has started. Only
-   * `run_id` is updated. A failure here must not fail the start (the workflow is already running): the
-   * message-bridge also writes the run id from the first workflow event, so this only closes the gap before it.
-   */
-  private fun recordRunId(workflowId: String, runId: String?) {
-    if (runId.isNullOrBlank()) {
-      LOGGER.warn("Temporal returned no run id for workflow $workflowId; the message-bridge will record it")
-      return
-    }
-    try {
-      workflowRunRepository.updateRunId(workflowId, runId)
-    } catch (e: Exception) {
-      LOGGER.warn("Could not record run id $runId for workflow $workflowId; the message-bridge will record it", e)
-    }
-  }
 
   /**
    * Throws [WorkflowNotFoundException] unless [ownedBy] owns the run. Unowned and nonexistent ids are treated
@@ -213,7 +195,8 @@ class WorkflowService(
    * publishes that status normally, but a run that keeps retrying a workflow task (for example a loop check that
    * waits for an evaluation thread, retried minutes apart) runs no code before the hard stop, so without this its
    * record would say `RUNNING` for ever. A run that already ended (Temporal has nothing to terminate) keeps the status
-   * it ended with, and a row that is already `TERMINATED` is not written again.
+   * it ended with. A row that already has a final status (`FINISHED`, `FAILED`, `CANCELLED` or `TERMINATED`) keeps it,
+   * because the first final status wins; so a run that was cancelled and then terminated stays `CANCELLED`.
    */
   private fun terminateAndRecord(ownedBy: String, workflowId: String, reason: String?) {
     try {
@@ -231,7 +214,7 @@ class WorkflowService(
       terminatedAt = Instant.now()
     )
     if (changedRows == 0) {
-      LOGGER.debug("The run record of workflow {} already says TERMINATED", workflowId)
+      LOGGER.debug("The run record of workflow {} already has a final status; left unchanged", workflowId)
     }
   }
 }

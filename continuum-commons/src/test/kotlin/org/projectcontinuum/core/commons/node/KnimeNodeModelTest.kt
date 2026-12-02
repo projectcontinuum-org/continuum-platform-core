@@ -75,29 +75,57 @@ class KnimeNodeModelTest {
 
   @Test
   fun `workflow dir resolves under the KNIME workflow root`() {
-    val node = TestKnimeNode("/opt/knime/knime", tempDir)
+    // Given a node and a UUID workflow id
+    val node = TestKnimeNode(knimeExecutablePath = "/opt/knime/knime", root = tempDir)
 
-    val dir = node.resolveWorkflowDir("0195c2a1-7d1e-7b3c-9a4f-1c2d3e4f5a6b", "12")
+    // When the working folder is resolved
+    val dir = node.resolveWorkflowDir(workflowId = "0195c2a1-7d1e-7b3c-9a4f-1c2d3e4f5a6b", nodeId = "12")
 
+    // Then it is <root>/<workflowId>/<nodeId>
     assertEquals(tempDir.resolve("workflows").toFile().canonicalFile, dir.parentFile.parentFile)
+    assertEquals("0195c2a1-7d1e-7b3c-9a4f-1c2d3e4f5a6b", dir.parentFile.name)
     assertEquals("12", dir.name)
   }
 
   @Test
+  fun `a scheduled run's workflow id with colons resolves under the root`() {
+    // Given the id shape Temporal gives a run started by a schedule (it ends in an RFC 3339 time)
+    val node = TestKnimeNode(knimeExecutablePath = "/opt/knime/knime", root = tempDir)
+    val scheduledWorkflowId = "1d0f3c52-7a3b-4c8e-9d4f-2b6a8e1f0c3d-2026-11-22T01:00:00Z"
+
+    // When the working folder is resolved
+    val dir = node.resolveWorkflowDir(workflowId = scheduledWorkflowId, nodeId = "12")
+
+    // Then the id is one folder level under the root, unchanged
+    assertEquals(tempDir.resolve("workflows").resolve(scheduledWorkflowId).resolve("12").toFile().canonicalFile, dir)
+  }
+
+  @Test
   fun `node ids that escape the workflow root are rejected as non-retriable`() {
-    val node = TestKnimeNode("/opt/knime/knime", tempDir)
+    val node = TestKnimeNode(knimeExecutablePath = "/opt/knime/knime", root = tempDir)
     listOf("../../escape", "../..", "/../../../etc").forEach { hostile ->
-      val ex = assertThrows<NodeRuntimeException> { node.resolveWorkflowDir("run-1", hostile) }
+      val ex = assertThrows<NodeRuntimeException> { node.resolveWorkflowDir(workflowId = "wf-1", nodeId = hostile) }
       assertFalse(ex.isRetriable)
     }
-    assertThrows<NodeRuntimeException> { node.resolveWorkflowDir("..", "..") }
+    assertThrows<NodeRuntimeException> { node.resolveWorkflowDir(workflowId = "..", nodeId = "..") }
+  }
+
+  @Test
+  fun `the escape error carries the real workflow id`() {
+    // Given a node id that leaves the root, when it is resolved for workflow wf-42
+    val node = TestKnimeNode(knimeExecutablePath = "/opt/knime/knime", root = tempDir)
+    val ex = assertThrows<NodeRuntimeException> { node.resolveWorkflowDir(workflowId = "wf-42", nodeId = "../../escape") }
+
+    // Then the error names that workflow and node, so the failure can be traced to the run
+    assertEquals("wf-42", ex.workflowId)
+    assertEquals("../../escape", ex.nodeId)
   }
 
   @Test
   fun `shell metacharacters in a node id stay a literal directory name`() {
-    val node = TestKnimeNode("/opt/knime/knime", tempDir)
+    val node = TestKnimeNode(knimeExecutablePath = "/opt/knime/knime", root = tempDir)
 
-    val dir = node.resolveWorkflowDir("run-1", "\$(id)")
+    val dir = node.resolveWorkflowDir(workflowId = "wf-1", nodeId = "\$(id)")
 
     assertEquals("\$(id)", dir.name)
   }

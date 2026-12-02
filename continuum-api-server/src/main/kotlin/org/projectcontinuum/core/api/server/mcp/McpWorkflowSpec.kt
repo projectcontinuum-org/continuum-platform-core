@@ -12,7 +12,7 @@ import org.springframework.ai.mcp.annotation.McpToolParam
  */
 @JsonIgnoreProperties(ignoreUnknown = true)
 data class McpWorkflowSpecNode(
-    @field:McpToolParam(description = "Unique key of this node within the workflow, used by edges, e.g. 'reader'", required = true)
+    @field:McpToolParam(description = "Unique key of this node within the workflow, used by edges, e.g. 'reader'. 1 to 64 letters, digits or underscores (no '-', '.', ':' or spaces)", required = true)
     val key: String? = null,
     @field:McpToolParam(
         description = "Full registered node id, e.g. 'org.projectcontinuum.feature.rdkit.node.RDKit2SVGNodeModel'",

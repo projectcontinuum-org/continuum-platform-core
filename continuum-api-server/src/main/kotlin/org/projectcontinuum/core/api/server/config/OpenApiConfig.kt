@@ -58,6 +58,9 @@ class OpenApiConfig(
     const val WORKFLOW_ISSUE_SCHEMA = "WorkflowIssue"
     const val PROBLEM_JSON = "application/problem+json"
 
+    /** Problem property naming where in a refused JSON body the NUL character is (a JSON pointer). */
+    const val POINTER_PROPERTY = "pointer"
+
     private const val COMPONENT_SCHEMAS_PREFIX = "#/components/schemas/"
   }
 
@@ -266,7 +269,20 @@ class OpenApiConfig(
       StringSchema().format("uri-reference").example("/api/v1/workflow-runs/3f2c...")
         .description("Path of the request that produced the problem.")
     )
+    .addProperty(POINTER_PROPERTY, pointerSchema())
     .required(listOf("type", "title", "status"))
+
+  /**
+   * The optional `pointer` of a refused request body: where in the JSON the first NUL character is. Declared on every
+   * problem schema that can carry it, so documented examples and generated clients know the field.
+   */
+  private fun pointerSchema(): Schema<*> = StringSchema()
+    .example("/nodes/1/data/properties/text")
+    .description(
+      "Only on 400 `Invalid request body` for a JSON body with a NUL character (`\\u0000`): JSON pointer (RFC 6901) " +
+        "of the first string value or object key holding it; the empty string is the whole document. Control " +
+        "characters in it are written as `\\uXXXX`, and it is cut after 200 characters. Absent for every other problem."
+    )
 
   private fun workflowIssueSchema(): Schema<*> = ObjectSchema()
     .description("One problem found by the workflow validator. `node`, `edge` and `property` say where it is, when that applies.")
@@ -282,8 +298,13 @@ class OpenApiConfig(
 
   private fun workflowValidationProblemSchema(): Schema<*> = ObjectSchema()
     .description(
-      "Problem detail for a workflow that failed validation (title `Invalid workflow`). `detail` joins every error " +
-        "message; `errors` and `warnings` list them one by one."
+      "Problem detail for a request body that was refused. Title `Invalid workflow`: the workflow failed validation; " +
+        "`detail` joins every error message, and `errors` and `warnings` list them one by one. Title `Invalid request " +
+        "body`: the body was refused before it was read, because a string or key holds a NUL character (then " +
+        "`pointer` names the place), because its declared charset cannot decode it, or because its `Content-Type` " +
+        "names an unknown charset. Title `Bad Request` with detail `Failed to read request`: the body is not valid " +
+        "JSON of the expected shape. For both of these titles `errors` has one entry with the same text as `detail`, " +
+        "and `warnings` is empty."
     )
     .allOf(listOf(Schema<Any>().`$ref`(COMPONENT_SCHEMAS_PREFIX + PROBLEM_DETAIL_SCHEMA)))
     .addProperty(
@@ -296,6 +317,7 @@ class OpenApiConfig(
       ArraySchema().items(Schema<Any>().`$ref`(COMPONENT_SCHEMAS_PREFIX + WORKFLOW_ISSUE_SCHEMA))
         .description("Findings that would not block a start, e.g. an input port with no incoming edge.")
     )
+    .addProperty(POINTER_PROPERTY, pointerSchema())
     .required(listOf("errors", "warnings"))
 }
 

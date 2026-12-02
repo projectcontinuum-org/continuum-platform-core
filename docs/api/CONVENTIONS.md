@@ -98,8 +98,12 @@ continuum.core.api-docs:
 - Exceptions to `produces`: an endpoint called with someone else's headers (Traefik ForwardAuth `/authorize` gets the
   browser's `Accept: text/html`) declares `produces = */*`; an internal endpoint that must be undiscoverable declares
   no `produces`/`consumes` at all (they would answer 406/415 before its access check).
-- Every extra property a problem body can carry (`errors`, `warnings`, `fieldErrors`, the legacy `error`) is part of the
-  documented problem schema, or Redocly rejects the examples.
+- Every extra property a problem body can carry (`errors`, `warnings`, `fieldErrors`, the legacy `error`, `pointer`)
+  is part of the documented problem schema, or Redocly rejects the examples. `pointer` is the optional RFC 6901 JSON
+  pointer of a refused request body (the first string or key holding a NUL character); the api-server declares it on
+  `ProblemDetail` and `WorkflowValidationProblem`, the credentials server on its `ProblemDetail`. A response whose
+  examples carry `errors`/`warnings` references a schema that declares them (`WorkflowValidationProblem`), never the
+  bare `ProblemDetail`.
 - Numeric query parameters declare `@Parameter(schema = Schema(type = "integer", format = "int32", ...))` whenever
   `schema` is overridden for `minimum`/`maximum`/`defaultValue`; otherwise springdoc emits `type: string`.
 - A security scheme is only added to a spec group whose operations use it (`x-continuum-user-groups` is internal only).

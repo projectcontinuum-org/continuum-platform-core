@@ -8,11 +8,19 @@ import io.grpc.Status
 import io.grpc.StatusRuntimeException
 import io.temporal.client.WorkflowNotFoundException
 import io.temporal.client.schedules.ScheduleException
+import org.projectcontinuum.core.api.server.util.JsonBodyCharsets
+import org.projectcontinuum.core.commons.validation.WorkflowIssue
 import org.slf4j.LoggerFactory
+import org.springframework.http.HttpHeaders
 import org.springframework.http.HttpStatus
+import org.springframework.http.HttpStatusCode
 import org.springframework.http.ProblemDetail
+import org.springframework.http.ResponseEntity
+import org.springframework.http.converter.HttpMessageNotReadableException
+import org.springframework.web.HttpMediaTypeNotSupportedException
 import org.springframework.web.bind.annotation.ExceptionHandler
 import org.springframework.web.bind.annotation.RestControllerAdvice
+import org.springframework.web.context.request.WebRequest
 import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExceptionHandler
 
 /**
@@ -34,6 +42,91 @@ class ApiExceptionHandler : ResponseEntityExceptionHandler() {
       it.title = "Invalid workflow"
       it.setProperty("errors", e.errors)
       it.setProperty("warnings", e.warnings)
+    }
+
+  /**
+   * A JSON body with a NUL character, refused before binding because PostgreSQL cannot store it. The detail names
+   * the place as a JSON pointer, never the raw NUL; `pointer` repeats it for clients.
+   */
+  @ExceptionHandler(NulCharacterInBodyException::class)
+  fun handleNulInBody(e: NulCharacterInBodyException): ProblemDetail =
+    invalidRequestBody(message = e.message ?: "The request body contains a NUL character", pointer = e.location)
+
+  /**
+   * A JSON body that its declared charset cannot decode, so the NUL check cannot read it: the same 400 as a NUL in
+   * the body, without `pointer`, and without any part of the body.
+   */
+  @ExceptionHandler(UndecodableRequestBodyException::class)
+  fun handleUndecodableBody(e: UndecodableRequestBodyException): ProblemDetail =
+    invalidRequestBody(message = e.message ?: "The request body cannot be decoded", pointer = null)
+
+  /**
+   * Spring answers 415 "Could not parse Content-Type" before any body check when the `charset` parameter names a
+   * charset this JVM does not know (for example `charset=klingon`). That is a body the server cannot read, not an
+   * unsupported media type, so a JSON body (`application/json` or a `+json` type) gets the same 400 as an
+   * undecodable body. A non-JSON type with a bad charset (for example `text/plain;charset=klingon`) and every other
+   * unsupported content type keep Spring's 415.
+   */
+  override fun handleHttpMediaTypeNotSupported(
+    ex: HttpMediaTypeNotSupportedException,
+    headers: HttpHeaders,
+    status: HttpStatusCode,
+    request: WebRequest
+  ): ResponseEntity<Any>? {
+    // Only an unusable charset on a JSON type turns the 415 into a 400; the client's charset name is not echoed
+    val contentType = request.getHeader(HttpHeaders.CONTENT_TYPE)
+    if (JsonBodyCharsets.namesUnsupportedCharset(contentType = contentType)) {
+      val message = UndecodableRequestBodyException(charset = null).message ?: "Unsupported charset"
+      return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(invalidRequestBody(message = message, pointer = null))
+    }
+    return super.handleHttpMediaTypeNotSupported(ex, headers, status, request)
+  }
+
+  /**
+   * A request body Spring could not read as the expected JSON (malformed JSON, or JSON of the wrong shape, such as an
+   * object where task-queues expects an array of strings, or a missing body). Only the four body endpoints (start,
+   * validate, schedule create, task-queues) read a body, so only they can raise it.
+   *
+   * Every api-server endpoint that takes a body documents its 400 as `WorkflowValidationProblem`, which requires
+   * `errors` and `warnings`. Spring's own problem has neither, so a generated client that reads `errors` would fail
+   * on it. This keeps Spring's status, title and fixed detail ("Failed to read request"), which never contains any
+   * part of the body, and adds `errors` with one entry holding that detail and an empty `warnings`, so every refused
+   * body has one shape.
+   */
+  override fun handleHttpMessageNotReadable(
+    ex: HttpMessageNotReadableException,
+    headers: HttpHeaders,
+    status: HttpStatusCode,
+    request: WebRequest
+  ): ResponseEntity<Any>? {
+    // Let Spring build its usual problem (status, title, fixed detail, instance)
+    val response = super.handleHttpMessageNotReadable(ex, headers, status, request)
+    // Add the list fields of the documented refused-body shape; the detail is Spring's constant text
+    val problem = response?.body as? ProblemDetail ?: return response
+    val message = problem.detail ?: "Failed to read request"
+    problem.setProperty("errors", listOf(WorkflowIssue(message = message)))
+    problem.setProperty("warnings", emptyList<WorkflowIssue>())
+    return response
+  }
+
+  /**
+   * The 400 for a request body that is refused before it is bound (title "Invalid request body").
+   *
+   * It also carries `errors` (one issue with the same message) and an empty `warnings`, so on the workflow endpoints
+   * it has the shape of their documented 400 (`WorkflowValidationProblem`) and a client that lists `errors` shows it.
+   * The task-queues endpoint documents the same shape.
+   *
+   * @param message the detail; it names at most the place in the body, never its content
+   * @param pointer the printable JSON pointer of the offending string or key, or null when there is no single place
+   */
+  private fun invalidRequestBody(message: String, pointer: String?): ProblemDetail =
+    ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, message).also {
+      it.title = "Invalid request body"
+      if (pointer != null) {
+        it.setProperty("pointer", pointer)
+      }
+      it.setProperty("errors", listOf(WorkflowIssue(message = message)))
+      it.setProperty("warnings", emptyList<WorkflowIssue>())
     }
 
   @ExceptionHandler(InvalidRequestException::class)

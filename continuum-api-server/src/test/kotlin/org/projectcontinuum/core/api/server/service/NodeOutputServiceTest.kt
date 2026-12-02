@@ -4,6 +4,7 @@ import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
 import org.mockito.kotlin.any
+import org.mockito.kotlin.inOrder
 import org.mockito.kotlin.mock
 import org.mockito.kotlin.never
 import org.mockito.kotlin.verify
@@ -18,13 +19,12 @@ import kotlin.test.assertEquals
 import kotlin.test.assertSame
 
 /**
- * Node outputs are stored under the Temporal RUN id, which differs from the workflow id the API returns. These tests
- * use two distinct ids on purpose: ownership must be looked up by run id, never by workflow id.
+ * Node outputs are stored and addressed by the run's workflow id, the primary key of `workflow_runs`. Ownership of
+ * that row decides access, and it is checked before anything is located or read.
  */
 class NodeOutputServiceTest {
 
   private val workflowId = "wf-7cac18ee"
-  private val runId = "run-05063841"
 
   private lateinit var nodeOutputRepository: NodeOutputRepository
   private lateinit var workflowRunRepository: WorkflowRunRepository
@@ -34,7 +34,7 @@ class NodeOutputServiceTest {
   fun setUp() {
     nodeOutputRepository = mock()
     workflowRunRepository = mock()
-    service = NodeOutputService(nodeOutputRepository, workflowRunRepository)
+    service = NodeOutputService(nodeOutputRepository = nodeOutputRepository, workflowRunRepository = workflowRunRepository)
   }
 
   private fun emptyPage() = Page<List<CellDto>>(
@@ -42,69 +42,76 @@ class NodeOutputServiceTest {
     totalPages = 0, totalElements = 0, hasNext = false, hasPrevious = false
   )
 
+  /** Reads one output as [ownedBy] with fixed paging, so each test states only what differs. */
+  private fun readOutput(ownedBy: String, workflowId: String, nodeId: String = "node-1", outputId: String = "output") =
+    service.getOutput(ownedBy = ownedBy, workflowId = workflowId, nodeId = nodeId, outputId = outputId, page = 0, pageSize = 10)
+
   @Test
-  fun `owner can read the output of their own run, addressed by run id`() {
+  fun `owner can read the output of their own run, addressed by workflow id`() {
+    // Given alice owns the run and its output exists
     val page = emptyPage()
-    whenever(workflowRunRepository.existsByRunIdAndOwnedBy(runId, "alice")).thenReturn(true)
-    whenever(nodeOutputRepository.getOutput(runId, "node-1", "output", 0, 10)).thenReturn(page)
+    whenever(workflowRunRepository.existsByWorkflowIdAndOwnedBy(workflowId = workflowId, ownedBy = "alice")).thenReturn(true)
+    whenever(
+      nodeOutputRepository.getOutput(workflowId = workflowId, nodeId = "node-1", outputId = "output", page = 0, pageSize = 10)
+    ).thenReturn(page)
 
-    assertSame(page, service.getOutput("alice", runId, "node-1", "output", 0, 10))
+    // When she reads it, then she gets the repository's page
+    assertSame(expected = page, actual = readOutput(ownedBy = "alice", workflowId = workflowId))
   }
 
   @Test
-  fun `the workflow id is not accepted as a run id`() {
-    // Alice owns workflow wf-7cac18ee, whose run id is run-05063841. Only the run id is a valid output address.
-    whenever(workflowRunRepository.existsByRunIdAndOwnedBy(runId, "alice")).thenReturn(true)
-    whenever(workflowRunRepository.existsByRunIdAndOwnedBy(workflowId, "alice")).thenReturn(false)
+  fun `ownership is checked by workflow id before the output is read`() {
+    // Given alice owns the run
+    whenever(workflowRunRepository.existsByWorkflowIdAndOwnedBy(workflowId = workflowId, ownedBy = "alice")).thenReturn(true)
+    whenever(
+      nodeOutputRepository.getOutput(workflowId = any(), nodeId = any(), outputId = any(), page = any(), pageSize = any())
+    ).thenReturn(emptyPage())
 
-    assertThrows<ResourceNotFoundException> { service.getOutput("alice", workflowId, "node-1", "output", 0, 10) }
-    verify(nodeOutputRepository, never()).getOutput(any(), any(), any(), any(), any())
-  }
+    // When she reads an output
+    readOutput(ownedBy = "alice", workflowId = workflowId)
 
-  @Test
-  fun `ownership is checked by run id and never by workflow id`() {
-    whenever(workflowRunRepository.existsByRunIdAndOwnedBy(runId, "alice")).thenReturn(true)
-    whenever(nodeOutputRepository.getOutput(any(), any(), any(), any(), any())).thenReturn(emptyPage())
-
-    service.getOutput("alice", runId, "node-1", "output", 0, 10)
-
-    verify(workflowRunRepository).existsByRunIdAndOwnedBy(runId, "alice")
-    verify(workflowRunRepository, never()).existsByWorkflowIdAndOwnedBy(any(), any())
+    // Then the ownership lookup by workflow id comes first, and the read uses the same id
+    val order = inOrder(workflowRunRepository, nodeOutputRepository)
+    order.verify(workflowRunRepository).existsByWorkflowIdAndOwnedBy(workflowId = workflowId, ownedBy = "alice")
+    order.verify(nodeOutputRepository).getOutput(workflowId = workflowId, nodeId = "node-1", outputId = "output", page = 0, pageSize = 10)
   }
 
   @Test
   fun `another owner's output is not found and no data is located or read`() {
-    whenever(workflowRunRepository.existsByRunIdAndOwnedBy(runId, "mallory")).thenReturn(false)
+    // Given mallory does not own the run
+    whenever(workflowRunRepository.existsByWorkflowIdAndOwnedBy(workflowId = workflowId, ownedBy = "mallory")).thenReturn(false)
 
-    assertThrows<ResourceNotFoundException> { service.getOutput("mallory", runId, "node-1", "output", 0, 10) }
-
-    verify(nodeOutputRepository, never()).getOutput(any(), any(), any(), any(), any())
+    // When she asks for its output, then it is not found and the repository is never asked
+    assertThrows<ResourceNotFoundException> { readOutput(ownedBy = "mallory", workflowId = workflowId) }
+    verify(nodeOutputRepository, never()).getOutput(workflowId = any(), nodeId = any(), outputId = any(), page = any(), pageSize = any())
   }
 
   @Test
   fun `unknown run and another owner's run are indistinguishable`() {
-    whenever(workflowRunRepository.existsByRunIdAndOwnedBy(any(), any())).thenReturn(false)
+    // Given no run is owned by anyone asking
+    whenever(workflowRunRepository.existsByWorkflowIdAndOwnedBy(workflowId = any(), ownedBy = any())).thenReturn(false)
 
-    val unknown = assertThrows<ResourceNotFoundException> { service.getOutput("alice", "no-such-run", "n", "o", 0, 10) }
-    val unowned = assertThrows<ResourceNotFoundException> { service.getOutput("mallory", runId, "n", "o", 0, 10) }
+    // When an unknown id and someone else's id are read
+    val unknown = assertThrows<ResourceNotFoundException> {
+      readOutput(ownedBy = "alice", workflowId = "no-such-workflow", nodeId = "n", outputId = "o")
+    }
+    val unowned = assertThrows<ResourceNotFoundException> {
+      readOutput(ownedBy = "mallory", workflowId = workflowId, nodeId = "n", outputId = "o")
+    }
 
-    assertEquals(unknown.message, unowned.message)
-  }
-
-  @Test
-  fun `a run whose run id has not been recorded yet is not readable`() {
-    // run_id is written by the message-bridge from the first workflow event; until then nothing matches.
-    whenever(workflowRunRepository.existsByRunIdAndOwnedBy(any(), any())).thenReturn(false)
-
-    assertThrows<ResourceNotFoundException> { service.getOutput("alice", runId, "node-1", "output", 0, 10) }
+    // Then both fail with the same message, so a tenant cannot probe for other tenants' ids
+    assertEquals(expected = "Workflow run not found", actual = unknown.message)
+    assertEquals(expected = unknown.message, actual = unowned.message)
   }
 
   @Test
   fun `validation of ids still applies to the owner`() {
-    whenever(workflowRunRepository.existsByRunIdAndOwnedBy(runId, "alice")).thenReturn(true)
-    whenever(nodeOutputRepository.getOutput(runId, "../x", "output", 0, 10))
-      .thenThrow(InvalidRequestException("Invalid nodeId"))
+    // Given alice owns the run but sends a node id the repository rejects
+    whenever(workflowRunRepository.existsByWorkflowIdAndOwnedBy(workflowId = workflowId, ownedBy = "alice")).thenReturn(true)
+    whenever(nodeOutputRepository.getOutput(workflowId = workflowId, nodeId = "../x", outputId = "output", page = 0, pageSize = 10))
+      .thenThrow(InvalidRequestException(message = "Invalid nodeId"))
 
-    assertThrows<InvalidRequestException> { service.getOutput("alice", runId, "../x", "output", 0, 10) }
+    // Then the rejection reaches her unchanged
+    assertThrows<InvalidRequestException> { readOutput(ownedBy = "alice", workflowId = workflowId, nodeId = "../x") }
   }
 }

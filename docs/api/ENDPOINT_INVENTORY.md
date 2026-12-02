@@ -50,14 +50,14 @@ Conventions for the spec itself are in [CONVENTIONS.md](CONVENTIONS.md).
   search, the node tree under `Flow Control`, documentation) exists once the orchestration service has registered it
   at start-up (retried for about two minutes when Kafka or the schema registry is not reachable yet).
 - **Node outputs.** A node's outputs are `Map<portId, PortData>`. A produced port is
-  `{status: SUCCESS, contentType: "application/parquet", tableSpec: [{name, contentType}...], data: "{remote}<runId>/<nodeId>/output.<port>.parquet"}`.
+  `{status: SUCCESS, contentType: "application/parquet", tableSpec: [{name, contentType}...], data: "{remote}<workflowId>/<nodeId>/output.<port>.parquet"}`, under the run's workflow id.
   A non-retriable node failure is the port `$error`: `{status: FAILED, contentType: "text/plain", tableSpec: [], data: "<message>"}`.
   Every finished node (failed ones too) also has the system key `$variable`: `{status: SUCCESS, contentType: "application/json", tableSpec: [], data: {<name>: <value>, ...}}`,
   holding the variables that node set (not the inherited ones) plus the worker's defaults
   `<nodeType>_<nodeId>.executionStatus|errorMessage|startTimestamp|endTimestamp|durationMs|inputCount|outputCount`. Every key
   starting with `$` is a system key, not a port: clients listing ports must skip them. So `PortData.data` is a string
   (tables, `$error`) or an object (`$variable`); the spec types it `[string, object]`.
-  Parquet lives in S3/MinIO at `<bucket-base-path>/<runId>/<nodeId>/output.<port>.parquet`.
+  Parquet lives in S3/MinIO at `<bucket-base-path>/<workflowId>/<nodeId>/output.<port>.parquet`.
 - **MQTT.** Every run update goes Kafka → message-bridge → MQTT topic `continuum/workflow/execution/{workflowId}/update`,
   and the same event is upserted into `workflow_runs` (status, progress, `data.workflowSnapshot`, `data.nodeToOutputMap`).
 
@@ -67,6 +67,33 @@ Conventions for the spec itself are in [CONVENTIONS.md](CONVENTIONS.md).
 
 Port 8080. Swagger UI `/swagger-ui/index.html` (`/` redirects there). MCP server (Spring AI, streamable HTTP) at `/mcp`
 is not part of the OpenAPI spec.
+
+- **NUL in a JSON body (since 0.0.23).** Every JSON `@RequestBody` is scanned before it is bound
+  (`controller.NulCharacterRequestBodyAdvice`, `util.JsonNulCharacterScanner`). A NUL character (`\u0000`) in any string
+  value or object key, at any depth, is a **400** `application/problem+json`: title "Invalid request body", `detail`
+  "The request body contains a NUL character (\u0000) at '<JSON pointer>'. NUL cannot be stored; remove it from every
+  string value and object key.", `pointer` (RFC 6901, control characters in keys escaped as `\uXXXX`, never the raw
+  NUL), `errors` (one issue with that message) and empty `warnings`, so it fits the `WorkflowValidationProblem` shape
+  of the workflow endpoints. Nothing is bound, saved or sent to Temporal. Why: PostgreSQL `jsonb` (`workflow_runs.data`,
+  `workflow_schedules.workflow`) rejects `\u0000` (SQLState 22P05), which used to surface as a 500. Bodies affected:
+  `POST /api/v1/workflow`, `/workflow/validate`, `/workflow/schedule` and `POST /api/v1/node-explorer/nodes/task-queues`
+  (not stored, refused for consistency). Other control characters (tab, line breaks) are accepted. Query parameters
+  (e.g. the cancel/terminate `reason`) are not stored and are not checked. The MCP tools at `/mcp` do not use
+  `@RequestBody` and store nothing.
+- **Body charset.** The check reads the body the way Spring's Jackson converter binds it (`util.JsonBodyCharsets`):
+  without a `charset` parameter, or with UTF-8/16/32 or US-ASCII, from the raw bytes; with any other declared charset
+  (e.g. `ISO-8859-1`), decoded with that charset first, so a Latin-1 body cannot carry a NUL past the check. A body
+  the declared charset cannot decode (strict decoding, e.g. byte `0x81` as `windows-1252`) and a `charset` parameter
+  that names no known charset on a JSON media type (Spring's 415 "Could not parse Content-Type" is turned into this
+  400) get the same 400 "Invalid request body" with one `errors` entry, empty `warnings` and no `pointer`. Neither
+  echoes body content nor the client's charset name. A non-JSON media type with a bad charset (e.g.
+  `text/plain;charset=klingon`) keeps its 415, like any media type the endpoint does not consume. All four body
+  endpoints document this 400 with `WorkflowValidationProblem` (it declares `pointer`; `ProblemDetail` declares it
+  too).
+- **Malformed body.** A body Spring cannot read as the expected JSON (invalid JSON, wrong shape, missing body) keeps
+  Spring's 400 (title "Bad Request", fixed detail "Failed to read request", never any body content) and gets one
+  `errors` entry with that detail and an empty `warnings` (`ApiExceptionHandler.handleHttpMessageNotReadable`), so
+  every refused body on the four body endpoints has the documented `WorkflowValidationProblem` shape.
 
 ### POST /api/v1/workflow — start a workflow run
 
@@ -84,6 +111,17 @@ is not part of the OpenAPI spec.
   the registered schema. Node ids, edge `sourceHandle`/`targetHandle` and the ports of the submitted or registered
   node definition must not start with `$` (reserved for system keys such as `$error` and `$variable`). All errors are
   collected.
+  - Node ids (since 0.0.23, shared rule `commons.validation.NodeIdRule`): every node id must match
+    `^[A-Za-z0-9_]{1,64}$` (letters, digits, `_`; a leading digit is fine, so the workbench's numeric ids pass). Any
+    other id (a hyphen, dot, colon, space, `/`, `\`, `..`, a control character such as NUL, more than 64 characters)
+    is one error, `node` = the id as sent: "Node key '<id>' is not a valid node id: a node id must be 1 to 64 letters
+    (A-Z, a-z), digits or underscores (pattern ^[A-Za-z0-9_]{1,64}$). Rename the node and update the edges that use
+    it." Control characters are shown as `\uXXXX` in the message, and an id over 80 characters is cut. A `$` id gets
+    only the reserved-prefix error. An edge naming such an id is not reported again; an edge naming a key that is not a
+    node is "source/target node key '...' does not exist". A NUL in a node id is caught earlier by the body check
+    above ("Invalid request body"). Before, a NUL in a node id was a 500 (PostgreSQL `jsonb`
+    cannot store it) and other unsafe ids only failed on the worker; now all are a 400 and nothing is stored or
+    started. The worker applies the same rule again.
   - Loops (each one error, client-visible texts): `type: "Loop"` without the loop `nodeModel` or the reverse ("Node 'k':
     type 'Loop' is only for the built-in loop ..." / "... needs type 'Loop', not '...'"); a `parentId` that is not a
     node ("... its parent 'p' is not a node of this workflow ...") or not a loop ("... is not a loop ..."); a parent chain
@@ -112,7 +150,7 @@ is not part of the OpenAPI spec.
 - **500** Temporal unreachable.
 - **Side effects.** Inserts a `workflow_runs` row (`PENDING`, `data.workflowSnapshot` = body) **after** validation,
   starts Temporal workflow `IContinuumWorkflow` on `WORKFLOW_TASK_QUEUE` with a random UUID workflow id and the owner in
-  the Temporal header, then records `run_id`. A failed start deletes the row. Then Kafka/MQTT/S3 via the run itself.
+  the Temporal header. Nothing else is written to the row (the message bridge stores every run event). A failed start deletes the row. Then Kafka/MQTT/S3 via the run itself.
 - **Idempotency.** Not idempotent: every call starts a new run.
 
 ### POST /api/v1/workflow/validate — validate a workflow without running it
@@ -123,7 +161,11 @@ is not part of the OpenAPI spec.
 - **Body.** Same as start (including the optional loop fields).
 - **200** `WorkflowValidationResponse {valid, nodeCount, edgeCount, errors[], warnings[]}`. An invalid workflow is a
   200 with `valid: false`.
-- **400** malformed body only. **Idempotent**, no side effects.
+- **400** malformed body, a NUL character anywhere in the body, a body its declared charset cannot decode, or an
+  unknown charset (same
+  body check and problem as start, documented as `WorkflowValidationProblem`). An invalid workflow is a 200 with
+  `valid: false`, never a 400.
+  **Idempotent**, no side effects.
 
 ### Removed in platform 0.0.23 (no caller left in the workbench or the platform)
 
@@ -142,12 +184,18 @@ is not part of the OpenAPI spec.
   period calls Temporal `cancel()` / `terminate(reason ?: "Terminated via API")` from a timer thread
   (`WorkflowStopScheduler`).
 - **Side effect of terminate.** Once Temporal's `terminate()` returns, `WorkflowService` sets the owner's row to
-  `TERMINATED` with `updated_at` = now (`WorkflowRunRepository.markTerminated`: only `status` and `updated_at`, only
-  when the row is not already `TERMINATED`). A run stuck retrying a workflow task never runs its signal handler, so
-  without this its record stayed `RUNNING`. A healthy run has normally already stored its own `TERMINATED` event, so
-  the row is not written again. If Temporal reports the run already ended, the row keeps the status it ended with. The
-  message-bridge never turns a `TERMINATED` row back: its upsert ignores a later non-`TERMINATED` event of the same run
-  id. Cancel has no such write: a run that cannot handle the cancellation stays `RUNNING` (Temporal keeps it open too).
+  `TERMINATED` with `updated_at` = now (`WorkflowRunRepository.markTerminated`: only `status` and `updated_at`, and
+  only when the row is still `PENDING`, `STARTED` or `RUNNING`). The rule is **first final status wins**: a row that
+  already has a final status (`FINISHED`, `FAILED`, `CANCELLED`, `TERMINATED`) keeps it. A run stuck retrying a
+  workflow task never runs its signal handler, so without this write its record stayed `RUNNING`. A healthy run has
+  normally already stored its own `TERMINATED` event, so the row is not written again. A run that ended on its own
+  within the 5 s grace period keeps `FINISHED`, `FAILED` or `CANCELLED`, and if Temporal reports the run already
+  ended, the row is not touched at all. **A run that was cancelled and is then terminated stays `CANCELLED`** in
+  `workflow_runs`, with the data from the cancellation, even though Temporal shows it as terminated. The
+  message-bridge follows the same rule: its upsert never changes a final status and accepts a later event only when
+  it carries the same status, so the run's own later `TERMINATED` events still refresh its data and outputs. Cancel
+  has no database write of its own: a run that cannot handle the cancellation stays `RUNNING` (Temporal keeps it
+  open too).
 - **404** unknown, unowned, or already finished (Temporal not-found on the signal).
 - **Idempotency.** Repeating on a running workflow re-signals; on a finished one it is a 404. Final run status
   `CANCELLED` / `TERMINATED` arrives over MQTT and in `workflow_runs`. A terminate recorded by the api-server sends
@@ -163,7 +211,7 @@ is not part of the OpenAPI spec.
   `page` (default 0), `size` (default 20), `sort` (RSQL sort, e.g. `createdAt,desc`; the base order is `createdAt` desc).
 - **200** Spring Data page (`VIA_DTO`): `{content: WorkflowRunSummary[], page: {size, number, totalElements, totalPages}}`.
   Summary = `workflowId, workflowType, ownedBy, workflowUri, scheduleId?, progressPercentage, status, createdAt,
-  updatedAt` (no `data`, no `runId`).
+  updatedAt` (no `data`).
 - **400** `Invalid filter` for unparsable RSQL, an unknown field, or a value of the wrong type (same for `sort`).
 - The workbench reads the nested `page` through `readRunsPage` (`continuum-workbench`, `src/common/RunsPage.ts`); it used
   to read a top-level `totalPages`, so "Load more" never appeared.
@@ -173,7 +221,7 @@ is not part of the OpenAPI spec.
 - **Callers.** Workbench viewer (`data.workflowSnapshot`, `data.nodeToOutputMap`, `status`, `createdAt`), system tests.
 - **Identity.** User-scoped. **404** unknown or unowned (empty body before this change).
 - **200** run with `data: {workflowSnapshot: ContinuumWorkflowModel, nodeToOutputMap: {nodeId: {portId: PortData}}}`,
-  plus `runId` (Temporal run id; null until the first event) and the summary fields. `workflowSnapshot` has the live
+  plus the summary fields. `workflowSnapshot` has the live
   node/edge statuses from the last event.
 
 ### GET /api/v1/workflow-runs/distinct-workflows — workflow files the caller has run
@@ -191,7 +239,8 @@ is not part of the OpenAPI spec.
   uses `name = "<workflow>/<schedule>.schedule"`. `cronExpression` is a Temporal cron string (5 fields, or `@daily`
   style); `timeZone` an IANA zone (default UTC). The workflow is validated exactly like a start
   (`WorkflowRunValidator`, shared with start and validate), including the workflow `name` check: a name that is not a
-  valid URI path (e.g. a KNIME schedule name with spaces) is a 400. Before platform 0.0.23 schedule creation skipped
+  valid URI path (e.g. a KNIME schedule name with spaces) is a 400, and the node id rule (`^[A-Za-z0-9_]{1,64}$`, see
+  the start endpoint). Before platform 0.0.23 schedule creation skipped
   that check, so runs of such schedules stored a `workflow_uri` `URI.create` rejects; `UriAttributeConverter` reads
   those rows percent-encoded instead of failing the caller's run listing with a 500.
 - **201** `WorkflowScheduleResponse` (was 200 before platform 0.0.23; the KNIME scheduler accepts any 2xx).
@@ -233,14 +282,16 @@ and any other Temporal failure to 500. A delete that fails in Temporal keeps the
 - **204**: deletes the Temporal schedule, then the row (`workflow_runs.schedule_id` → NULL). Runs already started
   continue. **404** unknown/unowned; a second delete is 404.
 
-### GET /api/v1/data/{runId}/nodes/{nodeId}/outputs/{outputId} — page of a node output table
+### GET /api/v1/data/{workflowId}/nodes/{nodeId}/outputs/{outputId} — page of a node output table
 
 - **Callers.** Workbench table view (`page`, `pageSize`; reads `data[]` cells and `totalElements`; 404 = "not
   available"), system tests.
-- **Identity.** User-scoped by `workflow_runs.run_id`. Unowned and unknown runs are the same 404 `ProblemDetail`
-  ("Workflow run not found").
-- **Path.** `runId` = Temporal run id (first segment of `{remote}<runId>/...`), **not** the workflow id. `runId`,
-  `nodeId`, `outputId` must match `^[A-Za-z0-9._-]{1,255}$`, not `.`, no `..` (400).
+- **Identity.** User-scoped by `workflow_runs.workflow_id` (the primary key) and `owned_by`, checked before anything is
+  located or read. Unowned and unknown runs are the same 404 `ProblemDetail` ("Workflow run not found").
+- **Path.** `workflowId` = the id `POST /api/v1/workflow` returned (first segment of `{remote}<workflowId>/...`). It must
+  match `^[A-Za-z0-9._:-]{1,255}$`: the `:` is allowed because a scheduled run's id ends in an RFC 3339 time
+  (`<scheduleId>-2026-11-22T01:00:00Z`). `nodeId` and `outputId` must match `^[A-Za-z0-9._-]{1,255}$`. None may be `.`
+  or contain `..` (400). Outputs stored by a worker built before platform 0.0.23 (under the Temporal execution id) are not found (404).
 - **Query.** `page` ≥ 0 (default 0), `pageSize` 1..1000 (default 10); violations 400.
 - **200** `Page {data: Cell[][], currentPage, currentPageSize, totalPages, totalElements, hasNext, hasPrevious}`; each
   row is a list of `{name, contentType, value}` with `value` base64 of the raw cell bytes (`DataCell.value` bytes).
@@ -285,6 +336,11 @@ and any other Temporal failure to 500. A delete that fails in Temporal keeps the
 - **Callers.** Orchestration `InitializeActivity` before dispatching nodes (no user header), system tests.
 - **Body.** JSON array of node ids. **200** `{nodeId: taskQueue}`; unknown ids are absent (the orchestrator retries).
   Not user-scoped. Read-only, idempotent.
+- **400** malformed body (not a JSON array of strings: title "Bad Request"), a NUL in a node id (`pointer` is the
+  array index, e.g. `/1`), an undecodable body or an unknown charset (title "Invalid request body"): the api-server's
+  refused-body problem (`WorkflowValidationProblem` shape, one `errors` entry with the text of `detail`, empty
+  `warnings`). The `errors`/`warnings` fields are kept here so that every
+  api-server endpoint returns one shape for a refused body; they carry no workflow findings on this endpoint.
 - **Visibility.** Not affected by expiry: a registered node that is not currently listed still resolves, so runs,
   workflow start, validation and schedules keep working while a worker restarts.
 - **Built-in nodes.** The built-in Loop (`org.projectcontinuum.core.builtin.Loop`) is registered by the orchestration
@@ -421,6 +477,23 @@ Shared facts:
   → 500 ("Internal server error").
 - A missing required field (e.g. `name`) or a non-JSON body is a 400 "Failed to read request": Jackson fails before
   bean validation runs, and the `ResponseEntityExceptionHandler` base maps it (it was a 500 from the catch-all handler).
+- **NUL in a JSON body (since 0.0.23).** Every JSON `@RequestBody` is scanned before it is bound
+  (`controller.NulCharacterRequestBodyAdvice`, `util.JsonNulCharacterScanner`, a copy of the api-server's). A NUL
+  character (`\u0000`) in any string value or object key at any depth (credential `data` keys and values, `name`,
+  `description`, anything inside a type's `schema` or `uiSchema`) is a **400** problem detail: title "Invalid request
+  body", `detail` and `error` "The request body contains a NUL character (\u0000) at '<JSON pointer>'. NUL cannot be
+  stored; remove it from every string value and object key.", and `pointer` (RFC 6901, control characters written as
+  `\uXXXX`, at most 200 characters). The value itself is never echoed (it may be a secret). The check runs before bean
+  validation, so such a body has no `fieldErrors`. Nothing is encrypted or stored. Before: a NUL in a key, a type
+  schema, the name or the description was a 500 (PostgreSQL `jsonb`/`varchar` reject it); a NUL in a credential value
+  was stored (values are encrypted) and returned to the node. Malformed JSON keeps "Failed to read request"; tab and
+  line breaks pass. Applies to `POST /api/v1/credentials`, `PUT /api/v1/credentials/{name}` and
+  `POST /api/v1/credential-types`. The body is read in its declared charset exactly as in the api-server
+  (`util.JsonBodyCharsets`): a non-Unicode charset is decoded first, and an undecodable body or an unknown charset
+  name on a JSON media type is the same 400 "Invalid request body" with `detail` and `error` but no `pointer`, never
+  echoing body content. A non-JSON media type with a bad charset keeps its 415.
+  **TODO:** the scanner and the advice exist in both the api-server and here; move
+  them into `continuum-commons` once both services can take the change together.
 
 ### POST /api/v1/credentials — create a credential
 
@@ -429,8 +502,8 @@ Shared facts:
   `[a-zA-Z0-9_-]`, unique per user; `type`, `typeVersion` ≤ 50 chars, must name an existing credential type version;
   `data` non-empty `string → string` map valid against the type's schema; `description` ≤ 1000 chars.
 - **201** `CredentialResponse` (with decrypted `data`, `lastAccessedAt` null).
-- **400** validation failure, a missing field or a non-JSON body; **404** unknown type or version; **409** name already
-  used by this user.
+- **400** validation failure, a missing field, a non-JSON body or a NUL character anywhere in the body (example
+  `nulCharacter`); **404** unknown type or version; **409** name already used by this user.
 - **Side effects.** Inserts one `credentials` row with encrypted data. Not idempotent (a repeat is 409).
 
 ### GET /api/v1/credentials — list the caller's credentials
@@ -453,7 +526,8 @@ Shared facts:
 - **Body.** `CredentialUpdateRequest`, every field optional; only given fields change. `name` renames (409 if the
   new name is taken); `type`/`typeVersion`/`data` are rechecked against the (new) type's schema; `data` replaces the
   whole map. A null `description` keeps the old one (it cannot be cleared). **TODO:** clearing `description`.
-- **200** updated credential; **400**, **404** (credential or type), **409** (name taken, concurrent change).
+- **200** updated credential; **400** (also a NUL anywhere in the body), **404** (credential or type), **409** (name
+  taken, concurrent change).
 - **Side effects.** Updates the row, `updatedBy`/`updatedAt`. Idempotent for the same body.
 
 ### DELETE /api/v1/credentials/{name} — delete a credential
@@ -467,7 +541,8 @@ Shared facts:
 - **Body.** `CredentialTypeCreateRequest {type, schema?, uiSchema?, version?}`: `type` 1-50 chars `[a-zA-Z0-9_-]`;
   `schema` JSON Schema (draft 4) of the `data` map, default `{}`; `uiSchema` JSONForms UI schema for the UI, default
   `{}`; `version` ≤ 50 chars, default `1.0.0`.
-- **201** `CredentialTypeResponse`. **400** validation; **409** type + version exists, or the same type with an
+- **201** `CredentialTypeResponse`. **400** validation, or a NUL anywhere in the body, `schema` and `uiSchema`
+  included (example `nulCharacter`); **409** type + version exists, or the same type with an
   identical schema and uiSchema exists under another version (the id is a UUIDv5 of type + schema + uiSchema).
 - **Side effects.** Inserts a `credential_types` row. Types cannot be changed or deleted (no endpoint; DELETE is 405).
 

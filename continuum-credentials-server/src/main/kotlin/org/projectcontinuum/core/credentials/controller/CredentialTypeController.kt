@@ -50,8 +50,15 @@ register types. $NOT_USER_SCOPED"""
   @ApiResponse(responseCode = "201", description = "Registered.", content = [Content(mediaType = "application/json", schema = Schema(implementation = CredentialTypeResponse::class))])
   @ApiResponse(
     responseCode = "400",
-    description = "A field is invalid (`fieldErrors` lists each one), or the body is malformed.",
-    content = [Content(mediaType = OpenApiConfig.PROBLEM_JSON, schema = Schema(ref = OpenApiConfig.PROBLEM_DETAIL_SCHEMA))]
+    description = "A field is invalid (`fieldErrors` lists each one), or the body is malformed. " +
+      CredentialApiExamples.NUL_IN_BODY_DESCRIPTION,
+    content = [
+      Content(
+        mediaType = OpenApiConfig.PROBLEM_JSON,
+        schema = Schema(ref = OpenApiConfig.PROBLEM_DETAIL_SCHEMA),
+        examples = [ExampleObject(name = "nulCharacter", value = CredentialApiExamples.NUL_IN_TYPE_BODY_PROBLEM)]
+      )
+    ]
   )
   @ApiResponse(
     responseCode = "409",

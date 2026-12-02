@@ -7,6 +7,7 @@ import org.junit.jupiter.api.Test
 import org.mockito.kotlin.any
 import org.mockito.kotlin.anyOrNull
 import org.mockito.kotlin.eq
+import org.mockito.kotlin.verifyNoInteractions
 import org.mockito.kotlin.whenever
 import org.projectcontinuum.core.api.server.model.WorkflowScheduleResponse
 import org.projectcontinuum.core.api.server.exception.WorkflowScheduleNotFoundException
@@ -94,6 +95,24 @@ class WorkflowScheduleControllerTest {
     )
       .andExpect(status().isCreated)
       .andExpect(jsonPath("$.ownedBy").value("anonymous"))
+  }
+
+  @Test
+  fun `POST schedule with a NUL in the schedule name or the workflow is 400 and never reaches the service`() {
+    // Given schedule requests with a NUL in the schedule name and in the stored workflow's id
+    val nulInName = workflowJson.replace(oldValue = "\"Hourly run\"", newValue = "\"Hourly\\u0000run\"")
+    val nulInWorkflowId = workflowJson.replace(oldValue = "\"wf-1\"", newValue = "\"wf\\u00001\"")
+
+    // When each one is posted, then the body check answers 400 with the place of the NUL
+    mapOf(nulInName to "/name", nulInWorkflowId to "/continuumWorkflowModel/id").forEach { (body, expectedPointer) ->
+      mockMvc.perform(post("/api/v1/workflow/schedule").contentType(MediaType.APPLICATION_JSON).content(body))
+        .andExpect(status().isBadRequest)
+        .andExpect(jsonPath("$.title").value("Invalid request body"))
+        .andExpect(jsonPath("$.pointer").value(expectedPointer))
+    }
+
+    // And the service (Temporal and the database) was never called
+    verifyNoInteractions(workflowScheduleService)
   }
 
   @Test

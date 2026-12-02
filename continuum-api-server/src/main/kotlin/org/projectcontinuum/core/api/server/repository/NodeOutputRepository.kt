@@ -39,21 +39,8 @@ class NodeOutputRepository(
     /** Largest page a client may request; larger values are rejected with 400. */
     const val MAX_PAGE_SIZE = 1000
 
-    /**
-     * Allow-list for the run id (Temporal run UUID), node id (React Flow / MCP node key) and output port id.
-     * These become path segments of both the local cache file and the S3 key, so path separators, quotes,
-     * whitespace and shell/SQL metacharacters are all rejected.
-     */
-    private val ID_PATTERN = Regex("^[A-Za-z0-9._-]{1,255}$")
-
     private const val COUNT_SQL = "SELECT COUNT(*) AS total FROM read_parquet(?)"
     private const val PAGE_SQL = "SELECT * FROM read_parquet(?) LIMIT ? OFFSET ?"
-
-    fun validateId(name: String, value: String) {
-      if (!ID_PATTERN.matches(value) || value == "." || value.contains("..")) {
-        throw InvalidRequestException("Invalid $name: must match ${ID_PATTERN.pattern} and must not contain '..'")
-      }
-    }
 
     /** True when the download failed because the object does not exist (S3 `NoSuchKey` or a plain 404). */
     fun isMissingObject(failure: Throwable): Boolean =
@@ -71,16 +58,23 @@ class NodeOutputRepository(
     }
   }
 
+  /**
+   * Reads one page of the output of node [nodeId], port [outputId], of the run with workflow id [workflowId].
+   * Outputs are stored under the workflow id (`<workflowId>/<nodeId>/output.<outputId>.<ext>`), the same id
+   * `POST /api/v1/workflow` returns. The caller must have checked ownership first.
+   */
   fun getOutput(
-    runId: String,
+    workflowId: String,
     nodeId: String,
     outputId: String,
     page: Int = 0,
     pageSize: Int = 100
   ): Page<List<CellDto>> {
-    validatePaging(page, pageSize)
+    // Validate the paging before anything is located or downloaded
+    validatePaging(page = page, pageSize = pageSize)
+    // Resolve the cached Parquet file (downloads it from S3 on a cache miss)
     val localFile = getCachedOutputFile(
-      runId = runId,
+      workflowId = workflowId,
       nodeId = nodeId,
       outputId = outputId
     )
@@ -146,22 +140,26 @@ class NodeOutputRepository(
 
   /**
    * Validates the ids, resolves the local cache file for the output (downloading it from S3 on a cache miss)
-   * and returns it. Throws [InvalidRequestException] for ids that fail the allow-list or would resolve
-   * outside [cacheDirectoryBasePath].
+   * and returns it. The S3 key is `<bucket-base-path>/<workflowId>/<nodeId>/output.<outputId>.<ext>` and the cache
+   * file `<cache-directory>/<workflowId>/<nodeId>/output.<outputId>.<ext>`, the layout the worker writes.
+   * Throws [InvalidRequestException] for ids that fail [NodeOutputIdRules] or would resolve outside
+   * [cacheDirectoryBasePath].
    */
   fun getCachedOutputFile(
-    runId: String,
+    workflowId: String,
     nodeId: String,
     outputId: String
   ): File {
-    validateId("runId", runId)
-    validateId("nodeId", nodeId)
-    validateId("outputId", outputId)
+    // Validate every id against its allow-list before it is used in a path
+    NodeOutputIdRules.validateWorkflowId(value = workflowId)
+    NodeOutputIdRules.validatePathId(name = "nodeId", value = nodeId)
+    NodeOutputIdRules.validatePathId(name = "outputId", value = outputId)
 
+    // Build the S3 key and the local cache file from the same three segments
     val fileName = "output.$outputId.$dataFileExtension"
-    val bucketKey = "$s3BucketBasePath/$runId/$nodeId/$fileName"
+    val bucketKey = "$s3BucketBasePath/$workflowId/$nodeId/$fileName"
     val cacheBaseDir = File(cacheDirectoryBasePath).canonicalFile
-    val localCacheFile = File(cacheBaseDir, listOf(runId, nodeId, fileName).joinToString(File.separator))
+    val localCacheFile = File(cacheBaseDir, listOf(workflowId, nodeId, fileName).joinToString(File.separator))
       .canonicalFile
     // Defence in depth on top of the allow-list: the resolved file must stay under the cache base dir.
     if (!localCacheFile.toPath().startsWith(cacheBaseDir.toPath())) {

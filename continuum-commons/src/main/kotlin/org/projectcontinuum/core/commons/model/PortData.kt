@@ -36,11 +36,11 @@ data class PortData @JsonCreator constructor(
   @param:JsonProperty("tableSpec") val tableSpec: List<Map<String, String>>,
   @field:Schema(
     description = "A string or a JSON object, depending on the port. For a table: a string, its location " +
-      "`{remote}<runId>/<nodeId>/output.<port>.parquet` (read it with the node output endpoint). For `\$error`: a " +
+      "`{remote}<workflowId>/<nodeId>/output.<port>.parquet`, under the run's workflow id (read it with the node output endpoint). For `\$error`: a " +
       "string, the error message. For `\$variable`: a JSON object of flow variable names to values.",
     // oneOf, not a multi-type `type: [string, object]`: openapi-generator cannot turn the latter into a TypeScript type.
     oneOf = [String::class, PortDataJsonObject::class],
-    example = "{remote}0b7c6f0a-2a55-4f43-9a36-0c8f4d2b1e77/normalize/output.data.parquet"
+    example = "{remote}6b1f0e4e-8f4a-4d8c-9d61-3c2b7f1a9e10/normalize/output.data.parquet"
   )
   @param:JsonProperty("data") val data: Any
 )

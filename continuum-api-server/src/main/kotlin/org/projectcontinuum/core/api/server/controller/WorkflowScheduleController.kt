@@ -54,8 +54,8 @@ call creates a new schedule."""
   @ApiResponse(responseCode = "201", description = "Schedule created.")
   @ApiResponse(
     responseCode = "400",
-    description = "The workflow is invalid (`errors` lists every problem, including a workflow `name` that is not a valid URI path), Temporal rejected the cron expression or time zone, or the body is malformed.",
-    content = [Content(mediaType = OpenApiConfig.PROBLEM_JSON, schema = Schema(ref = OpenApiConfig.WORKFLOW_VALIDATION_PROBLEM_SCHEMA), examples = [ExampleObject(value = ApiExamples.INVALID_WORKFLOW_PROBLEM)])]
+    description = "The workflow is invalid (`errors` lists every problem, including a workflow `name` that is not a valid URI path and a node id outside `^[A-Za-z0-9_]{1,64}\$`), Temporal rejected the cron expression or time zone, the body contains a NUL character anywhere (title `Invalid request body`, `pointer` names the place, `errors` has one entry), the body cannot be decoded with the charset its `Content-Type` declares, or its `Content-Type` names an unknown charset (title `Invalid request body`, no `pointer`), or the body is malformed (title `Bad Request`, detail `Failed to read request`, `errors` has one entry with that text).",
+    content = [Content(mediaType = OpenApiConfig.PROBLEM_JSON, schema = Schema(ref = OpenApiConfig.WORKFLOW_VALIDATION_PROBLEM_SCHEMA), examples = [ExampleObject(name = "invalidProperties", summary = "A required property is missing", value = ApiExamples.INVALID_WORKFLOW_PROBLEM), ExampleObject(name = "invalidNodeId", summary = "A node key is not a valid node id", value = ApiExamples.INVALID_NODE_ID_PROBLEM), ExampleObject(name = "nulCharacter", summary = "A string or key in the body contains NUL", value = ApiExamples.NUL_IN_BODY_PROBLEM), ExampleObject(name = "undecodableBody", summary = "The body is not valid text in its declared charset", value = ApiExamples.UNDECODABLE_BODY_PROBLEM)])]
   )
   fun createSchedule(
     @Parameter(hidden = true)
