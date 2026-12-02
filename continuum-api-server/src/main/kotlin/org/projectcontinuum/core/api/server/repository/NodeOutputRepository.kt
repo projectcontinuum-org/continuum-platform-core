@@ -17,6 +17,9 @@ import software.amazon.awssdk.services.s3.model.S3Exception
 import software.amazon.awssdk.transfer.s3.S3TransferManager
 import software.amazon.awssdk.transfer.s3.model.DownloadFileRequest
 import java.io.File
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
+import java.util.UUID
 import java.util.concurrent.CompletionException
 
 @Repository
@@ -175,6 +178,10 @@ class NodeOutputRepository(
         parentDir.mkdirs()
       }
 
+      // Download to a temporary file unique to this request and move it into place only once it is complete, so a
+      // concurrent reader never sees a half-written cache file and a failed download never deletes another reader's.
+      val temporaryFile = localCacheFile.toPath()
+        .resolveSibling("${localCacheFile.name}.${UUID.randomUUID()}.tmp")
       LOGGER.debug("Downloading file from S3: {} to {}", bucketKey, localCacheFile)
       try {
         s3TransferManager
@@ -186,18 +193,25 @@ class NodeOutputRepository(
                   .key(bucketKey)
                   .build()
               )
-              .destination(localCacheFile.toPath())
+              .destination(temporaryFile)
               .build()
           )
           .completionFuture()
           .join()
+        Files.move(
+          temporaryFile,
+          localCacheFile.toPath(),
+          StandardCopyOption.ATOMIC_MOVE,
+          StandardCopyOption.REPLACE_EXISTING
+        )
       } catch (e: CompletionException) {
-        // A partial or empty file must not be served as a cached output on the next request.
-        localCacheFile.delete()
         if (isMissingObject(e)) {
           throw ResourceNotFoundException("Node output not found")
         }
         throw e
+      } finally {
+        // Only this request's own partial download is removed; the shared cache file is never touched here.
+        Files.deleteIfExists(temporaryFile)
       }
     }
 

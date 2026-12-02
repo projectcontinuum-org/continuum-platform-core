@@ -43,12 +43,16 @@ import org.projectcontinuum.core.commons.workflow.IContinuumWorkflow
 import org.projectcontinuum.core.worker.starter.credential.CredentialFetcherService
 import org.springframework.context.ApplicationContext
 import software.amazon.awssdk.transfer.s3.S3TransferManager
+import software.amazon.awssdk.transfer.s3.model.CompletedFileDownload
 import software.amazon.awssdk.transfer.s3.model.CompletedFileUpload
 import software.amazon.awssdk.transfer.s3.model.DownloadFileRequest
+import software.amazon.awssdk.transfer.s3.model.FileDownload
 import software.amazon.awssdk.transfer.s3.model.FileUpload
 import software.amazon.awssdk.transfer.s3.model.UploadFileRequest
+import java.nio.file.Files
 import java.nio.file.Path
 import java.time.Duration
+import java.util.Collections
 import java.util.UUID
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.TimeUnit
@@ -373,5 +377,54 @@ class ContinuumNodeActivityFlowVariablesTest {
     val defaults = defaultVariables(outputs = output.outputs, prefix = triggerPrefix)
     assertEquals("SUCCESS", defaults["$triggerPrefix.executionStatus"])
     assertFalse(defaults.containsKey("$triggerPrefix.inputCount"), "a trigger node reads no inputs")
+  }
+
+  @Test
+  fun `an interrupted input download never leaves a truncated file for the retry to reuse`() {
+    // Given a first download attempt that writes part of the object and then fails, and a second that completes
+    val downloadAttempts = AtomicInteger()
+    val destinations = Collections.synchronizedList(mutableListOf<Path>())
+    whenever(s3TransferManager.downloadFile(any<DownloadFileRequest>())).thenAnswer { invocation ->
+      val destination = invocation.getArgument<DownloadFileRequest>(0).destination()
+      destinations.add(element = destination)
+      val download = mock<FileDownload>()
+      if (downloadAttempts.incrementAndGet() == 1) {
+        Files.writeString(destination, "truncated")
+        whenever(download.completionFuture()).thenReturn(CompletableFuture.failedFuture(IllegalStateException("connection reset")))
+      } else {
+        val source = cacheDir.resolve("source-${UUID.randomUUID()}").also { Files.createDirectories(it) }
+        NodeOutputWriter(outputDirectoryPath = source).createOutputPortWriter(portId = "table").use { writer ->
+          writer.write(rowNumber = 0, row = mapOf("n" to 1))
+        }
+        Files.move(source.resolve("output.table.parquet"), destination)
+        whenever(download.completionFuture()).thenReturn(CompletableFuture.completedFuture(mock<CompletedFileDownload>()))
+      }
+      download
+    }
+    startActivity()
+
+    // When the node runs with one table input and its first attempt fails during the download
+    runActivity(
+      node = workflowNode(processNode.metadata),
+      inputs = mapOf(
+        "table" to PortData(
+          status = PortDataStatus.SUCCESS,
+          contentType = "application/parquet",
+          tableSpec = emptyList(),
+          data = "{remote}upstream/u1/output.table.parquet"
+        )
+      )
+    )
+
+    // Then the retry downloaded again instead of reusing a truncated file, and the node ran on the complete input
+    assertEquals(2, downloadAttempts.get(), "the retry must download again")
+    assertEquals(setOf("table"), processNode.receivedDataPortIds.get())
+    // and every download went to a temporary sibling, never to the input file itself
+    destinations.forEach { destination ->
+      assertTrue(destination.fileName.toString().matches(Regex("""input\.table\.parquet\..+\.tmp""")), destination.toString())
+    }
+    // and only the complete input file is left in the node's folder, no temporary file
+    val nodeFolder = destinations.first().parent
+    assertEquals(listOf("input.table.parquet"), Files.list(nodeFolder).use { files -> files.map { it.fileName.toString() }.toList() }.sorted())
   }
 }

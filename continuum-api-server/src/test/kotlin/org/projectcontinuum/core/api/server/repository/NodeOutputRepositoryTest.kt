@@ -25,6 +25,7 @@ import software.amazon.awssdk.transfer.s3.model.DownloadFileRequest
 import software.amazon.awssdk.transfer.s3.model.FileDownload
 import java.util.concurrent.CompletableFuture
 import java.io.File
+import java.nio.file.Files
 import java.nio.file.Path
 import java.sql.DriverManager
 import kotlin.test.assertEquals
@@ -257,5 +258,60 @@ class NodeOutputRepositoryTest {
     assertThrows<java.util.concurrent.CompletionException> {
       repository.getOutput(workflowId = "wf-1", nodeId = "node-1", outputId = "data", page = 0, pageSize = 10)
     }
+  }
+
+  /** The files in the cache folder of `wf-1`/`node-1`, by name. */
+  private fun cachedFileNames(): List<String> =
+    cacheDir.resolve("wf-1").resolve("node-1").toFile().list()?.sorted().orEmpty()
+
+  @Test
+  fun `a cache miss downloads to a temporary file and moves it into place when complete`() {
+    // Given a download that writes a real parquet file to whatever destination it is given
+    val destinations = mutableListOf<Path>()
+    val download: FileDownload = mock()
+    whenever(s3TransferManager.downloadFile(any<DownloadFileRequest>())).thenAnswer { invocation ->
+      val destination = invocation.getArgument<DownloadFileRequest>(0).destination()
+      destinations.add(element = destination)
+      val source = cacheDir.resolve("source").also { it.toFile().mkdirs() }
+      NodeOutputWriter(outputDirectoryPath = source).createOutputPortWriter(portId = "data").use { writer ->
+        writer.write(rowNumber = 0, row = mapOf("n" to 1))
+      }
+      Files.move(source.resolve("output.data.parquet"), destination)
+      whenever(download.completionFuture()).thenReturn(CompletableFuture.completedFuture(null))
+      download
+    }
+
+    // When the output is read for the first time
+    val page = repository.getOutput(workflowId = "wf-1", nodeId = "node-1", outputId = "data", page = 0, pageSize = 10)
+
+    // Then the download went to a temporary sibling, never to the cache file itself, and only the cache file remains
+    assertEquals(expected = 1, actual = page.totalElements)
+    val temporaryName = destinations.single().fileName.toString()
+    assertTrue(actual = temporaryName.startsWith(prefix = "output.data.parquet.") && temporaryName.endsWith(suffix = ".tmp"))
+    assertEquals(expected = listOf("output.data.parquet"), actual = cachedFileNames())
+  }
+
+  @Test
+  fun `a failed download removes its own partial file and never the cache file another reader completed`() {
+    // Given a download that writes a partial temporary file, during which another reader completes the cache file
+    val cacheFile = cacheDir.resolve("wf-1").resolve("node-1").resolve("output.data.parquet")
+    val download: FileDownload = mock()
+    whenever(s3TransferManager.downloadFile(any<DownloadFileRequest>())).thenAnswer { invocation ->
+      Files.writeString(invocation.getArgument<DownloadFileRequest>(0).destination(), "partial")
+      Files.writeString(cacheFile, "complete")
+      whenever(download.completionFuture()).thenReturn(
+        CompletableFuture.failedFuture(S3Exception.builder().statusCode(503).message("Slow Down").build())
+      )
+      download
+    }
+
+    // When this reader's download fails
+    assertThrows<java.util.concurrent.CompletionException> {
+      repository.getOutput(workflowId = "wf-1", nodeId = "node-1", outputId = "data", page = 0, pageSize = 10)
+    }
+
+    // Then its partial temporary file is gone and the other reader's cache file is untouched
+    assertEquals(expected = listOf("output.data.parquet"), actual = cachedFileNames())
+    assertEquals(expected = "complete", actual = Files.readString(cacheFile))
   }
 }

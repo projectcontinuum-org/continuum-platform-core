@@ -41,6 +41,8 @@ import software.amazon.awssdk.transfer.s3.model.UploadFileRequest
 import software.amazon.awssdk.transfer.s3.progress.LoggingTransferListener
 import java.nio.file.Files
 import java.nio.file.Path
+import java.nio.file.StandardCopyOption
+import java.util.UUID
 import java.util.concurrent.Executors
 import java.util.concurrent.ScheduledExecutorService
 import java.util.concurrent.TimeUnit
@@ -754,7 +756,7 @@ class ContinuumNodeActivity(
     return inputs.mapValues { (portId, portData) ->
       val filePath = storageLayout.inputFile(nodeId = nodeId, portId = portId)
 
-      // A retried attempt reuses an input it already downloaded
+      // A retried attempt reuses an input it already downloaded; downloadFromS3 only ever leaves a complete file here
       if (!Files.exists(filePath)) {
         downloadFromS3(
           s3Key = portData.data.toString().removePrefix(NodeRunStorageLayout.REMOTE_DATA_PREFIX),
@@ -819,19 +821,29 @@ class ContinuumNodeActivity(
 
   /**
    * Downloads a file from S3 to the local filesystem.
+   *
+   * The object is written to a unique temporary file next to [destination] and only moved onto [destination] once
+   * the download completed, so [destination] either does not exist or holds the whole object. A retried attempt
+   * that finds [destination] can therefore reuse it, and an interrupted download never leaves a truncated file there.
    */
   private fun downloadFromS3(s3Key: String, destination: Path) {
     val fullKey = "$cacheBucketBasePath/$s3Key"
-    val downloadTime = measureTimeMillis {
-      s3TransferManager.downloadFile(
-        DownloadFileRequest.builder()
-          .getObjectRequest(GetObjectRequest.builder().bucket(cacheBucketName).key(fullKey).build())
-          .destination(destination)
-          .addTransferListener(LoggingTransferListener.create())
-          .build()
-      ).completionFuture().get()
+    val temporaryFile = destination.resolveSibling("${destination.fileName}.${UUID.randomUUID()}.tmp")
+    try {
+      val downloadTime = measureTimeMillis {
+        s3TransferManager.downloadFile(
+          DownloadFileRequest.builder()
+            .getObjectRequest(GetObjectRequest.builder().bucket(cacheBucketName).key(fullKey).build())
+            .destination(temporaryFile)
+            .addTransferListener(LoggingTransferListener.create())
+            .build()
+        ).completionFuture().get()
+      }
+      Files.move(temporaryFile, destination, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
+      LOGGER.info("Downloaded '$destination' in ${downloadTime}ms")
+    } finally {
+      Files.deleteIfExists(temporaryFile)
     }
-    LOGGER.info("Downloaded '$destination' in ${downloadTime}ms")
   }
 
   /**
