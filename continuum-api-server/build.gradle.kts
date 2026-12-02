@@ -124,6 +124,12 @@ tasks.withType<Test> {
     useJUnitPlatform()
     systemProperty("continuum.openapi.spec-file", committedOpenApiSpec.absolutePath)
     systemProperty("continuum.openapi.update-spec", project.hasProperty("updateOpenApiSpec").toString())
+    // CacheDirectoryDefaultsTest compares this server's default cache folder with the worker starter's
+    val workerStarterConfig = rootProject.file(
+      "continuum-worker-springboot-starter/src/main/resources/continuum-worker-springboot-starter.yaml"
+    )
+    systemProperty("continuum.test.worker-starter-config", workerStarterConfig.absolutePath)
+    inputs.file(workerStarterConfig)
     // Optional: -PdumpOpenApiSpecs=<dir> writes every fetched spec as JSON, for inspection while editing annotations.
     findProperty("dumpOpenApiSpecs")?.let { dumpDir -> systemProperty("continuum.openapi.dump-dir", dumpDir.toString()) }
     // A changed committed spec re-runs the tests (on the first generation the file does not exist yet).

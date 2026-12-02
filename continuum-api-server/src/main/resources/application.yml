@@ -33,7 +33,9 @@ spring.ai.mcp.server:
     enabled: true
 continuum.core:
   api-server:
-    cache-directory-base-path: ${CONTINUUM_CACHE_DIRECTORY:./.continuum-cache/workflow-data}
+    # Its own default folder: a worker on the same machine uses ./.continuum-cache/worker/workflow-data. Sharing one
+    # folder would let this server serve a file the worker is still writing, and each side delete the other's files.
+    cache-directory-base-path: ${CONTINUUM_CACHE_DIRECTORY:./.continuum-cache/api-server/workflow-data}
     # Local node-output cache eviction: a file not read for cache-max-age is deleted by a prune that runs every
     # cache-prune-interval (ISO-8601 or Spring durations such as 24h). A pruned output is downloaded again on demand.
     cache-max-age: ${CONTINUUM_CACHE_MAX_AGE:PT24H}
