@@ -3,11 +3,16 @@ package org.projectcontinuum.core.api.server.service
 import org.projectcontinuum.core.api.server.exception.ResourceNotFoundException
 import org.projectcontinuum.core.api.server.model.CellDto
 import org.projectcontinuum.core.api.server.model.Page
+import org.projectcontinuum.core.api.server.repository.NodeOutputIdRules
 import org.projectcontinuum.core.api.server.repository.NodeOutputRepository
 import org.projectcontinuum.core.api.server.repository.jpa.WorkflowRunRepository
 import org.projectcontinuum.core.commons.model.WorkflowRunStatuses
 import org.springframework.stereotype.Service
 
+/**
+ * Serves node output previews: checks that the caller owns the run, finds the output through the run record and
+ * reads one page of it. Only orchestrates; the rules live in [NodeOutputReferenceResolver] and [NodeOutputRepository].
+ */
 @Service
 class NodeOutputService(
   private val nodeOutputRepository: NodeOutputRepository,
@@ -17,11 +22,15 @@ class NodeOutputService(
   /**
    * Returns one page of a node output, but only if [ownedBy] owns the run.
    *
-   * Outputs are stored under the run's workflow id (`{remote}<workflowId>/<nodeId>/output.<port>.parquet`), the id
-   * `POST /api/v1/workflow` returns and the primary key of `workflow_runs`. So the row with that key and the caller
-   * as owner decides access. The check runs before the output is located, downloaded or read, so nothing about
-   * another tenant's run (not even whether it exists) is revealed: an unowned and a nonexistent run are both a
+   * The run's row in `workflow_runs` (primary key = the workflow id `POST /api/v1/workflow` returns, scoped by
+   * owner) decides access, and it is read before anything is located, downloaded or read, so nothing about another
+   * tenant's run (not even whether it exists) is revealed: an unowned and a nonexistent run are both a
    * [ResourceNotFoundException] with the same message.
+   *
+   * The output is then located through the reference the worker stored in that row
+   * (`{remote}<workflowId>/<nodeId>/<executionFolder>/output.<port>.parquet`), because every attempt of a node writes
+   * into its own execution folder and only the record knows which one the run kept. A missing or unusable reference
+   * is the same 404 "Node output not found" as a missing object, without any storage call.
    *
    * @param ownedBy the caller (`x-continuum-user-id`)
    * @param workflowId the workflow id of the run whose output is read
@@ -39,17 +48,34 @@ class NodeOutputService(
     pageSize: Int
   ): Page<List<CellDto>> {
     // Ownership first: unknown and other tenants' runs give the same 404
-    val status = workflowRunRepository.findStatusByWorkflowIdAndOwnedBy(workflowId = workflowId, ownedBy = ownedBy)
+    val run = workflowRunRepository.findByWorkflowIdAndOwnedBy(workflowId = workflowId, ownedBy = ownedBy)
       ?: throw ResourceNotFoundException(message = "Workflow run not found")
-    // Only an owned run's output is located and read. A run that is not final may still rewrite this output (every
-    // loop iteration and retry writes the same key), so it is read fresh; a final run's output no longer changes.
+
+    // Validate the request for the owner, so a bad id or page stays a 400 and never turns into "not found"
+    NodeOutputIdRules.validateWorkflowId(value = workflowId)
+    NodeOutputIdRules.validatePathId(name = "nodeId", value = nodeId)
+    NodeOutputIdRules.validatePathId(name = "outputId", value = outputId)
+    NodeOutputRepository.validatePaging(page = page, pageSize = pageSize)
+
+    // Locate the output through the run record's stored reference
+    val location = NodeOutputReferenceResolver.resolve(
+      workflowId = workflowId,
+      nodeId = nodeId,
+      outputId = outputId,
+      fileExtension = nodeOutputRepository.dataFileExtension,
+      nodeToOutputMap = run.data.nodeToOutputMap
+    ) ?: throw ResourceNotFoundException(message = "Node output not found")
+
+    // Read it. Only a final run is served from the shared cache: the cache file is never revalidated, and a run that
+    // is still going may yet store a newer reference, so its output is read fresh (a conservative rule)
     return nodeOutputRepository.getOutput(
       workflowId = workflowId,
       nodeId = nodeId,
       outputId = outputId,
       page = page,
       pageSize = pageSize,
-      cacheable = status in WorkflowRunStatuses.TERMINAL
+      cacheable = run.status in WorkflowRunStatuses.TERMINAL,
+      executionFolder = location.executionFolder
     )
   }
 }

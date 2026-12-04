@@ -325,6 +325,10 @@ upgrading. Upgrading to **0.0.23**:
   stay in object storage as unreferenced data.
 - **Rebuild and redeploy every worker image against 0.0.23 together with the platform**, so new runs store their
   outputs where the api-server reads them.
+- **Upgrade the api-server, and the workbench to 0.0.16, together with or before the workers.** Workers store every
+  output in a per-execution folder (`{remote}<workflowId>/<nodeId>/<executionFolder>/output.<port>.parquet`), which an
+  api-server or workbench from an earlier 0.0.23 build cannot read. Object storage keeps one copy per attempt and loop
+  iteration (nothing deletes them); add a bucket lifecycle rule if you wish.
 - **Upgrade the message bridge together with the api-server.** A bridge built from an earlier 0.0.23 snapshot writes a
   run id column that the new api-server drops on start, and an api-server pod from such a snapshot still reads it. Do
   not run api-server or bridge pods from earlier 0.0.23 snapshots next to 0.0.23 ones. Those snapshots were never

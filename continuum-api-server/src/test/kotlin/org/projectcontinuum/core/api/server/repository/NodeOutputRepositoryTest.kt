@@ -61,8 +61,8 @@ class NodeOutputRepositoryTest {
   }
 
   /** Writes a cached output file for the ids so no S3 download is attempted. */
-  private fun writeCachedOutput(workflowId: String, nodeId: String, outputId: String, rows: Int) {
-    val dir = cacheDir.resolve(workflowId).resolve(nodeId)
+  private fun writeCachedOutput(workflowId: String, nodeId: String, outputId: String, rows: Int, executionFolder: String = "exec-1") {
+    val dir = cacheDir.resolve(workflowId).resolve(nodeId).resolve(executionFolder)
     dir.toFile().mkdirs()
     NodeOutputWriter(outputDirectoryPath = dir).createOutputPortWriter(portId = outputId).use { writer ->
       repeat(times = rows) { rowNumber -> writer.write(rowNumber = rowNumber.toLong(), row = mapOf("n" to rowNumber)) }
@@ -81,7 +81,8 @@ class NodeOutputRepositoryTest {
       nodeId = "reactflow_node.12",
       outputId = "output-1",
       page = 1,
-      pageSize = 3
+      pageSize = 3,
+      executionFolder = "exec-1"
     )
 
     // Then the page and totals are right and S3 is never asked
@@ -116,9 +117,9 @@ class NodeOutputRepositoryTest {
   )
   fun `rejects hostile ids in every position without touching S3 or DuckDB`(hostile: String) {
     // Each hostile value is tried as the workflow id, the node id and the output id in turn
-    assertThrows<InvalidRequestException> { repository.getOutput(workflowId = hostile, nodeId = "1", outputId = "output") }
-    assertThrows<InvalidRequestException> { repository.getOutput(workflowId = "wf-1", nodeId = hostile, outputId = "output") }
-    assertThrows<InvalidRequestException> { repository.getOutput(workflowId = "wf-1", nodeId = "1", outputId = hostile) }
+    assertThrows<InvalidRequestException> { repository.getOutput(workflowId = hostile, nodeId = "1", outputId = "output", executionFolder = "exec-1") }
+    assertThrows<InvalidRequestException> { repository.getOutput(workflowId = "wf-1", nodeId = hostile, outputId = "output", executionFolder = "exec-1") }
+    assertThrows<InvalidRequestException> { repository.getOutput(workflowId = "wf-1", nodeId = "1", outputId = hostile, executionFolder = "exec-1") }
     // and none of them reaches the object store
     verify(s3TransferManager, never()).downloadFile(any<DownloadFileRequest>())
   }
@@ -129,12 +130,12 @@ class NodeOutputRepositoryTest {
     writeCachedOutput(workflowId = "wf-1", nodeId = "node-1", outputId = "output", rows = 1)
 
     // When its cache file is resolved
-    val file = repository.getCachedOutputFile(workflowId = "wf-1", nodeId = "node-1", outputId = "output")
+    val file = repository.getCachedOutputFile(workflowId = "wf-1", nodeId = "node-1", outputId = "output", executionFolder = "exec-1")
 
-    // Then it is <cache>/<workflowId>/<nodeId>/output.<port>.parquet, under the cache base dir
+    // Then it is <cache>/<workflowId>/<nodeId>/<exec>/output.<port>.parquet, under the cache base dir
     val canonicalBase = File(cacheDir.toString()).canonicalFile.toPath()
     assertTrue(actual = file.toPath().startsWith(canonicalBase))
-    assertEquals(expected = canonicalBase.resolve("wf-1").resolve("node-1").resolve("output.output.parquet"), actual = file.toPath())
+    assertEquals(expected = canonicalBase.resolve("wf-1").resolve("node-1").resolve("exec-1").resolve("output.output.parquet"), actual = file.toPath())
   }
 
   @Test
@@ -144,7 +145,7 @@ class NodeOutputRepositoryTest {
     writeCachedOutput(workflowId = scheduledWorkflowId, nodeId = "node-1", outputId = "data", rows = 4)
 
     // When it is read
-    val page = repository.getOutput(workflowId = scheduledWorkflowId, nodeId = "node-1", outputId = "data", page = 0, pageSize = 10)
+    val page = repository.getOutput(workflowId = scheduledWorkflowId, nodeId = "node-1", outputId = "data", page = 0, pageSize = 10, executionFolder = "exec-1")
 
     // Then DuckDB returns every row and no download is attempted
     assertEquals(expected = 4, actual = page.totalElements)
@@ -159,13 +160,13 @@ class NodeOutputRepositoryTest {
 
     // When the output is read
     assertThrows<ResourceNotFoundException> {
-      repository.getOutput(workflowId = "wf-1", nodeId = "node-1", outputId = "data", page = 0, pageSize = 10)
+      repository.getOutput(workflowId = "wf-1", nodeId = "node-1", outputId = "data", page = 0, pageSize = 10, executionFolder = "exec-1")
     }
 
     // Then the requested key is <bucket-base-path>/<workflowId>/<nodeId>/output.<port>.parquet
     val request = argumentCaptor<DownloadFileRequest>()
     verify(s3TransferManager).downloadFile(request.capture())
-    assertEquals(expected = "workflow-data/wf-1/node-1/output.data.parquet", actual = request.firstValue.getObjectRequest().key())
+    assertEquals(expected = "workflow-data/wf-1/node-1/exec-1/output.data.parquet", actual = request.firstValue.getObjectRequest().key())
     assertEquals(expected = "bucket", actual = request.firstValue.getObjectRequest().bucket())
   }
 
@@ -182,13 +183,13 @@ class NodeOutputRepositoryTest {
       dataFileExtension = "parquet",
       cacheDirectoryBasePath = quotedBase.path
     )
-    val dir = quotedBase.toPath().resolve("wf-1").resolve("node-1")
+    val dir = quotedBase.toPath().resolve("wf-1").resolve("node-1").resolve("exec-1")
     dir.toFile().mkdirs()
     NodeOutputWriter(outputDirectoryPath = dir).createOutputPortWriter(portId = "output").use { writer ->
       writer.write(rowNumber = 0, row = mapOf("n" to 1))
     }
 
-    val page = quotedRepository.getOutput(workflowId = "wf-1", nodeId = "node-1", outputId = "output", page = 0, pageSize = 10)
+    val page = quotedRepository.getOutput(workflowId = "wf-1", nodeId = "node-1", outputId = "output", page = 0, pageSize = 10, executionFolder = "exec-1")
 
     assertEquals(1, page.totalElements)
     assertEquals(1, page.data.size)
@@ -198,14 +199,14 @@ class NodeOutputRepositoryTest {
   @ValueSource(ints = [0, -1, NodeOutputRepository.MAX_PAGE_SIZE + 1, Int.MAX_VALUE])
   fun `rejects out-of-range page sizes`(pageSize: Int) {
     assertThrows<InvalidRequestException> {
-      repository.getOutput(workflowId = "wf-1", nodeId = "1", outputId = "output", page = 0, pageSize = pageSize)
+      repository.getOutput(workflowId = "wf-1", nodeId = "1", outputId = "output", page = 0, pageSize = pageSize, executionFolder = "exec-1")
     }
   }
 
   @Test
   fun `rejects negative pages`() {
     assertThrows<InvalidRequestException> {
-      repository.getOutput(workflowId = "wf-1", nodeId = "1", outputId = "output", page = -1, pageSize = 10)
+      repository.getOutput(workflowId = "wf-1", nodeId = "1", outputId = "output", page = -1, pageSize = 10, executionFolder = "exec-1")
     }
   }
 
@@ -218,7 +219,8 @@ class NodeOutputRepositoryTest {
       nodeId = "node-1",
       outputId = "output",
       page = Int.MAX_VALUE,
-      pageSize = NodeOutputRepository.MAX_PAGE_SIZE
+      pageSize = NodeOutputRepository.MAX_PAGE_SIZE,
+      executionFolder = "exec-1"
     )
 
     assertEquals(0, page.data.size)
@@ -237,9 +239,9 @@ class NodeOutputRepositoryTest {
     stubDownloadFailure(failure = NoSuchKeyException.builder().message("The specified key does not exist.").build())
 
     assertThrows<ResourceNotFoundException> {
-      repository.getOutput(workflowId = "wf-1", nodeId = "node-1", outputId = "no-such-port", page = 0, pageSize = 10)
+      repository.getOutput(workflowId = "wf-1", nodeId = "node-1", outputId = "no-such-port", page = 0, pageSize = 10, executionFolder = "exec-1")
     }
-    assertFalse(actual = cacheDir.resolve("wf-1").resolve("node-1").resolve("output.no-such-port.parquet").toFile().exists())
+    assertFalse(actual = cacheDir.resolve("wf-1").resolve("node-1").resolve("exec-1").resolve("output.no-such-port.parquet").toFile().exists())
   }
 
   @Test
@@ -247,7 +249,7 @@ class NodeOutputRepositoryTest {
     stubDownloadFailure(failure = S3Exception.builder().statusCode(404).message("Not Found").build())
 
     assertThrows<ResourceNotFoundException> {
-      repository.getOutput(workflowId = "wf-1", nodeId = "node-1", outputId = "data", page = 0, pageSize = 10)
+      repository.getOutput(workflowId = "wf-1", nodeId = "node-1", outputId = "data", page = 0, pageSize = 10, executionFolder = "exec-1")
     }
   }
 
@@ -256,13 +258,13 @@ class NodeOutputRepositoryTest {
     stubDownloadFailure(failure = S3Exception.builder().statusCode(503).message("Slow Down").build())
 
     assertThrows<java.util.concurrent.CompletionException> {
-      repository.getOutput(workflowId = "wf-1", nodeId = "node-1", outputId = "data", page = 0, pageSize = 10)
+      repository.getOutput(workflowId = "wf-1", nodeId = "node-1", outputId = "data", page = 0, pageSize = 10, executionFolder = "exec-1")
     }
   }
 
-  /** The files in the cache folder of `wf-1`/`node-1`, by name. */
+  /** The files in the cache folder of `wf-1`/`node-1`/`exec-1`, by name. */
   private fun cachedFileNames(): List<String> =
-    cacheDir.resolve("wf-1").resolve("node-1").toFile().list()?.sorted().orEmpty()
+    cacheDir.resolve("wf-1").resolve("node-1").resolve("exec-1").toFile().list()?.sorted().orEmpty()
 
   @Test
   fun `a cache miss downloads to a temporary file and moves it into place when complete`() {
@@ -282,7 +284,7 @@ class NodeOutputRepositoryTest {
     }
 
     // When the output is read for the first time
-    val page = repository.getOutput(workflowId = "wf-1", nodeId = "node-1", outputId = "data", page = 0, pageSize = 10)
+    val page = repository.getOutput(workflowId = "wf-1", nodeId = "node-1", outputId = "data", page = 0, pageSize = 10, executionFolder = "exec-1")
 
     // Then the download went to a temporary sibling, never to the cache file itself, and only the cache file remains
     assertEquals(expected = 1, actual = page.totalElements)
@@ -294,7 +296,7 @@ class NodeOutputRepositoryTest {
   @Test
   fun `a failed download removes its own partial file and never the cache file another reader completed`() {
     // Given a download that writes a partial temporary file, during which another reader completes the cache file
-    val cacheFile = cacheDir.resolve("wf-1").resolve("node-1").resolve("output.data.parquet")
+    val cacheFile = cacheDir.resolve("wf-1").resolve("node-1").resolve("exec-1").resolve("output.data.parquet")
     val download: FileDownload = mock()
     whenever(s3TransferManager.downloadFile(any<DownloadFileRequest>())).thenAnswer { invocation ->
       Files.writeString(invocation.getArgument<DownloadFileRequest>(0).destination(), "partial")
@@ -307,7 +309,7 @@ class NodeOutputRepositoryTest {
 
     // When this reader's download fails
     assertThrows<java.util.concurrent.CompletionException> {
-      repository.getOutput(workflowId = "wf-1", nodeId = "node-1", outputId = "data", page = 0, pageSize = 10)
+      repository.getOutput(workflowId = "wf-1", nodeId = "node-1", outputId = "data", page = 0, pageSize = 10, executionFolder = "exec-1")
     }
 
     // Then its partial temporary file is gone and the other reader's cache file is untouched
@@ -340,9 +342,9 @@ class NodeOutputRepositoryTest {
     stubDownloadWithRows(rows = { rowsInStorage })
 
     // When it is read during iteration 1 and again during iteration 2
-    val first = repository.getOutput(workflowId = "wf-1", nodeId = "node-1", outputId = "data", page = 0, pageSize = 10, cacheable = false)
+    val first = repository.getOutput(workflowId = "wf-1", nodeId = "node-1", outputId = "data", page = 0, pageSize = 10, cacheable = false, executionFolder = "exec-1")
     rowsInStorage = 3
-    val second = repository.getOutput(workflowId = "wf-1", nodeId = "node-1", outputId = "data", page = 0, pageSize = 10, cacheable = false)
+    val second = repository.getOutput(workflowId = "wf-1", nodeId = "node-1", outputId = "data", page = 0, pageSize = 10, cacheable = false, executionFolder = "exec-1")
 
     // Then each read sees the current version, and no file is left behind for a later read to reuse
     assertEquals(expected = 1, actual = first.totalElements)
@@ -358,7 +360,7 @@ class NodeOutputRepositoryTest {
     stubDownloadWithRows(rows = { 3 })
 
     // When the run is still in progress, then the read returns the current 3 rows, not the cached 1
-    val page = repository.getOutput(workflowId = "wf-1", nodeId = "node-1", outputId = "data", page = 0, pageSize = 10, cacheable = false)
+    val page = repository.getOutput(workflowId = "wf-1", nodeId = "node-1", outputId = "data", page = 0, pageSize = 10, cacheable = false, executionFolder = "exec-1")
     assertEquals(expected = 3, actual = page.totalElements)
     // and the shared cache file is left as it was, without the private download next to it
     assertEquals(expected = listOf("output.data.parquet"), actual = cachedFileNames())
@@ -371,7 +373,7 @@ class NodeOutputRepositoryTest {
 
     // When it is read twice after the run finished
     repeat(times = 2) {
-      repository.getOutput(workflowId = "wf-1", nodeId = "node-1", outputId = "data", page = 0, pageSize = 10, cacheable = true)
+      repository.getOutput(workflowId = "wf-1", nodeId = "node-1", outputId = "data", page = 0, pageSize = 10, cacheable = true, executionFolder = "exec-1")
     }
 
     // Then it was downloaded once and kept
@@ -384,7 +386,7 @@ class NodeOutputRepositoryTest {
     stubDownloadFailure(failure = NoSuchKeyException.builder().message("The specified key does not exist.").build())
 
     assertThrows<ResourceNotFoundException> {
-      repository.getOutput(workflowId = "wf-1", nodeId = "node-1", outputId = "data", page = 0, pageSize = 10, cacheable = false)
+      repository.getOutput(workflowId = "wf-1", nodeId = "node-1", outputId = "data", page = 0, pageSize = 10, cacheable = false, executionFolder = "exec-1")
     }
     assertEquals(expected = emptyList(), actual = cachedFileNames())
   }
@@ -393,14 +395,68 @@ class NodeOutputRepositoryTest {
   fun `a cache hit refreshes the file's modified time, so the pruner measures age from the last read`() {
     // Given a cached output last touched two days ago
     writeCachedOutput(workflowId = "wf-1", nodeId = "node-1", outputId = "data", rows = 1)
-    val cacheFile = cacheDir.resolve("wf-1").resolve("node-1").resolve("output.data.parquet")
+    val cacheFile = cacheDir.resolve("wf-1").resolve("node-1").resolve("exec-1").resolve("output.data.parquet")
     val twoDaysAgo = java.nio.file.attribute.FileTime.from(java.time.Instant.now().minus(java.time.Duration.ofDays(2)))
     Files.setLastModifiedTime(cacheFile, twoDaysAgo)
 
     // When it is read from the cache
-    repository.getOutput(workflowId = "wf-1", nodeId = "node-1", outputId = "data", page = 0, pageSize = 10, cacheable = true)
+    repository.getOutput(workflowId = "wf-1", nodeId = "node-1", outputId = "data", page = 0, pageSize = 10, cacheable = true, executionFolder = "exec-1")
 
     // Then its modified time is now, not two days ago
     assertTrue(actual = Files.getLastModifiedTime(cacheFile) > twoDaysAgo)
+  }
+
+  // --------------------------------------------------------------------------
+  // Execution folder named by the run record's stored reference
+  // --------------------------------------------------------------------------
+
+  private val executionFolder = "20261203T142501123Z-6f1c2a3b-4d5e-4f60-8a7b-9c0d1e2f3a4b"
+
+  @Test
+  fun `an output in an execution folder is downloaded from that key and cached in that folder`() {
+    // Given storage holding the output of one execution
+    stubDownloadWithRows(rows = { 2 })
+
+    // When a final run's output is read with the execution folder of its stored reference
+    val page = repository.getOutput(
+      workflowId = "wf-1", nodeId = "node-1", outputId = "data", page = 0, pageSize = 10, cacheable = true,
+      executionFolder = executionFolder
+    )
+
+    // Then the key and the cache file both carry the execution folder
+    val request = argumentCaptor<DownloadFileRequest>()
+    verify(mock = s3TransferManager).downloadFile(request.capture())
+    assertEquals(
+      expected = "workflow-data/wf-1/node-1/$executionFolder/output.data.parquet",
+      actual = request.firstValue.getObjectRequest().key()
+    )
+    assertEquals(expected = 2, actual = page.totalElements)
+    val cacheFile = cacheDir.resolve("wf-1").resolve("node-1").resolve(executionFolder).resolve("output.data.parquet")
+    assertTrue(actual = Files.exists(cacheFile))
+  }
+
+  @Test
+  fun `two executions of the same node never share a cache file`() {
+    // Given storage that answers every download with a file
+    stubDownloadWithRows(rows = { 1 })
+    val otherExecutionFolder = "20261203T142502456Z-0a1b2c3d-4e5f-4a6b-9c7d-8e9f0a1b2c3d"
+
+    // When the same node's output is resolved for two execution folders
+    val first = repository.getCachedOutputFile(workflowId = "wf-1", nodeId = "node-1", outputId = "data", executionFolder = executionFolder)
+    val second = repository.getCachedOutputFile(workflowId = "wf-1", nodeId = "node-1", outputId = "data", executionFolder = otherExecutionFolder)
+
+    // Then each has its own cache file and both were downloaded
+    assertTrue(actual = first.toPath() != second.toPath())
+    verify(mock = s3TransferManager, mode = org.mockito.kotlin.times(numInvocations = 2)).downloadFile(any<DownloadFileRequest>())
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = ["..", ".", "a/b", "a\\b", "a'b", "", "a b"])
+  fun `a hostile execution folder is rejected without touching S3 or DuckDB`(hostile: String) {
+    // When an execution folder that could leave its folder or break a path is passed, then it is refused
+    assertThrows<InvalidRequestException> {
+      repository.getOutput(workflowId = "wf-1", nodeId = "node-1", outputId = "data", executionFolder = hostile)
+    }
+    verify(mock = s3TransferManager, mode = never()).downloadFile(any<DownloadFileRequest>())
   }
 }

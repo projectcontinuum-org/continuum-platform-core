@@ -40,7 +40,8 @@ class NodeOutputController(
 
   /**
    * Serves one page of a node output. `workflowId` is the id `POST /api/v1/workflow` returned for the run (also
-   * `workflowId` of the run record); node outputs are stored under it (`{remote}<workflowId>/<nodeId>/...`).
+   * `workflowId` of the run record); node outputs are stored under it (`{remote}<workflowId>/<nodeId>/...`), and the
+   * output is located through the reference the run record stores for that node and port.
    */
   @GetMapping("{workflowId}/nodes/{nodeId}/outputs/{outputId}")
   @Operation(
@@ -48,8 +49,10 @@ class NodeOutputController(
     summary = "Read one page of a node output table",
     description = """
 Returns one page of rows of a table a node produced, for previews in the workbench. The ids come from the output's
-location in the run (`{remote}<workflowId>/<nodeId>/output.<outputId>.parquet`, see `data.nodeToOutputMap` of
-`GET /api/v1/workflow-runs/{workflowId}`). `workflowId` is the id `POST /api/v1/workflow` returned for the run.
+location in the run (`{remote}<workflowId>/<nodeId>/<executionFolder>/output.<outputId>.parquet`, see
+`data.nodeToOutputMap` of `GET /api/v1/workflow-runs/{workflowId}`). `workflowId` is the id `POST /api/v1/workflow`
+returned for the run. The execution folder is not part of the URL: the server reads it from the location the run
+stores for that node and port.
 
 The caller must own the run. On first access the Parquet file is downloaded from object storage into the server's
 cache; the page is then read from it. Read-only."""

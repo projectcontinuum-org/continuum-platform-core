@@ -24,12 +24,11 @@ interface WorkflowRunRepository : JpaRepository<WorkflowRunEntity, String>, JpaS
 
     fun existsByWorkflowIdAndOwnedBy(workflowId: String, ownedBy: String): Boolean
 
-    /** The status of the run [workflowId] when [ownedBy] owns it, or null for an unknown or unowned run. */
-    @Query("SELECT w.status FROM WorkflowRunEntity w WHERE w.workflowId = :workflowId AND w.ownedBy = :ownedBy")
-    fun findStatusByWorkflowIdAndOwnedBy(
-        @Param("workflowId") workflowId: String,
-        @Param("ownedBy") ownedBy: String
-    ): String?
+    /**
+     * The run [workflowId] when [ownedBy] owns it, or null for an unknown or unowned run. Served by the primary key;
+     * the node output read uses its status and its stored output references.
+     */
+    fun findByWorkflowIdAndOwnedBy(workflowId: String, ownedBy: String): WorkflowRunEntity?
 
     /**
      * Records that Temporal terminated the run: sets only `status` to `TERMINATED` and `updated_at` to [terminatedAt],

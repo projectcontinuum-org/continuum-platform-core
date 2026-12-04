@@ -50,13 +50,26 @@ object NodeOutputIdRules {
   }
 
   /**
+   * True when [value] is an allowed node id, output id or execution folder name: the same rule as [validatePathId],
+   * for callers that must refuse a value without turning it into a 400 (a stored reference read from a run record).
+   *
+   * @param value the id or folder name to check
+   */
+  fun isValidPathId(value: String): Boolean = isAllowed(value = value, pattern = PATH_ID_PATTERN)
+
+  /**
    * Shared check: the value must match [pattern], must not be `.` alone and must not contain `..`. The dot rules
    * are separate from the pattern because the pattern allows single dots inside an id (`reactflow_node.12`).
    */
   private fun validate(name: String, value: String, pattern: Regex) {
-    val isCurrentOrParentFolder = value == "." || value.contains("..")
-    if (!pattern.matches(value) || isCurrentOrParentFolder) {
+    if (!isAllowed(value = value, pattern = pattern)) {
       throw InvalidRequestException(message = "Invalid $name: must match ${pattern.pattern} and must not contain '..'")
     }
+  }
+
+  /** The rule behind [validate] and [isValidPathId]: matches [pattern], is not `.` and contains no `..`. */
+  private fun isAllowed(value: String, pattern: Regex): Boolean {
+    val isCurrentOrParentFolder = value == "." || value.contains(other = "..")
+    return pattern.matches(input = value) && !isCurrentOrParentFolder
   }
 }

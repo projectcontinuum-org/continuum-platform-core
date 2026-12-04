@@ -128,4 +128,89 @@ class ExecutionContextTest {
     assertTrue(second.getOutputFlowVariables().isEmpty())
     assertTrue(second.inputFlowVariables.isEmpty())
   }
+
+  // --------------------------------------------------------------------------
+  // Node execution (which run, node and execution folder an attempt belongs to)
+  // --------------------------------------------------------------------------
+
+  private val sampleExecution = NodeExecution(
+    workflowId = "wf-1",
+    nodeId = "node_1",
+    folderName = "20261203T142501123Z-6f1c2a3b-4d5e-4f60-8a7b-9c0d1e2f3a4b"
+  )
+
+  @Test
+  fun `a context built without node execution information has none`() {
+    // Given contexts built the ways nodes and tests built them before: no arguments, EMPTY, the three-parameter form
+    val defaultContext = ExecutionContext()
+    val emptyContext = ExecutionContext.EMPTY
+    val threeParameterContext = ExecutionContext(
+      ownerId = "alice",
+      credentialFetcher = CredentialFetcher { null },
+      inputFlowVariables = mapOf("x" to 1)
+    )
+
+    // Then none of them claims to belong to a worker execution
+    assertNull(defaultContext.nodeExecution)
+    assertNull(emptyContext.nodeExecution)
+    assertNull(threeParameterContext.nodeExecution)
+  }
+
+  @Test
+  fun `the node execution constructor sets the execution and keeps the other values`() {
+    // When the worker builds a context for one attempt
+    val executionContext = ExecutionContext(
+      ownerId = "alice",
+      inputFlowVariables = mapOf("x" to 1),
+      nodeExecution = sampleExecution
+    )
+
+    // Then the node sees the execution and the usual values
+    assertEquals(sampleExecution, executionContext.nodeExecution)
+    assertEquals("alice", executionContext.ownerId)
+    assertEquals(mapOf("x" to 1), executionContext.inputFlowVariables)
+    assertTrue(executionContext.toString().contains(other = "nodeExecution=NodeExecution("), executionContext.toString())
+  }
+
+  @Test
+  fun `a copy keeps the node execution because it is still the same attempt`() {
+    // Given a context of one attempt
+    val original = ExecutionContext(ownerId = "alice", nodeExecution = sampleExecution)
+
+    // When it is copied with and without changed values
+    val unchangedCopy = original.copy()
+    val renamedCopy = original.copy(ownerId = "bob", inputFlowVariables = mapOf("y" to 2))
+
+    // Then both copies still name the same execution
+    assertEquals(sampleExecution, unchangedCopy.nodeExecution)
+    assertEquals(sampleExecution, renamedCopy.nodeExecution)
+  }
+
+  @Test
+  fun `equality ignores the node execution so it means the same as in earlier versions`() {
+    // Given two contexts that differ only in their node execution
+    val fetcher = CredentialFetcher { null }
+    val withExecution = ExecutionContext(ownerId = "alice", credentialFetcher = fetcher, nodeExecution = sampleExecution)
+    val withoutExecution = ExecutionContext(ownerId = "alice", credentialFetcher = fetcher)
+
+    // Then they are equal and hash alike
+    assertEquals(withoutExecution, withExecution)
+    assertEquals(withoutExecution.hashCode(), withExecution.hashCode())
+  }
+
+  @Test
+  fun `the node execution constructor is available alongside the primary constructor`() {
+    // Given the public JVM constructors of the class
+    val constructorParameterTypes = ExecutionContext::class.java.constructors.map { constructor ->
+      constructor.parameterTypes.toList()
+    }
+
+    // Then both the primary constructor and the node-execution overload exist
+    val threeParameterSignature = listOf(String::class.java, CredentialFetcher::class.java, Map::class.java)
+    assertTrue(constructorParameterTypes.contains(element = threeParameterSignature), constructorParameterTypes.toString())
+    assertTrue(
+      constructorParameterTypes.contains(element = threeParameterSignature + NodeExecution::class.java),
+      constructorParameterTypes.toString()
+    )
+  }
 }

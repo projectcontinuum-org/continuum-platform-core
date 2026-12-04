@@ -25,11 +25,13 @@ import org.mockito.kotlin.argumentCaptor
 import org.mockito.kotlin.doReturn
 import org.mockito.kotlin.mock
 import org.mockito.kotlin.never
+import org.mockito.kotlin.times
 import org.mockito.kotlin.verify
 import org.mockito.kotlin.whenever
 import org.projectcontinuum.core.commons.activity.IContinuumNodeActivity
 import org.projectcontinuum.core.commons.annotation.ContinuumNode
 import org.projectcontinuum.core.commons.context.ExecutionContext
+import org.projectcontinuum.core.commons.context.NodeExecution
 import org.projectcontinuum.core.commons.model.ContinuumWorkflowModel
 import org.projectcontinuum.core.commons.model.PortData
 import org.projectcontinuum.core.commons.model.WorkflowSnapshot
@@ -48,6 +50,7 @@ import software.amazon.awssdk.transfer.s3.model.UploadFileRequest
 import java.nio.file.Files
 import java.nio.file.Path
 import java.time.Duration
+import java.util.Collections
 import java.util.UUID
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.TimeUnit
@@ -55,14 +58,25 @@ import java.util.concurrent.atomic.AtomicReference
 
 /**
  * The activity stores a node's outputs under the run's Temporal workflow id, the id the api-server reads them by, and
- * never under the Temporal run id. A workflow id or node id that could leave the cache folder fails the node before any
- * file or object-storage access.
+ * never under the Temporal run id, inside an execution folder of its own for every attempt. The local scratch folder is
+ * flat (`<cache>/<workflowId>-<nodeId>/<executionFolder>`) with no shared workflow level, while the object-storage key
+ * stays nested (`<workflowId>/<nodeId>/<executionFolder>/...`). A workflow id or node id that could leave the cache
+ * folder fails the node before any file or object-storage access.
  */
 class ContinuumNodeActivityStorageLayoutTest {
 
-  /** A source node that writes one row to its output port `data`. */
+  /**
+   * A source node that writes one row to its output port `data`. It records the execution information of every
+   * attempt, and fails retriably for its first [attemptsToFail] attempts.
+   */
   @ContinuumNode
   class OneRowTriggerNode : TriggerNodeModel() {
+    /** The [ExecutionContext.nodeExecution] of every attempt, in order. */
+    val seenExecutions: MutableList<NodeExecution?> = Collections.synchronizedList(mutableListOf())
+
+    /** How many of the next attempts throw a plain (retriable) exception before one succeeds. */
+    @Volatile var attemptsToFail: Int = 0
+
     override val outputPorts = emptyMap<String, ContinuumWorkflowModel.NodePort>()
     override val categories = listOf("Test")
     override val metadata = ContinuumWorkflowModel.NodeData(
@@ -74,6 +88,12 @@ class ContinuumNodeActivityStorageLayoutTest {
       nodeOutputWriter: NodeOutputWriter,
       executionContext: ExecutionContext
     ) {
+      // Record which execution this attempt is, then fail if the test asked for it
+      seenExecutions.add(element = executionContext.nodeExecution)
+      if (attemptsToFail > 0) {
+        attemptsToFail -= 1
+        throw IllegalStateException("transient failure")
+      }
       nodeOutputWriter.createOutputPortWriter(portId = "data").use { writer ->
         writer.write(rowNumber = 0, row = mapOf("n" to 1))
       }
@@ -81,8 +101,8 @@ class ContinuumNodeActivityStorageLayoutTest {
   }
 
   /**
-   * Minimal parent workflow: runs the node activity once (no retries) and accepts the worker's progress signals, which
-   * a bare activity environment could not deliver.
+   * Minimal parent workflow: runs the node activity with at most [MAX_ATTEMPTS] attempts (one by default, no retries)
+   * and accepts the worker's progress signals, which a bare activity environment could not deliver.
    */
   class HostWorkflow : IContinuumWorkflow {
     override fun start(continuumWorkflow: ContinuumWorkflowModel): Map<String, Map<String, PortData>> {
@@ -91,7 +111,9 @@ class ContinuumNodeActivityStorageLayoutTest {
         ActivityOptions.newBuilder()
           .setTaskQueue(ACTIVITY_TASK_QUEUE)
           .setStartToCloseTimeout(Duration.ofMinutes(1))
-          .setRetryOptions(RetryOptions.newBuilder().setMaximumAttempts(1).build())
+          .setRetryOptions(
+            RetryOptions.newBuilder().setMaximumAttempts(MAX_ATTEMPTS).setInitialInterval(Duration.ofMillis(1)).build()
+          )
           .build()
       )
       runCatching { activity.run(node = continuumWorkflow.nodes.single(), inputs = emptyMap()) }
@@ -114,6 +136,13 @@ class ContinuumNodeActivityStorageLayoutTest {
   companion object {
     private const val WORKFLOW_TASK_QUEUE = "STORAGE_LAYOUT_TEST_WORKFLOW_QUEUE"
     private const val ACTIVITY_TASK_QUEUE = "STORAGE_LAYOUT_TEST_ACTIVITY_QUEUE"
+
+    /** Activity attempts the [HostWorkflow] allows; set by a test before it starts the workflow (same JVM). */
+    @Volatile
+    var MAX_ATTEMPTS: Int = 1
+
+    /** The shape of every execution folder name the worker generates. */
+    private val EXECUTION_FOLDER = Regex(pattern = ExecutionFolderName.PATTERN_TEXT.removePrefix(prefix = "^").removeSuffix(suffix = "$"))
   }
 
   @TempDir
@@ -171,6 +200,12 @@ class ContinuumNodeActivityStorageLayoutTest {
   @AfterEach
   fun tearDown() {
     testEnv.close()
+    MAX_ATTEMPTS = 1
+  }
+
+  /** The execution folder segment of an upload key or reference `.../<workflowId>/n1/<folder>/output.data.parquet`. */
+  private fun executionFolderOf(keyOrReference: String): String = keyOrReference.split("/").let { segments ->
+    segments[segments.size - 2]
   }
 
   /** The result of one host workflow: its Temporal run id and what the activity returned. */
@@ -197,26 +232,31 @@ class ContinuumNodeActivityStorageLayoutTest {
   }
 
   @Test
-  fun `outputs are uploaded and referenced under the workflow id, never the run id`() {
+  fun `outputs are uploaded and referenced under the workflow id and an execution folder, never the run id`() {
     // Given a run started under a known workflow id
     val workflowId = "storage-${UUID.randomUUID()}"
 
     // When the node writes its output
     val hostRun = runUnder(workflowId = workflowId)
 
-    // Then the upload key is <bucket-base-path>/<workflowId>/<nodeId>/output.<port>.parquet
+    // Then the upload key is <bucket-base-path>/<workflowId>/<nodeId>/<execution folder>/output.<port>.parquet
     val upload = argumentCaptor<UploadFileRequest>()
     verify(s3TransferManager).uploadFile(upload.capture())
     val uploadKey = upload.firstValue.putObjectRequest().key()
-    assertEquals("base/$workflowId/n1/output.data.parquet", uploadKey)
-    // and the returned reference starts with the workflow id
+    val keyPattern = Regex(pattern = "base/${Regex.escape(literal = workflowId)}/n1/(${EXECUTION_FOLDER.pattern})/output\\.data\\.parquet")
+    assertTrue(uploadKey.matches(regex = keyPattern), uploadKey)
+    // and the returned reference names the same key, under the workflow id
     val reference = hostRun.output.outputs.getValue("data").data.toString()
-    assertEquals("{remote}$workflowId/n1/output.data.parquet", reference)
+    assertEquals("{remote}${uploadKey.removePrefix(prefix = "base/")}", reference)
     // and neither contains the run id
     assertFalse(uploadKey.contains(hostRun.runId), uploadKey)
     assertFalse(reference.contains(hostRun.runId), reference)
-    // and the local scratch folder was keyed by the workflow id too: the file uploaded came from it
-    assertEquals(cacheDir.resolve(workflowId).resolve("n1").resolve("output.data.parquet"), upload.firstValue.source())
+    // and the file uploaded came from the flat local execution folder of the same name
+    val executionFolder = executionFolderOf(keyOrReference = uploadKey)
+    assertEquals(
+      cacheDir.resolve("$workflowId-n1").resolve(executionFolder).resolve("output.data.parquet"),
+      upload.firstValue.source()
+    )
     assertFalse(Files.exists(cacheDir.resolve(hostRun.runId)))
   }
 
@@ -225,12 +265,66 @@ class ContinuumNodeActivityStorageLayoutTest {
     // Given a run under the id shape Temporal gives a scheduled run
     val scheduledWorkflowId = "${UUID.randomUUID()}-2026-11-22T01:00:00Z"
 
-    // When the node writes its output, then the reference uses that id unchanged
+    // When the node writes its output, then the reference uses that id unchanged, followed by the execution folder
     val hostRun = runUnder(workflowId = scheduledWorkflowId)
-    assertEquals(
-      "{remote}$scheduledWorkflowId/n1/output.data.parquet",
-      hostRun.output.outputs.getValue("data").data.toString()
-    )
+    val reference = hostRun.output.outputs.getValue(key = "data").data.toString()
+    val referencePattern = Regex(pattern = "\\{remote\\}${Regex.escape(literal = scheduledWorkflowId)}/n1/${EXECUTION_FOLDER.pattern}/output\\.data\\.parquet")
+    assertTrue(reference.matches(regex = referencePattern), reference)
+  }
+
+  @Test
+  fun `the node sees which execution it is, with the folder its output is stored in`() {
+    // Given a run under a known workflow id
+    val workflowId = "storage-${UUID.randomUUID()}"
+
+    // When the node runs
+    val hostRun = runUnder(workflowId = workflowId)
+
+    // Then its execution context named this run, this node and the execution folder of the stored reference
+    val seen = triggerNode.seenExecutions.single()
+    assertNotNull(seen)
+    assertEquals(workflowId, seen!!.workflowId)
+    assertEquals("n1", seen.nodeId)
+    assertTrue(ExecutionFolderName.isValid(name = seen.folderName), seen.folderName)
+    val reference = hostRun.output.outputs.getValue(key = "data").data.toString()
+    assertEquals(seen.folderName, executionFolderOf(keyOrReference = reference))
+  }
+
+  @Test
+  fun `two runs of the same node under the same workflow id upload to two different keys`() {
+    // Given one workflow id, used for two runs one after the other (a re-run after the first finished)
+    val workflowId = "storage-${UUID.randomUUID()}"
+
+    // When the node runs twice
+    runUnder(workflowId = workflowId)
+    runUnder(workflowId = workflowId)
+
+    // Then each run uploaded into its own execution folder, so the second never overwrote the first
+    val uploads = argumentCaptor<UploadFileRequest>()
+    verify(mock = s3TransferManager, mode = times(numInvocations = 2)).uploadFile(uploads.capture())
+    val keys = uploads.allValues.map { request -> request.putObjectRequest().key() }
+    assertEquals(2, keys.toSet().size, keys.toString())
+  }
+
+  @Test
+  fun `a retried attempt gets a new execution folder and the result names the attempt that succeeded`() {
+    // Given a node that fails retriably on its first attempt, in a workflow that allows a retry
+    MAX_ATTEMPTS = 2
+    triggerNode.attemptsToFail = 1
+    val workflowId = "storage-${UUID.randomUUID()}"
+
+    // When the run is executed
+    val hostRun = runUnder(workflowId = workflowId)
+
+    // Then the two attempts saw two different execution folders
+    val folderNames = triggerNode.seenExecutions.map { execution -> execution!!.folderName }
+    assertEquals(2, folderNames.size, folderNames.toString())
+    assertTrue(folderNames[0] != folderNames[1], folderNames.toString())
+    // and the returned reference names the folder of the second, successful attempt
+    val reference = hostRun.output.outputs.getValue(key = "data").data.toString()
+    assertEquals(folderNames[1], executionFolderOf(keyOrReference = reference))
+    // and only the successful attempt uploaded anything
+    verify(mock = s3TransferManager, mode = times(numInvocations = 1)).uploadFile(any<UploadFileRequest>())
   }
 
   @Test
@@ -249,7 +343,7 @@ class ContinuumNodeActivityStorageLayoutTest {
 
   @Test
   fun `an unsafe node id fails the node before any file or storage access`() {
-    // Given a safe workflow id but a node whose key would climb out of the run folder and the cache root
+    // Given a safe workflow id but a node whose key would climb out of the cache root
     val workflowId = "storage-${UUID.randomUUID()}"
     val hostRun = runUnder(workflowId = workflowId, nodeId = "../../escaped")
 
@@ -265,20 +359,40 @@ class ContinuumNodeActivityStorageLayoutTest {
   }
 
   @Test
-  fun `the node folder and the empty run folder are deleted once the attempt is over`() {
+  fun `the execution folder and the empty per-node folder are deleted once the attempt is over`() {
     // Given a run whose node writes an output that is uploaded
     val workflowId = "storage-${UUID.randomUUID()}"
 
     // When the attempt finishes
     runUnder(workflowId = workflowId)
 
-    // Then nothing of it is left in the worker's cache
+    // Then nothing of it is left in the worker's cache, and the cache root itself stays
     verify(s3TransferManager).uploadFile(any<UploadFileRequest>())
-    assertFalse(Files.exists(cacheDir.resolve(workflowId)), "the run folder must not outlive the attempt")
+    assertFalse(Files.exists(cacheDir.resolve("$workflowId-n1")), "the per-node folder must not outlive the attempt")
+    assertTrue(Files.isDirectory(cacheDir), "the cache root is never deleted")
   }
 
   @Test
-  fun `the node folder is deleted when the upload fails too`() {
+  fun `a per-node folder that still holds another execution's files is kept`() {
+    // Given another execution of the same node that is still working in its own folder on this worker, under the
+    // same flat per-node folder
+    val workflowId = "storage-${UUID.randomUUID()}"
+    val siblingExecutionFolder = cacheDir.resolve("$workflowId-n1")
+      .resolve("20261203T142501123Z-6f1c2a3b-4d5e-4f60-8a7b-9c0d1e2f3a4b")
+    Files.createDirectories(siblingExecutionFolder)
+    Files.writeString(siblingExecutionFolder.resolve("input.data.parquet"), "in use")
+
+    // When this attempt finishes and cleans up
+    val hostRun = runUnder(workflowId = workflowId)
+
+    // Then only its own execution folder is gone; the per-node folder and the other execution's files stay
+    val ownFolder = executionFolderOf(keyOrReference = hostRun.output.outputs.getValue(key = "data").data.toString())
+    assertFalse(Files.exists(cacheDir.resolve("$workflowId-n1").resolve(ownFolder)))
+    assertTrue(Files.exists(siblingExecutionFolder.resolve("input.data.parquet")))
+  }
+
+  @Test
+  fun `the per-node folder is deleted when the upload fails too`() {
     // Given an upload that fails
     val failedUpload = mock<FileUpload>().also { upload ->
       whenever(upload.completionFuture()).thenReturn(CompletableFuture.failedFuture(IllegalStateException("storage down")))
@@ -286,8 +400,8 @@ class ContinuumNodeActivityStorageLayoutTest {
     whenever(s3TransferManager.uploadFile(any<UploadFileRequest>())).thenReturn(failedUpload)
     val workflowId = "storage-${UUID.randomUUID()}"
 
-    // When the attempt fails, then its folder is gone as well
+    // When the attempt fails, then its execution folder and the emptied per-node folder are gone as well
     runCatching { runUnder(workflowId = workflowId) }
-    assertFalse(Files.exists(cacheDir.resolve(workflowId).resolve("n1")), "a failed attempt must not leave its folder")
+    assertFalse(Files.exists(cacheDir.resolve("$workflowId-n1")), "a failed attempt must not leave its folder")
   }
 }

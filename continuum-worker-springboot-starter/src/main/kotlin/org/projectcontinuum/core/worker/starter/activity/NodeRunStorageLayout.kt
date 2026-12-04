@@ -6,18 +6,33 @@ import java.nio.file.InvalidPathException
 import java.nio.file.Path
 
 /**
- * Where the files of one run's nodes live: the local scratch folder per node, the downloaded input files and the
+ * Where the files of one execution of a run's node live: the local scratch folder, the downloaded input files and the
  * object-storage key and `{remote}` reference of each output.
  *
- * Everything is keyed by the run's Temporal **workflow id**, the id `POST /api/v1/workflow` returns and the api-server
- * reads outputs by, never by the id of a single Temporal execution:
- * - scratch folder: `<cache-storage-path>/<workflowId>/<nodeId>`
- * - input file: `<cache-storage-path>/<workflowId>/<nodeId>/input.<portId>.parquet`
- * - output key (relative to the bucket base path): `<workflowId>/<nodeId>/output.<portId>.parquet`
- * - output reference in `PortData.data`: `{remote}<workflowId>/<nodeId>/output.<portId>.parquet`
+ * The LOCAL scratch folder and the OBJECT-STORAGE key now have DIFFERENT shapes, by design:
+ * - **Local scratch folder** (this worker's disk only): `<cache-storage-path>/<workflowId>-<nodeId>/<executionFolder>`
+ *   — a flat, per-node folder. There is no shared `<workflowId>` level between different nodes, because two different
+ *   nodes of the same workflow can run concurrently on one worker and one node's cleanup must not delete a folder
+ *   another node is creating its child in. The combined `<workflowId>-<nodeId>` name is unique per (workflow, node):
+ *   a node id follows [NodeIdRule] (`^[A-Za-z0-9_]{1,64}$`, no `-`), so the `-` separator between the two ids is
+ *   unambiguous and two pairs cannot collide after concatenation.
+ * - **Object-storage key** (S3/MinIO, unchanged): `<workflowId>/<nodeId>/<executionFolder>/output.<portId>.parquet`
+ *   — still three nested levels under the bucket base path, because object storage has no concurrent-folder-deletion
+ *   race and the api-server's [org.projectcontinuum.core.api.server.repository.NodeOutputReferenceResolver] reads
+ *   exactly this shape from the stored `{remote}` reference.
+ * - **Output reference** in `PortData.data` (unchanged): `{remote}<workflowId>/<nodeId>/<executionFolder>/output.<portId>.parquet`.
  *
- * The layout is a pure function of the workflow id, node id and port id, so a retried activity attempt writes to the
- * same key and overwrites its earlier file instead of leaving a second copy.
+ * Everything is keyed by the run's Temporal **workflow id**, the id `POST /api/v1/workflow` returns and the api-server
+ * reads outputs by, never by the id of a single Temporal execution, then by the node id and the execution folder of
+ * this attempt ([ExecutionFolderName]):
+ * - scratch folder: `<cache-storage-path>/<workflowId>-<nodeId>/<executionFolder>`
+ * - input file: `<cache-storage-path>/<workflowId>-<nodeId>/<executionFolder>/input.<portId>.parquet`
+ * - output key (relative to the bucket base path): `<workflowId>/<nodeId>/<executionFolder>/output.<portId>.parquet`
+ * - output reference in `PortData.data`: `{remote}<workflowId>/<nodeId>/<executionFolder>/output.<portId>.parquet`
+ *
+ * Every attempt (first run, retry, loop iteration) writes into its own execution folder, so nothing is ever
+ * overwritten, and nothing is deleted in object storage: each copy stays. The api-server locates an output through
+ * the reference stored in the run record, so this key shape may change only together with its reader there.
  *
  * Build it with [forWorkflow], which refuses a workflow id or node id that could leave the cache folder. Both ids are
  * chosen by whoever writes or starts the workflow (the node id is the node's key in the workflow file) and both become
@@ -29,6 +44,8 @@ import java.nio.file.Path
  */
 class NodeRunStorageLayout private constructor(
   private val workflowId: String,
+  private val nodeId: String,
+  private val executionFolder: String,
   private val cacheStoragePath: Path
 ) {
 
@@ -51,18 +68,30 @@ class NodeRunStorageLayout private constructor(
      * - Workflow id: refused when it is empty, `.`, `..`, contains `/`, `\` or a control character (such as NUL),
      *   or its folder does not resolve strictly inside the cache root or cannot be a path on this file system. Every
      *   other character is kept as is, so a scheduled run's id (`<scheduleId>-2026-11-22T01:00:00Z`) is accepted.
-     * - Node id: refused unless it follows [NodeIdRule] (1 to 64 letters, digits or underscores), and also by the
-     *   same folder checks as the workflow id.
+     * - Node id: refused unless it follows [NodeIdRule] (1 to 64 letters, digits or underscores).
+     * - Combined folder name: the flat `<workflowId>-<nodeId>` name is also checked as a single folder under the cache
+     *   root, so the concatenation itself cannot escape.
      *
-     * The workflow id is checked first, so a run with two unsafe ids reports the workflow id.
+     * - Execution folder: refused unless it has the shape [ExecutionFolderName] builds, and also by the same folder
+     *   checks as the workflow id. The worker builds it itself, so this is defence in depth.
+     *
+     * The workflow id is checked first, then the node id, then the combined folder name, then the execution folder, so
+     * a run with several unsafe values reports the first one.
      *
      * @param workflowId the Temporal workflow id of the run
      * @param nodeId the node being executed: checked against [NodeIdRule] and the folder checks, named in the error
+     * @param executionFolder the execution folder of this attempt ([ExecutionFolderName.of])
      * @param cacheStoragePath the worker's local cache root
-     * @throws NodeRuntimeException (not retriable) when either id is unsafe
+     * @throws NodeRuntimeException (not retriable) when an id or the execution folder is unsafe
      */
-    fun forWorkflow(workflowId: String, nodeId: String, cacheStoragePath: Path): NodeRunStorageLayout {
-      // The run folder must be a direct child of the cache root
+    fun forWorkflow(
+      workflowId: String,
+      nodeId: String,
+      executionFolder: String,
+      cacheStoragePath: Path
+    ): NodeRunStorageLayout {
+      // The workflow id must be a safe single folder name; it is the first part of the flat local folder and the
+      // first segment of the object-storage key
       if (!isSafeFolderName(name = workflowId, parentFolder = cacheStoragePath)) {
         throw NodeRuntimeException(
           isRetriable = false,
@@ -72,10 +101,48 @@ class NodeRunStorageLayout private constructor(
             "'..', must not contain '/', '\\' or a control character and must stay inside the worker's cache folder"
         )
       }
-      // The node folder must be a direct child of the run folder; checking it here fails the node before
-      // the activity creates its scratch folder or downloads an input
-      val layout = NodeRunStorageLayout(workflowId = workflowId, cacheStoragePath = cacheStoragePath)
-      layout.requireSafeNodeId(nodeId = nodeId)
+      // The node id must follow the platform's allow-list; it rejects separators, dots and control characters.
+      if (!NodeIdRule.isValid(nodeId = nodeId)) {
+        throw NodeRuntimeException(
+          isRetriable = false,
+          workflowId = workflowId,
+          nodeId = nodeId,
+          message = "Node id '${NodeIdRule.printable(nodeId = nodeId)}' cannot be used as a storage folder: " +
+            "${NodeIdRule.RULE_DESCRIPTION}"
+        )
+      }
+      // The combined flat folder name `<workflowId>-<nodeId>` must also stay a direct child of the cache root.
+      // The workflow id and node id are each safe on their own, but the combined name is what the file system sees,
+      // so it is checked as a whole too.
+      val combinedFolderName = "$workflowId-$nodeId"
+      if (!isSafeFolderName(name = combinedFolderName, parentFolder = cacheStoragePath)) {
+        throw NodeRuntimeException(
+          isRetriable = false,
+          workflowId = workflowId,
+          nodeId = nodeId,
+          message = "The combined folder name '$combinedFolderName' cannot be used as a storage folder: it must " +
+            "not be empty, '.' or '..', must not contain '/', '\\' or a control character and must stay inside " +
+            "the worker's cache folder"
+        )
+      }
+      val layout = NodeRunStorageLayout(
+        workflowId = workflowId,
+        nodeId = nodeId,
+        executionFolder = executionFolder,
+        cacheStoragePath = cacheStoragePath
+      )
+      // The execution folder must be a generated name and a direct child of the flat per-node folder
+      val isSafeExecutionFolder = ExecutionFolderName.isValid(name = executionFolder) &&
+        isSafeFolderName(name = executionFolder, parentFolder = layout.localFolder)
+      if (!isSafeExecutionFolder) {
+        throw NodeRuntimeException(
+          isRetriable = false,
+          workflowId = workflowId,
+          nodeId = nodeId,
+          message = "Execution folder '${NodeIdRule.printable(nodeId = executionFolder)}' cannot be used as a " +
+            "storage folder: it must match ${ExecutionFolderName.PATTERN_TEXT}"
+        )
+      }
       return layout
     }
 
@@ -110,21 +177,27 @@ class NodeRunStorageLayout private constructor(
     }
   }
 
-  /** The folder of this run: `<cache-storage-path>/<workflowId>`, already checked in [forWorkflow]. */
-  private val runFolder: Path = cacheStoragePath.resolve(workflowId)
+  /**
+   * The flat per-node local folder: `<cache-storage-path>/<workflowId>-<nodeId>`, already checked in [forWorkflow].
+   *
+   * This is LOCAL CACHE ONLY — a flat folder unique to this (workflow, node) pair, with no shared `<workflowId>`
+   * level between different nodes. Object storage still nests by `<workflowId>/<nodeId>/<executionFolder>` (see
+   * [outputFileKey]); the two shapes are deliberately different.
+   */
+  private val localFolder: Path = cacheStoragePath.resolve("$workflowId-$nodeId")
 
   /**
-   * Refuses a [nodeId] that breaks the platform's node id rule ([NodeIdRule]) or could leave the run folder, with a
-   * non-retriable error like an unsafe workflow id in [forWorkflow].
+   * Refuses a [nodeId] that breaks the platform's node id rule ([NodeIdRule], with a non-retriable error like an unsafe
+   * workflow id in [forWorkflow].
    *
-   * The allow-list alone already rules out separators, dots and control characters; the folder check stays as
-   * defence in depth, so a future change to the rule cannot silently reopen an escape. The message shows the id in
-   * printable form (control characters escaped), while [NodeRuntimeException.nodeId] keeps it as it was sent.
+   * The flat local folder is built once from the node id the layout was constructed for, so the per-node functions do
+   * not resolve the parameter [nodeId] as a child folder any more; the parameter still matters for the defence-in-depth
+   * check, so a caller that passes another node's id is still rejected by the same allow-list the api-server applies
+   * at start. The folder-escape check is not repeated here because the parameter no longer selects a folder level —
+   * the constructor's node id already passed that check in [forWorkflow] against the combined name.
    */
   private fun requireSafeNodeId(nodeId: String) {
-    // Both checks must pass: the shared allow-list and the resolved folder staying inside the run folder
-    val isSafe = NodeIdRule.isValid(nodeId = nodeId) && isSafeFolderName(name = nodeId, parentFolder = runFolder)
-    if (!isSafe) {
+    if (!NodeIdRule.isValid(nodeId = nodeId)) {
       throw NodeRuntimeException(
         isRetriable = false,
         workflowId = workflowId,
@@ -136,22 +209,23 @@ class NodeRunStorageLayout private constructor(
   }
 
   /**
-   * The local scratch folder of [nodeId]: its output files are written here and its inputs downloaded here.
+   * The local scratch folder of this execution of [nodeId] (`<cache-storage-path>/<workflowId>-<nodeId>/<executionFolder>`):
+   * its output files are written here and its inputs downloaded here.
    *
-   * @throws NodeRuntimeException (not retriable) when [nodeId] could leave the run folder
+   * @throws NodeRuntimeException (not retriable) when [nodeId] could leave the flat per-node folder
    */
   fun nodeCacheFolder(nodeId: String): Path {
     requireSafeNodeId(nodeId = nodeId)
-    return runFolder.resolve(nodeId)
+    return localFolder.resolve(executionFolder)
   }
 
   /**
    * The local file the input on port [portId] of [nodeId] is downloaded to.
    *
-   * The port id comes from the workflow's edges, so the file must also stay a direct child of the node folder:
+   * The port id comes from the workflow's edges, so the file must also stay a direct child of the execution folder:
    * a port id with a path separator or a control character is refused like an unsafe node id.
    *
-   * @throws NodeRuntimeException (not retriable) when [nodeId] or [portId] could leave the node folder
+   * @throws NodeRuntimeException (not retriable) when [nodeId] or [portId] could leave the execution folder
    */
   fun inputFile(nodeId: String, portId: String): Path {
     val nodeFolder = nodeCacheFolder(nodeId = nodeId)
@@ -173,13 +247,17 @@ class NodeRunStorageLayout private constructor(
   /**
    * The object-storage key of output [portId] of [nodeId], relative to the bucket base path.
    *
+   * Object storage nests by `<workflowId>/<nodeId>/<executionFolder>`, a DIFFERENT shape from the local scratch folder
+   * (`<cache-storage-path>/<workflowId>-<nodeId>/<executionFolder>`). The api-server reads outputs through this key
+   * shape via the `{remote}` reference, so it stays nested.
+   *
    * The port id is taken from a file name the node wrote into its own folder, so it cannot contain a separator.
    *
-   * @throws NodeRuntimeException (not retriable) when [nodeId] could leave the run folder
+   * @throws NodeRuntimeException (not retriable) when [nodeId] could leave the flat per-node folder
    */
   fun outputFileKey(nodeId: String, portId: String): String {
     requireSafeNodeId(nodeId = nodeId)
-    return "$workflowId/$nodeId/$OUTPUT_FILE_PREFIX$portId$PARQUET_EXTENSION"
+    return "$workflowId/$nodeId/$executionFolder/$OUTPUT_FILE_PREFIX$portId$PARQUET_EXTENSION"
   }
 
   /** The `PortData.data` reference downstream nodes and the api-server read the output at [relativeKey] by. */

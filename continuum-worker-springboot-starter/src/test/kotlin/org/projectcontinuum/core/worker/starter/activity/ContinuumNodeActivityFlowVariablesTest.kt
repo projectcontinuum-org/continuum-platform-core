@@ -73,9 +73,20 @@ class ContinuumNodeActivityFlowVariablesTest {
     val receivedDataPortIds = AtomicReference<Set<String>?>()
     var variablesToSet: Map<String, Any> = emptyMap()
     var rowsToWrite: Map<String, Int> = emptyMap()
-    var beforeWrite: () -> Unit = {}
+    /** Runs before the outputs are written, with this attempt's execution folder (null without [cacheRoot]). */
+    var beforeWrite: (executionFolder: Path?) -> Unit = {}
     val folderContentsDuringRun = AtomicReference<List<String>?>()
-    @Volatile var watchedFolder: Path? = null
+    /** When true, the node records what is in its execution folder while it runs. */
+    @Volatile var watchExecutionFolder: Boolean = false
+    /** The worker's cache root, so the node can find its own execution folder from its [ExecutionContext]. */
+    @Volatile var cacheRoot: Path? = null
+
+    /** `<cache root>/<workflowId>-<nodeId>/<execution folder>` of the attempt [executionContext] belongs to. */
+    private fun executionFolderOf(executionContext: ExecutionContext): Path? {
+      val root = cacheRoot ?: return null
+      val nodeExecution = executionContext.nodeExecution ?: return null
+      return root.resolve("${nodeExecution.workflowId}-${nodeExecution.nodeId}").resolve(nodeExecution.folderName)
+    }
 
     override val inputPorts = emptyMap<String, ContinuumWorkflowModel.NodePort>()
     override val outputPorts = emptyMap<String, ContinuumWorkflowModel.NodePort>()
@@ -94,10 +105,12 @@ class ContinuumNodeActivityFlowVariablesTest {
       receivedFlowVariables.set(executionContext.inputFlowVariables)
       receivedDataPortIds.set(inputs.keys)
       executionContext.setFlowVariables(variables = variablesToSet)
-      watchedFolder?.let { folder ->
-        folderContentsDuringRun.set(Files.list(folder).use { files -> files.map { it.fileName.toString() }.toList() }.sorted())
+      // Look into this attempt's own execution folder, which the worker named in the execution context
+      val executionFolder = executionFolderOf(executionContext = executionContext)
+      if (watchExecutionFolder && executionFolder != null) {
+        folderContentsDuringRun.set(Files.list(executionFolder).use { files -> files.map { it.fileName.toString() }.toList() }.sorted())
       }
-      beforeWrite()
+      beforeWrite(executionFolder)
       rowsToWrite.forEach { (portId, rowCount) ->
         nodeOutputWriter.createOutputPortWriter(portId).use { writer ->
           (0 until rowCount).forEach { rowNumber -> writer.write(rowNumber = rowNumber.toLong(), row = mapOf("n" to rowNumber)) }
@@ -415,7 +428,8 @@ class ContinuumNodeActivityFlowVariablesTest {
     }
     startActivity()
     val workflowId = "flow-variables-${UUID.randomUUID()}"
-    processNode.watchedFolder = cacheDir.resolve(workflowId).resolve("n1")
+    processNode.cacheRoot = cacheDir
+    processNode.watchExecutionFolder = true
 
     // When the node runs with one table input and its first attempt fails during the download
     runActivity(
@@ -443,19 +457,23 @@ class ContinuumNodeActivityFlowVariablesTest {
   }
 
   @Test
-  fun `an attempt starts with an empty node folder, so a stale input is never reused`() {
-    // Given files an earlier attempt, retry or loop iteration of the same node left on this worker
+  fun `an attempt works in its own execution folder, so a stale input of an earlier attempt is never reused`() {
+    // Given files an earlier attempt, retry or loop iteration of the same node left on this worker, in its own
+    // execution folder under the same flat per-node folder
     val workflowId = "flow-variables-${UUID.randomUUID()}"
-    val nodeFolder = cacheDir.resolve(workflowId).resolve("n1")
-    Files.createDirectories(nodeFolder)
-    Files.writeString(nodeFolder.resolve("input.table.parquet"), "iteration 1 input")
-    Files.writeString(nodeFolder.resolve("output.stale.parquet"), "iteration 1 output")
+    val earlierExecutionFolder = cacheDir.resolve("$workflowId-n1")
+      .resolve("20261203T142501123Z-6f1c2a3b-4d5e-4f60-8a7b-9c0d1e2f3a4b")
+    Files.createDirectories(earlierExecutionFolder)
+    Files.writeString(earlierExecutionFolder.resolve("input.table.parquet"), "iteration 1 input")
+    Files.writeString(earlierExecutionFolder.resolve("output.stale.parquet"), "iteration 1 output")
     val downloadedKeys = Collections.synchronizedList(mutableListOf<String>())
     val staleInputBeforeDownload = AtomicReference<Boolean>()
     whenever(s3TransferManager.downloadFile(any<DownloadFileRequest>())).thenAnswer { invocation ->
       val request = invocation.getArgument<DownloadFileRequest>(0)
       downloadedKeys.add(element = request.getObjectRequest().key())
-      staleInputBeforeDownload.set(Files.exists(nodeFolder.resolve("input.table.parquet")))
+      // The download goes into this attempt's execution folder, which must not hold an input yet
+      val currentExecutionFolder = request.destination().parent
+      staleInputBeforeDownload.set(Files.exists(currentExecutionFolder.resolve("input.table.parquet")))
       val source = cacheDir.resolve("source-${UUID.randomUUID()}").also { Files.createDirectories(it) }
       NodeOutputWriter(outputDirectoryPath = source).createOutputPortWriter(portId = "table").use { writer ->
         writer.write(rowNumber = 0, row = mapOf("n" to 2))
@@ -476,17 +494,21 @@ class ContinuumNodeActivityFlowVariablesTest {
           status = PortDataStatus.SUCCESS,
           contentType = "application/parquet",
           tableSpec = emptyList(),
-          data = "{remote}$workflowId/up/output.table.parquet"
+          data = "{remote}$workflowId/up/20261203T142500000Z-0a1b2c3d-4e5f-4a6b-9c7d-8e9f0a1b2c3d/output.table.parquet"
         )
       )
     )
 
-    // Then the input is downloaded again from the new reference, not skipped because a file was already there
-    assertEquals(listOf("base/$workflowId/up/output.table.parquet"), downloadedKeys.toList())
-    assertFalse(staleInputBeforeDownload.get(), "the iteration 1 input must be gone before the download")
-    // and the stale output of the earlier attempt is neither kept nor uploaded again
-    assertFalse(Files.exists(nodeFolder.resolve("output.stale.parquet")))
+    // Then the input is downloaded from exactly the upstream reference, execution folder included
+    assertEquals(
+      listOf("base/$workflowId/up/20261203T142500000Z-0a1b2c3d-4e5f-4a6b-9c7d-8e9f0a1b2c3d/output.table.parquet"),
+      downloadedKeys.toList()
+    )
+    assertFalse(staleInputBeforeDownload.get(), "the new execution folder must not hold the earlier input")
+    // and the stale output of the earlier attempt is not uploaded again; its folder is left alone
     assertFalse(output.outputs.containsKey("stale"), "a stale output file must not become an output port")
+    verify(mock = s3TransferManager, mode = never()).uploadFile(any<UploadFileRequest>())
+    assertTrue(Files.exists(earlierExecutionFolder.resolve("output.stale.parquet")), "another execution's files are not touched")
   }
 
   @Test
@@ -494,9 +516,11 @@ class ContinuumNodeActivityFlowVariablesTest {
     // Given a node that writes port "fresh" and an output file of another port that is in its folder anyway
     // (written outside NodeOutputWriter, e.g. by a node or library writing into the folder directly)
     val workflowId = "flow-variables-${UUID.randomUUID()}"
-    val nodeFolder = cacheDir.resolve(workflowId).resolve("n1")
+    processNode.cacheRoot = cacheDir
     processNode.rowsToWrite = mapOf("fresh" to 2)
-    processNode.beforeWrite = { Files.writeString(nodeFolder.resolve("output.stale.parquet"), "not a parquet file") }
+    processNode.beforeWrite = { executionFolder ->
+      Files.writeString(executionFolder!!.resolve("output.stale.parquet"), "not a parquet file")
+    }
     startActivity()
 
     // When the node runs
@@ -509,6 +533,10 @@ class ContinuumNodeActivityFlowVariablesTest {
     assertEquals(setOf("fresh"), output.outputs.keys.filterNot { key -> key.startsWith("$") }.toSet())
     val uploads = argumentCaptor<UploadFileRequest>()
     verify(s3TransferManager).uploadFile(uploads.capture())
-    assertEquals(listOf("base/$workflowId/n1/output.fresh.parquet"), uploads.allValues.map { it.putObjectRequest().key() })
+    val uploadedKey = uploads.allValues.single().putObjectRequest().key()
+    assertTrue(
+      uploadedKey.matches(regex = Regex(pattern = "base/${Regex.escape(literal = workflowId)}/n1/[^/]+/output\\.fresh\\.parquet")),
+      uploadedKey
+    )
   }
 }

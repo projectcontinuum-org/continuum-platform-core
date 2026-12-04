@@ -66,12 +66,15 @@ class NodeOutputRepository(
 
   /**
    * Reads one page of the output of node [nodeId], port [outputId], of the run with workflow id [workflowId].
-   * Outputs are stored under the workflow id (`<workflowId>/<nodeId>/output.<outputId>.<ext>`), the same id
-   * `POST /api/v1/workflow` returns. The caller must have checked ownership first.
+   * Outputs are stored under the workflow id, the same id `POST /api/v1/workflow` returns:
+   * `<workflowId>/<nodeId>/<executionFolder>/output.<outputId>.<ext>`. The caller must have checked ownership first
+   * and takes [executionFolder] from the run record's stored reference.
    *
-   * [cacheable] is true only when the run reached a final status. Until then a loop iteration or a retry rewrites the
-   * same object, so the output is downloaded fresh for this request and the file is deleted after the read, instead of
-   * pinning the first version in the shared cache.
+   * [cacheable] is true only when the run reached a final status. The cache file is never revalidated, and a run that
+   * is still going may yet store a newer reference, so until then the output is downloaded fresh for this request and
+   * the file is deleted after the read, instead of being kept in the shared cache.
+   *
+   * @param executionFolder The execution folder named by the stored reference.
    */
   fun getOutput(
     workflowId: String,
@@ -79,7 +82,8 @@ class NodeOutputRepository(
     outputId: String,
     page: Int = 0,
     pageSize: Int = 100,
-    cacheable: Boolean = true
+    cacheable: Boolean = true,
+    executionFolder: String
   ): Page<List<CellDto>> {
     // Validate the paging before anything is located or downloaded
     validatePaging(page = page, pageSize = pageSize)
@@ -88,7 +92,8 @@ class NodeOutputRepository(
       workflowId = workflowId,
       nodeId = nodeId,
       outputId = outputId,
-      cacheable = cacheable
+      cacheable = cacheable,
+      executionFolder = executionFolder
     )
     try {
       return readPage(file = localFile, page = page, pageSize = pageSize)
@@ -164,9 +169,10 @@ class NodeOutputRepository(
 
   /**
    * Validates the ids, resolves the local cache file for the output (downloading it from S3 on a cache miss)
-   * and returns it. The S3 key is `<bucket-base-path>/<workflowId>/<nodeId>/output.<outputId>.<ext>` and the cache
-   * file `<cache-directory>/<workflowId>/<nodeId>/output.<outputId>.<ext>`, the layout the worker writes.
-   * Throws [InvalidRequestException] for ids that fail [NodeOutputIdRules] or would resolve outside
+   * and returns it. The S3 key is `<bucket-base-path>/<workflowId>/<nodeId>/<executionFolder>/output.<outputId>.<ext>`
+   * and the cache file `<cache-directory>/<workflowId>/<nodeId>/<executionFolder>/output.<outputId>.<ext>`, the layout
+   * the worker writes. Because the execution folder is part of the cache path, two executions of the same node never
+   * share a cache file. Throws [InvalidRequestException] for ids that fail [NodeOutputIdRules] or would resolve outside
    * [cacheDirectoryBasePath].
    *
    * When [cacheable] is false the shared cache file is neither read nor written: the object is downloaded to a file
@@ -176,25 +182,28 @@ class NodeOutputRepository(
     workflowId: String,
     nodeId: String,
     outputId: String,
-    cacheable: Boolean = true
+    cacheable: Boolean = true,
+    executionFolder: String
   ): File {
     // Validate every id against its allow-list before it is used in a path
     NodeOutputIdRules.validateWorkflowId(value = workflowId)
     NodeOutputIdRules.validatePathId(name = "nodeId", value = nodeId)
     NodeOutputIdRules.validatePathId(name = "outputId", value = outputId)
+    NodeOutputIdRules.validatePathId(name = "executionFolder", value = executionFolder)
 
-    // Build the S3 key and the local cache file from the same three segments
+    // Build the S3 key and the local cache file from the same segments
     val fileName = "output.$outputId.$dataFileExtension"
-    val bucketKey = "$s3BucketBasePath/$workflowId/$nodeId/$fileName"
+    val pathSegments = listOf(workflowId, nodeId, executionFolder, fileName)
+    val bucketKey = "$s3BucketBasePath/${pathSegments.joinToString(separator = "/")}"
     val cacheBaseDir = File(cacheDirectoryBasePath).canonicalFile
-    val localCacheFile = File(cacheBaseDir, listOf(workflowId, nodeId, fileName).joinToString(File.separator))
+    val localCacheFile = File(cacheBaseDir, pathSegments.joinToString(separator = File.separator))
       .canonicalFile
     // Defence in depth on top of the allow-list: the resolved file must stay under the cache base dir.
     if (!localCacheFile.toPath().startsWith(cacheBaseDir.toPath())) {
       throw InvalidRequestException("Invalid output path")
     }
 
-    // A run that is not final may still rewrite the object: always download it, into a file only this request uses
+    // A run that is not final is always downloaded, into a file only this request uses
     if (!cacheable) {
       localCacheFile.parentFile?.mkdirs()
       val privateFile = localCacheFile.toPath()

@@ -49,8 +49,10 @@ paths:
       description: |2-
 
         Returns one page of rows of a table a node produced, for previews in the workbench. The ids come from the output's
-        location in the run (`{remote}<workflowId>/<nodeId>/output.<outputId>.parquet`, see `data.nodeToOutputMap` of
-        `GET /api/v1/workflow-runs/{workflowId}`). `workflowId` is the id `POST /api/v1/workflow` returned for the run.
+        location in the run (`{remote}<workflowId>/<nodeId>/<executionFolder>/output.<outputId>.parquet`, see
+        `data.nodeToOutputMap` of `GET /api/v1/workflow-runs/{workflowId}`). `workflowId` is the id `POST /api/v1/workflow`
+        returned for the run. The execution folder is not part of the URL: the server reads it from the location the run
+        stores for that node and port.
 
         The caller must own the run. On first access the Parquet file is downloaded from object storage into the server's
         cache; the page is then read from it. Read-only.
@@ -2561,11 +2563,12 @@ components:
           example: application/parquet
         data:
           description: "A string or a JSON object, depending on the port. For a table:\
-            \ a string, its location `{remote}<workflowId>/<nodeId>/output.<port>.parquet`,\
-            \ under the run's workflow id (read it with the node output endpoint).\
-            \ For `$error`: a string, the error message. For `$variable`: a JSON object\
-            \ of flow variable names to values."
-          example: "{remote}6b1f0e4e-8f4a-4d8c-9d61-3c2b7f1a9e10/normalize/output.data.parquet"
+            \ a string, its location `{remote}<workflowId>/<nodeId>/<executionFolder>/output.<port>.parquet`,\
+            \ under the run's workflow id, where `<executionFolder>` (`<yyyyMMdd>T<HHmmssSSS>Z-<uuid>`,\
+            \ UTC) is new for every attempt of the node. For `$error`: a string, the\
+            \ error message. For `$variable`: a JSON object of flow variable names\
+            \ to values."
+          example: "{remote}6b1f0e4e-8f4a-4d8c-9d61-3c2b7f1a9e10/normalize/20261203T142501123Z-6f1c2a3b-4d5e-4f60-8a7b-9c0d1e2f3a4b/output.data.parquet"
           oneOf:
           - type: string
           - $ref: "#/components/schemas/PortDataJsonObject"
@@ -2924,9 +2927,10 @@ components:
               $ref: "#/components/schemas/PortData"
             description: "Outputs per node: node id → port id → output."
           description: "Outputs per node: node id → port id → output. A port produced\
-            \ by the node points to its Parquet file (`{remote}<workflowId>/<nodeId>/output.<port>.parquet`,\
-            \ under the run's `workflowId`); a node that failed has the port `$error`\
-            \ with the message."
+            \ by the node points to its Parquet file (`{remote}<workflowId>/<nodeId>/<executionFolder>/output.<port>.parquet`,\
+            \ under the run's `workflowId`, in the execution folder of the attempt\
+            \ that produced it); a node that failed has the port `$error` with the\
+            \ message."
           example:
             normalize:
               data:
@@ -2935,7 +2939,7 @@ components:
                 tableSpec:
                 - name: clean
                   contentType: text/plain
-                data: "{remote}6b1f0e4e-8f4a-4d8c-9d61-3c2b7f1a9e10/normalize/output.data.parquet"
+                data: "{remote}6b1f0e4e-8f4a-4d8c-9d61-3c2b7f1a9e10/normalize/20261203T142501123Z-6f1c2a3b-4d5e-4f60-8a7b-9c0d1e2f3a4b/output.data.parquet"
         workflowSnapshot:
           $ref: "#/components/schemas/ContinuumWorkflowModel"
           description: The submitted workflow with the live `data.status` of every

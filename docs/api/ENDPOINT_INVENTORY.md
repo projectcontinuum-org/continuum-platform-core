@@ -50,14 +50,14 @@ Conventions for the spec itself are in [CONVENTIONS.md](CONVENTIONS.md).
   search, the node tree under `Flow Control`, documentation) exists once the orchestration service has registered it
   at start-up (retried for about two minutes when Kafka or the schema registry is not reachable yet).
 - **Node outputs.** A node's outputs are `Map<portId, PortData>`. A produced port is
-  `{status: SUCCESS, contentType: "application/parquet", tableSpec: [{name, contentType}...], data: "{remote}<workflowId>/<nodeId>/output.<port>.parquet"}`, under the run's workflow id.
+  `{status: SUCCESS, contentType: "application/parquet", tableSpec: [{name, contentType}...], data: "{remote}<workflowId>/<nodeId>/<executionFolder>/output.<port>.parquet"}`, under the run's workflow id; `<executionFolder>` (`<yyyyMMdd>T<HHmmssSSS>Z-<uuid v4>`, UTC) is new for every worker attempt (retry, loop iteration).
   A non-retriable node failure is the port `$error`: `{status: FAILED, contentType: "text/plain", tableSpec: [], data: "<message>"}`.
   Every finished node (failed ones too) also has the system key `$variable`: `{status: SUCCESS, contentType: "application/json", tableSpec: [], data: {<name>: <value>, ...}}`,
   holding the variables that node set (not the inherited ones) plus the worker's defaults
   `<nodeType>_<nodeId>.executionStatus|errorMessage|startTimestamp|endTimestamp|durationMs|inputCount|outputCount`. Every key
   starting with `$` is a system key, not a port: clients listing ports must skip them. So `PortData.data` is a string
   (tables, `$error`) or an object (`$variable`); the spec types it `[string, object]`.
-  Parquet lives in S3/MinIO at `<bucket-base-path>/<workflowId>/<nodeId>/output.<port>.parquet`.
+  Parquet lives in S3/MinIO at `<bucket-base-path>/<workflowId>/<nodeId>/<executionFolder>/output.<port>.parquet`; nothing deletes these objects, so every attempt's copy stays.
 - **MQTT.** Every run update goes Kafka → message-bridge → MQTT topic `continuum/workflow/execution/{workflowId}/update`,
   and the same event is upserted into `workflow_runs` (status, progress, `data.workflowSnapshot`, `data.nodeToOutputMap`).
 
@@ -288,6 +288,10 @@ and any other Temporal failure to 500. A delete that fails in Temporal keeps the
   available"), system tests.
 - **Identity.** User-scoped by `workflow_runs.workflow_id` (the primary key) and `owned_by`, checked before anything is
   located or read. Unowned and unknown runs are the same 404 `ProblemDetail` ("Workflow run not found").
+- **Location.** The output is located through the run record's stored reference (`data.nodeToOutputMap[nodeId][outputId].data`),
+  not recomputed from the URL: a `{remote}` string of 4 segments (`<workflowId>/<nodeId>/<executionFolder>/output.<outputId>.parquet`)
+  whose segments name exactly this run, node and port and whose execution folder passes the node id rule below. S3 key
+  `<bucket-base-path>/<that path>`, cache file `<cache-directory>/<that path>`.
 - **Path.** `workflowId` = the id `POST /api/v1/workflow` returned (first segment of `{remote}<workflowId>/...`). It must
   match `^[A-Za-z0-9._:-]{1,255}$`: the `:` is allowed because a scheduled run's id ends in an RFC 3339 time
   (`<scheduleId>-2026-11-22T01:00:00Z`). `nodeId` and `outputId` must match `^[A-Za-z0-9._-]{1,255}$`. None may be `.`
@@ -297,8 +301,10 @@ and any other Temporal failure to 500. A delete that fails in Temporal keeps the
   row is a list of `{name, contentType, value}` with `value` base64 of the raw cell bytes (`DataCell.value` bytes).
 - **Side effects.** Downloads the Parquet file from S3 into the local cache directory on first access (never evicted
   here), then reads it with DuckDB. Read-only for clients.
-- **404** also when the run has no stored output for this node and port (`NoSuchKey` or an S3 404); the partial cache
-  file is deleted so a later request downloads again. Other storage failures stay 500.
+- **404** "Node output not found" also when the run record has no usable reference for this node and port (missing, not
+  a `{remote}` string, naming another run, node or port, or a malformed execution folder; no storage call is made), or
+  the object is missing (`NoSuchKey` or an S3 404). Other storage failures stay 500. The ownership 404 is checked first,
+  then the 400s for ids and paging.
 
 ### GET /api/v1/node-explorer/children — one level of the node palette
 
