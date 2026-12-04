@@ -24,6 +24,17 @@ class NodeOutputWriterTest {
   }
 
   @Test
+  fun `getPortIds lists only the ports a writer was created for`() {
+    // A file in the folder that no writer created is not a port of this writer
+    tempDir.resolve("output.stale.parquet").toFile().writeText("left by an earlier attempt")
+    val writer = NodeOutputWriter(outputDirectoryPath = tempDir)
+    writer.createOutputPortWriter(portId = "left").use { portWriter -> portWriter.write(rowNumber = 0L, row = mapOf("n" to 1)) }
+    writer.createOutputPortWriter(portId = "right").close()
+
+    assertEquals(setOf("left", "right"), writer.getPortIds())
+  }
+
+  @Test
   fun `createOutputPortWriter rejects a reserved system port id`() {
     val writer = NodeOutputWriter(tempDir)
 

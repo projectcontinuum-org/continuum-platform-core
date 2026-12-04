@@ -65,10 +65,17 @@ class ProblemDetailContractTest {
   }
 
   @Test
-  fun `a malformed body is a 400 problem`() {
+  fun `a malformed body is a 400 problem with the refused-body shape`() {
+    // Given a schedule body that is not valid JSON, when it is posted
     mockMvc.perform(post("/api/v1/workflow/schedule").contentType(MediaType.APPLICATION_JSON).content("{not json"))
+      // Then it is Spring's malformed-body 400 with the errors and warnings lists every refused body carries
       .andExpect(status().isBadRequest)
       .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+      .andExpect(jsonPath("$.title").value("Bad Request"))
+      .andExpect(jsonPath("$.detail").value("Failed to read request"))
+      .andExpect(jsonPath("$.errors.length()").value(1))
+      .andExpect(jsonPath("$.errors[0].message").value("Failed to read request"))
+      .andExpect(jsonPath("$.warnings.length()").value(0))
   }
 
   @Test

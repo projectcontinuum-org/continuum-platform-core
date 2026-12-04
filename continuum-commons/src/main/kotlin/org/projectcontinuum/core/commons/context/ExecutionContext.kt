@@ -62,10 +62,15 @@ fun interface CredentialFetcher {
  * executionContext.setFlowVariable(name = "batchNumber", value = batch + 1)
  * ```
  *
- * Not a `data class`, but it keeps the members the 0.0.22 data class had, with the same meaning: [copy], [equals] /
+ * Not a `data class`, but it keeps the members a hand-written class needs to behave like one: [copy], [equals] /
  * [hashCode] over the constructor values, [toString] and [component1]. A copy goes through the constructor, so its
  * inherited variables are copied and unmodifiable again. Like a data class copy, it does not carry the output flow
  * variables written so far, and those are not part of equality.
+ *
+ * ## Node execution
+ * [nodeExecution] tells the node which run, node and execution folder this execution is (see [NodeExecution]). The
+ * worker sets it for every attempt; it is null when the node is not run by a worker (unit tests, [EMPTY], the
+ * three-parameter constructor). Like the output variables, it is not part of [equals] / [hashCode].
  *
  * @param ownerId The user/tenant who owns this workflow execution (from x-continuum-user-id header)
  * @param credentialFetcher Fetches a credential's key-value data by name, on demand.
@@ -77,6 +82,27 @@ class ExecutionContext(
   private val credentialFetcher: CredentialFetcher = CredentialFetcher { null },
   inputFlowVariables: Map<String, Any> = emptyMap()
 ) {
+
+  /**
+   * Creates a context that also says which execution of which node it belongs to.
+   *
+   * @param nodeExecution The run, node and execution folder of this attempt; null when unknown.
+   */
+  constructor(
+    ownerId: String? = null,
+    credentialFetcher: CredentialFetcher = CredentialFetcher { null },
+    inputFlowVariables: Map<String, Any> = emptyMap(),
+    nodeExecution: NodeExecution?
+  ) : this(ownerId = ownerId, credentialFetcher = credentialFetcher, inputFlowVariables = inputFlowVariables) {
+    this.nodeExecution = nodeExecution
+  }
+
+  /**
+   * The run, node and execution folder of this attempt, or null when the node is not run by a worker (tests,
+   * [EMPTY]). Read-only for the node; only the constructor sets it.
+   */
+  var nodeExecution: NodeExecution? = null
+    private set
 
   /** The flow variables inherited from this node's ancestors: an unmodifiable copy, in the order received. */
   val inputFlowVariables: Map<String, Any> = Collections.unmodifiableMap(LinkedHashMap(inputFlowVariables))
@@ -144,13 +170,10 @@ class ExecutionContext(
   /** Returns a copy of the flow variables this node set itself (inherited variables are not included). */
   fun getOutputFlowVariables(): Map<String, Any> = LinkedHashMap(outputFlowVariables)
 
-  // --------------------------------------------------------------------------
-  // Members of the former data class, kept for source and binary compatibility
-  // --------------------------------------------------------------------------
-
   /**
    * Returns a new context with the given values. Goes through the constructor, so [inputFlowVariables] is copied into
-   * an unmodifiable map; the output flow variables set so far are not carried over.
+   * an unmodifiable map; the output flow variables set so far are not carried over. [nodeExecution] is kept, because
+   * a copy still belongs to the same execution.
    */
   fun copy(
     ownerId: String? = this.ownerId,
@@ -159,20 +182,17 @@ class ExecutionContext(
   ): ExecutionContext = ExecutionContext(
     ownerId = ownerId,
     credentialFetcher = credentialFetcher,
-    inputFlowVariables = inputFlowVariables
+    inputFlowVariables = inputFlowVariables,
+    nodeExecution = this.nodeExecution
   )
-
-  /** The two-argument `copy` of the 0.0.22 data class, kept for binary compatibility only; Kotlin callers get [copy]. */
-  @Deprecated(message = "Binary compatibility with continuum-commons 0.0.22", level = DeprecationLevel.HIDDEN)
-  fun copy(
-    ownerId: String? = this.ownerId,
-    credentialFetcher: CredentialFetcher = this.credentialFetcher
-  ): ExecutionContext = copy(ownerId = ownerId, credentialFetcher = credentialFetcher, inputFlowVariables = inputFlowVariables)
 
   /** [ownerId], for destructuring (`val (ownerId) = executionContext`), as the data class allowed. */
   operator fun component1(): String? = ownerId
 
-  /** Equal when [ownerId], the credential fetcher and [inputFlowVariables] are equal, as for the data class. */
+  /**
+   * Equal when [ownerId], the credential fetcher and [inputFlowVariables] are equal. The output
+   * variables and [nodeExecution] are not compared.
+   */
   override fun equals(other: Any?): Boolean {
     if (this === other) return true
     if (other !is ExecutionContext) return false
@@ -189,7 +209,8 @@ class ExecutionContext(
   }
 
   override fun toString(): String =
-    "ExecutionContext(ownerId=$ownerId, credentialFetcher=$credentialFetcher, inputFlowVariables=$inputFlowVariables)"
+    "ExecutionContext(ownerId=$ownerId, credentialFetcher=$credentialFetcher, inputFlowVariables=$inputFlowVariables, " +
+      "nodeExecution=$nodeExecution)"
 
   companion object {
     /**

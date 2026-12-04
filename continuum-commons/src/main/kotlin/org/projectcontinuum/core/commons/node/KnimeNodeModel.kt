@@ -56,9 +56,10 @@ abstract class KnimeNodeModel : ProcessNodeModel() {
   ) {
     validatePropertiesOrFail(node)
     try {
-      val workflowRunId = Activity.getExecutionContext().info.runId
+      // The working folder is keyed by the run's workflow id, the same id its node outputs are stored under
+      val workflowId = Activity.getExecutionContext().info.workflowId
       // Create temporary directory for the workflow
-      val workflowDir = resolveWorkflowDir(workflowRunId, node.id)
+      val workflowDir = resolveWorkflowDir(workflowId = workflowId, nodeId = node.id)
 
       LOGGER.info("Generating workflow at ${workflowDir.absolutePath}")
 
@@ -175,16 +176,28 @@ abstract class KnimeNodeModel : ProcessNodeModel() {
   }
 
   /**
-   * Resolves `{knimeWorkflowRootDir}/{workflowRunId}/{nodeId}` and rejects (non-retriable) ids that would
-   * resolve outside [knimeWorkflowRootDir], e.g. a node id containing `../`.
+   * Resolves the KNIME working folder of one node in one run, `{knimeWorkflowRootDir}/{workflowId}/{nodeId}`.
+   *
+   * The folder is keyed by the run's Temporal workflow id, the id the platform stores the run's node outputs under,
+   * so a retried attempt of the same node reuses the same folder. The workflow id is chosen by whoever starts the
+   * workflow and the node id comes from the workflow file, so the canonical path is checked: a folder that is the
+   * root itself or lies outside [knimeWorkflowRootDir] (for example a node id containing `../`) is rejected with a
+   * non-retriable [NodeRuntimeException] that names the real workflow id. A scheduled run's id, which contains `:`,
+   * resolves like any other id.
+   *
+   * @param workflowId the Temporal workflow id of the run
+   * @param nodeId the id of the node in the workflow
+   * @return the canonical working folder (not created here)
    */
-  fun resolveWorkflowDir(workflowRunId: String, nodeId: String): File {
+  fun resolveWorkflowDir(workflowId: String, nodeId: String): File {
+    // Canonicalize both, so `..` segments and symlinks are resolved before the containment check
     val root = File(knimeWorkflowRootDir).canonicalFile
-    val workflowDir = File(File(root, workflowRunId), nodeId).canonicalFile
+    val workflowDir = File(File(root, workflowId), nodeId).canonicalFile
+    // The folder must be strictly inside the root
     if (workflowDir == root || !workflowDir.toPath().startsWith(root.toPath())) {
       throw NodeRuntimeException(
         isRetriable = false,
-        workflowId = workflowRunId,
+        workflowId = workflowId,
         nodeId = nodeId,
         message = "Node id '$nodeId' resolves outside the KNIME workflow root directory"
       )

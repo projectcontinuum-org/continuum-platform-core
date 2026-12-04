@@ -3,6 +3,7 @@ package org.projectcontinuum.core.bridge.handler
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.mockito.kotlin.any
+import org.mockito.kotlin.anyOrNull
 import org.mockito.kotlin.argumentCaptor
 import org.mockito.kotlin.eq
 import org.mockito.kotlin.isNull
@@ -16,10 +17,13 @@ import org.projectcontinuum.core.commons.model.WorkflowUpdateEvent
 import org.springframework.kafka.support.KafkaHeaders
 import org.springframework.messaging.support.MessageBuilder
 import tools.jackson.databind.json.JsonMapper
+import tools.jackson.module.kotlin.KotlinModule
+import tools.jackson.module.kotlin.readValue
 import java.time.Instant
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
+/** The bridge stores every run event in `workflow_runs`, keyed by the workflow id of the Kafka record. */
 class WorkflowExecutionSnapshotToDbSyncHandlerTest {
 
   private lateinit var repository: WorkflowRunRepository
@@ -29,77 +33,113 @@ class WorkflowExecutionSnapshotToDbSyncHandlerTest {
   fun setUp() {
     repository = mock()
     whenever(
-      repository.upsert(any(), any(), any(), any(), anyOrNull(), anyOrNull(), any(), any(), any(), any())
+      repository.upsert(
+        workflowId = any(),
+        workflowType = any(),
+        ownedBy = any(),
+        workflowUri = any(),
+        scheduleId = anyOrNull(),
+        progressPercentage = any(),
+        status = any(),
+        data = any(),
+        updatedAt = any()
+      )
     ).thenReturn(1)
-    handler = WorkflowExecutionSnapshotToDbSyncHandler(repository, JsonMapper.builder().build())
+    handler = WorkflowExecutionSnapshotToDbSyncHandler(
+      workflowRunRepository = repository,
+      objectMapper = JsonMapper.builder().build()
+    )
   }
 
-  private fun <T> anyOrNull(): T? = org.mockito.kotlin.anyOrNull()
-
-  private fun update(runId: String?) = WorkflowUpdate(
-    executionUUID = "wf-1",
-    progressPercentage = 40,
-    status = "RUNNING",
-    nodeToOutputsMap = mapOf("2" to mapOf("data" to "{remote}run-1/2/output.data.parquet")),
-    createdAtTimestampUtc = 1L,
-    updatesAtTimestampUtc = 2L,
-    workflow = ContinuumWorkflowModel(id = "id", name = "/w.cwf"),
-    ownedBy = "alice",
-    workflowType = "IContinuumWorkflow",
-    workflowUri = "/w.cwf",
-    scheduleId = null,
-    runId = runId
-  )
-
-  private fun send(runId: String?) {
+  /** Sends [event] to the handler as a Kafka record keyed by its workflow id. */
+  private fun send(event: WorkflowUpdateEvent) {
     val message = MessageBuilder
-      .withPayload(WorkflowUpdateEvent(jobId = "wf-1", data = update(runId)))
+      .withPayload(event)
       .setHeader(KafkaHeaders.RECEIVED_KEY, "wf-1")
       .build()
-    handler.handle(message)
+    handler.handle(message = message)
   }
 
   @Test
-  fun `the run id from the event is written to the run row`() {
-    send("run-1")
-
-    val runId = argumentCaptor<String>()
-    verify(repository).upsert(
-      eq("wf-1"), eq("IContinuumWorkflow"), eq("alice"), eq("/w.cwf"), isNull(), runId.capture(),
-      eq(40), eq("RUNNING"), any(), any<Instant>()
+  fun `an event is upserted with every field`() {
+    // Given a running event of workflow wf-1 with one stored output
+    val update = WorkflowUpdate(
+      executionUUID = "wf-1",
+      progressPercentage = 40,
+      status = "RUNNING",
+      nodeToOutputsMap = mapOf("2" to mapOf("data" to "{remote}wf-1/2/output.data.parquet")),
+      createdAtTimestampUtc = 1L,
+      updatesAtTimestampUtc = 2L,
+      workflow = ContinuumWorkflowModel(id = "id", name = "/w.cwf"),
+      ownedBy = "alice",
+      workflowType = "IContinuumWorkflow",
+      workflowUri = "/w.cwf",
+      scheduleId = null
     )
-    assertEquals("run-1", runId.firstValue)
+
+    // When it is handled
+    send(event = WorkflowUpdateEvent(jobId = "wf-1", data = update))
+
+    // Then every field reaches the upsert, and the data holds the snapshot and the outputs
+    val data = argumentCaptor<String>()
+    verify(repository).upsert(
+      workflowId = eq(value = "wf-1"),
+      workflowType = eq(value = "IContinuumWorkflow"),
+      ownedBy = eq(value = "alice"),
+      workflowUri = eq(value = "/w.cwf"),
+      scheduleId = isNull(),
+      progressPercentage = eq(value = 40),
+      status = eq(value = "RUNNING"),
+      data = data.capture(),
+      updatedAt = any<Instant>()
+    )
+    assertTrue(actual = data.firstValue.contains("\"workflowSnapshot\""), message = data.firstValue)
+    assertTrue(actual = data.firstValue.contains("{remote}wf-1/2/output.data.parquet"), message = data.firstValue)
   }
 
   @Test
-  fun `an event from an older orchestration service without a run id still upserts`() {
-    send(null)
+  fun `an event from an older orchestration service that still carries the run id is upserted normally`() {
+    // Given an event JSON with the removed run id field, read as the bridge's Kotlin mapper reads it
+    val oldEventJson = """
+      {"jobId": "wf-1", "data": {"executionUUID": "wf-1", "progressPercentage": 70, "status": "RUNNING",
+       "nodeToOutputsMap": {}, "createdAtTimestampUtc": 1, "updatesAtTimestampUtc": 2,
+       "workflow": {"id": "id", "name": "/w.cwf", "active": true, "nodes": [], "edges": []},
+       "ownedBy": "alice", "workflowType": "IContinuumWorkflow", "workflowUri": "/w.cwf",
+       "runId": "0b7c6f0a-2a55-4f43-9a36-0c8f4d2b1e77"}}
+    """.trimIndent()
+    val mapper = JsonMapper.builder().addModule(KotlinModule.Builder().build()).build()
+    val event = mapper.readValue<WorkflowUpdateEvent>(content = oldEventJson)
 
+    // When it is handled
+    send(event = event)
+
+    // Then the run row is upserted with its other fields
     verify(repository).upsert(
-      eq("wf-1"), any(), eq("alice"), any(), isNull(), isNull(), eq(40), any(), any(), any<Instant>()
+      workflowId = eq(value = "wf-1"),
+      workflowType = eq(value = "IContinuumWorkflow"),
+      ownedBy = eq(value = "alice"),
+      workflowUri = eq(value = "/w.cwf"),
+      scheduleId = isNull(),
+      progressPercentage = eq(value = 70),
+      status = eq(value = "RUNNING"),
+      data = any(),
+      updatedAt = any<Instant>()
     )
   }
 
-  private val upsertSql: String = WorkflowRunRepository::class.java.getMethod(
-    "upsert", String::class.java, String::class.java, String::class.java, String::class.java, String::class.java,
-    String::class.java, Int::class.javaPrimitiveType, String::class.java, String::class.java, Instant::class.java
-  ).getAnnotation(org.springframework.data.jdbc.repository.query.Query::class.java).value
-
-  /** The SQL with every run of whitespace folded to one space, so a re-wrapped query still matches. */
-  private val normalizedUpsertSql: String = upsertSql.replace(Regex("\\s+"), " ")
-
   @Test
-  fun `the upsert keeps an already recorded run id when a later event has none`() {
-    assertTrue(upsertSql.contains("run_id = COALESCE(EXCLUDED.run_id, workflow_runs.run_id)"), upsertSql)
-  }
+  fun `the upsert keeps the first final status`() {
+    // Given the production upsert SQL with its whitespace folded
+    val normalizedUpsertSql = WorkflowRunRepository::class.java.getMethod(
+      "upsert", String::class.java, String::class.java, String::class.java, String::class.java, String::class.java,
+      Int::class.javaPrimitiveType, String::class.java, String::class.java, Instant::class.java
+    ).getAnnotation(org.springframework.data.jdbc.repository.query.Query::class.java).value
+      .replace(Regex("\\s+"), " ")
 
-  @Test
-  fun `a late event of a terminated run never turns its record back to running`() {
-    // The api-server records TERMINATED itself for a run that could not report it; an event the run published before
-    // the terminate can still arrive. Only a TERMINATED event, or an event of another run id, may update such a row.
-    val guard = "WHERE workflow_runs.status <> 'TERMINATED' OR EXCLUDED.status = 'TERMINATED' " +
-      "OR EXCLUDED.run_id <> workflow_runs.run_id;"
-
+    // Then a final row accepts only an event with its own status; the behaviour is tested on PostgreSQL
+    val guard = "WHERE workflow_runs.status NOT IN ('FINISHED', 'FAILED', 'CANCELLED', 'TERMINATED') " +
+      "OR EXCLUDED.status = workflow_runs.status;"
     assertTrue(normalizedUpsertSql.contains(guard), normalizedUpsertSql)
+    assertEquals(expected = false, actual = normalizedUpsertSql.contains("run_id"))
   }
 }

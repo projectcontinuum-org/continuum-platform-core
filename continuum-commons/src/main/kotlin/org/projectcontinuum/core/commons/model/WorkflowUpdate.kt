@@ -1,5 +1,17 @@
 package org.projectcontinuum.core.commons.model
 
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties
+
+/**
+ * One run event as the orchestration service publishes it: the run's status, progress, the workflow with its live
+ * node and edge statuses, and the outputs produced so far. The message bridge stores it in `workflow_runs` and
+ * forwards it to the browser.
+ *
+ * Unknown fields are ignored when it is read: during a rolling upgrade an older orchestration service can still
+ * send fields that were removed from this class (for example the Temporal execution id it used to carry), and such an
+ * event must still be stored instead of failing to deserialize.
+ */
+@JsonIgnoreProperties(ignoreUnknown = true)
 data class WorkflowUpdate(
   val executionUUID: String,
   val progressPercentage: Int,
@@ -12,12 +24,6 @@ data class WorkflowUpdate(
   val workflowType: String,
   val workflowUri: String,
   val scheduleId: String? = null,
-  /**
-   * Temporal run id of this execution. Node outputs are stored under `<runId>/<nodeId>/...`, not under the
-   * workflow id, so this is what ties a stored output back to its owning `workflow_runs` row. Null on events
-   * published by an older orchestration service.
-   */
-  val runId: String? = null,
   /** Events recorded in the run's Temporal history so far. Null on events published by an older orchestration service. */
   val historyEventCount: Long? = null,
   /** Temporal's hard cap on the events of one run's history ([HISTORY_EVENT_LIMIT]); the run fails beyond it. */

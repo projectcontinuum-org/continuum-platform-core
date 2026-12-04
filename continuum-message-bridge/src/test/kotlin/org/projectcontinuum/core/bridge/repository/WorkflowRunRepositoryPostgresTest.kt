@@ -2,31 +2,39 @@ package org.projectcontinuum.core.bridge.repository
 
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.params.ParameterizedTest
+import org.junit.jupiter.params.provider.ValueSource
+import org.springframework.core.io.ClassPathResource
 import org.springframework.data.jdbc.repository.query.Query
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate
 import org.springframework.jdbc.datasource.DriverManagerDataSource
+import org.springframework.jdbc.datasource.init.ScriptUtils
 import org.testcontainers.containers.PostgreSQLContainer
 import org.testcontainers.junit.jupiter.Container
 import org.testcontainers.junit.jupiter.Testcontainers
 import java.sql.Timestamp
 import java.time.Instant
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 
-/** Executes the repository's PostgreSQL upsert against a real server so its conflict guard is behavior-tested. */
+/**
+ * Executes the repository's PostgreSQL upsert against a real server, so its guard is tested by behaviour: a run
+ * record that is not final applies every event, and a record with a final status keeps it ("the first final status
+ * wins"), accepting only an event with that same status.
+ */
 @Testcontainers(disabledWithoutDocker = true)
 class WorkflowRunRepositoryPostgresTest {
 
+  private lateinit var dataSource: DriverManagerDataSource
   private lateinit var jdbc: NamedParameterJdbcTemplate
+
+  private val firstTime: Instant = Instant.parse("2026-01-01T00:00:00Z")
 
   @BeforeEach
   fun setUp() {
-    jdbc = NamedParameterJdbcTemplate(
-      DriverManagerDataSource(
-        postgreSql.jdbcUrl,
-        postgreSql.username,
-        postgreSql.password
-      )
-    )
+    dataSource = DriverManagerDataSource(postgreSql.jdbcUrl, postgreSql.username, postgreSql.password)
+    jdbc = NamedParameterJdbcTemplate(dataSource)
+    // The table as the api-server creates it (it owns workflow_runs); there is no run id column
     jdbc.jdbcTemplate.execute("DROP TABLE IF EXISTS workflow_runs")
     jdbc.jdbcTemplate.execute(
       """
@@ -36,7 +44,6 @@ class WorkflowRunRepositoryPostgresTest {
           owned_by VARCHAR(255) NOT NULL,
           workflow_uri TEXT NOT NULL,
           schedule_id UUID,
-          run_id VARCHAR(64),
           progress_percentage INTEGER NOT NULL,
           status VARCHAR(32) NOT NULL,
           data JSONB NOT NULL,
@@ -47,86 +54,95 @@ class WorkflowRunRepositoryPostgresTest {
     )
   }
 
-  @Test
-  fun `upsert updates active runs and retains an existing run id when an event omits it`() {
-    val firstTime = Instant.parse("2026-01-01T00:00:00Z")
-    val nextTime = firstTime.plusSeconds(1)
+  @ParameterizedTest
+  @ValueSource(strings = ["PENDING", "STARTED", "RUNNING"])
+  fun `a run that is not final applies every event, including progress and data`(currentStatus: String) {
+    // Given a record in a non-final status
+    upsert(status = currentStatus, progress = 10, data = "first", updatedAt = firstTime)
 
-    assertEquals(
-      expected = 1,
-      actual = upsert(status = "RUNNING", runId = "run-1", progress = 10, data = "first", updatedAt = firstTime)
-    )
-    assertEquals(
-      expected = 1,
-      actual = upsert(status = "RUNNING", runId = null, progress = 20, data = "latest", updatedAt = nextTime)
-    )
+    // When a newer running event arrives
+    val written = upsert(status = "RUNNING", progress = 20, data = "latest", updatedAt = firstTime.plusSeconds(1))
 
-    val row = row()
-    assertEquals(expected = "run-1", actual = row["run_id"])
-    assertEquals(expected = 20, actual = row["progress_percentage"])
-    assertEquals(expected = "RUNNING", actual = row["status"])
-    assertEquals(expected = "latest", actual = row["snapshot"])
-    assertUpdatedAt(expected = nextTime)
+    // Then status, progress, data and time are all updated
+    assertEquals(expected = 1, actual = written)
+    assertRow(status = "RUNNING", progress = 20, snapshot = "latest", updatedAt = firstTime.plusSeconds(1))
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = ["RUNNING", "STARTED"])
+  fun `a terminated run ignores a late non-final event`(lateStatus: String) {
+    // Given a record the api-server or the run itself marked terminated
+    upsert(status = "RUNNING", progress = 50, data = "before", updatedAt = firstTime)
+    upsert(status = "TERMINATED", progress = 50, data = "terminated", updatedAt = firstTime.plusSeconds(1))
+
+    // When an event the run published before the terminate arrives late
+    val written = upsert(status = lateStatus, progress = 90, data = "late", updatedAt = firstTime.plusSeconds(2))
+
+    // Then nothing changes: status, progress, data and time stay
+    assertEquals(expected = 0, actual = written)
+    assertRow(status = "TERMINATED", progress = 50, snapshot = "terminated", updatedAt = firstTime.plusSeconds(1))
   }
 
   @Test
-  fun `a late event for the terminated run cannot change its snapshot`() {
-    val terminatedAt = Instant.parse("2026-01-01T00:00:02Z")
-    upsert(status = "RUNNING", runId = "run-1", progress = 50, data = "before", updatedAt = terminatedAt.minusSeconds(1))
-    upsert(status = "TERMINATED", runId = "run-1", progress = 50, data = "terminated", updatedAt = terminatedAt)
+  fun `a terminated run applies a further terminated event, so its data and snapshot are refreshed`() {
+    // Given a record the api-server marked terminated with an older snapshot
+    upsert(status = "TERMINATED", progress = 50, data = "first terminal", updatedAt = firstTime)
 
-    val updateCount = upsert(
-      status = "RUNNING",
-      runId = "run-1",
-      progress = 90,
-      data = "late",
-      updatedAt = terminatedAt.plusSeconds(1)
-    )
+    // When the run's own terminated event arrives
+    val written = upsert(status = "TERMINATED", progress = 55, data = "final terminal", updatedAt = firstTime.plusSeconds(1))
 
-    assertEquals(expected = 0, actual = updateCount)
-    val row = row()
-    assertEquals(expected = "TERMINATED", actual = row["status"])
-    assertEquals(expected = 50, actual = row["progress_percentage"])
-    assertEquals(expected = "terminated", actual = row["snapshot"])
-    assertUpdatedAt(expected = terminatedAt)
+    // Then the event is stored
+    assertEquals(expected = 1, actual = written)
+    assertRow(status = "TERMINATED", progress = 55, snapshot = "final terminal", updatedAt = firstTime.plusSeconds(1))
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = ["FINISHED", "FAILED", "CANCELLED"])
+  fun `a final run ignores non-final events and a different final status`(finalStatus: String) {
+    // Given a record that reached a final status
+    upsert(status = finalStatus, progress = 100, data = "final", updatedAt = firstTime)
+
+    // When late non-final events and a different final status arrive
+    val ignoredStatuses = listOf("PENDING", "STARTED", "RUNNING") +
+      listOf("FINISHED", "FAILED", "CANCELLED", "TERMINATED").filter { status -> status != finalStatus }
+    ignoredStatuses.forEachIndexed { index, lateStatus ->
+      val written = upsert(status = lateStatus, progress = 5, data = "late", updatedAt = firstTime.plusSeconds(index + 1L))
+      // Then each of them is ignored
+      assertEquals(expected = 0, actual = written, message = "$lateStatus over $finalStatus")
+    }
+    assertRow(status = finalStatus, progress = 100, snapshot = "final", updatedAt = firstTime)
+
+    // And an event with the same final status is still applied
+    val sameStatusWritten = upsert(status = finalStatus, progress = 100, data = "refreshed", updatedAt = firstTime.plusSeconds(60))
+    assertEquals(expected = 1, actual = sameStatusWritten)
+    assertRow(status = finalStatus, progress = 100, snapshot = "refreshed", updatedAt = firstTime.plusSeconds(60))
   }
 
   @Test
-  fun `a terminal event and a different run id can still update a terminated row`() {
-    val terminatedAt = Instant.parse("2026-01-01T00:00:02Z")
-    upsert(status = "TERMINATED", runId = "run-1", progress = 50, data = "first terminal", updatedAt = terminatedAt)
-
-    assertEquals(
-      expected = 1,
-      actual = upsert(
-        status = "TERMINATED",
-        runId = "run-1",
-        progress = 55,
-        data = "final terminal",
-        updatedAt = terminatedAt.plusSeconds(1)
-      )
-    )
-    assertEquals(
-      expected = 1,
-      actual = upsert(
-        status = "RUNNING",
-        runId = "run-2",
-        progress = 5,
-        data = "new run",
-        updatedAt = terminatedAt.plusSeconds(2)
-      )
-    )
-
-    val row = row()
-    assertEquals(expected = "run-2", actual = row["run_id"])
-    assertEquals(expected = "RUNNING", actual = row["status"])
-    assertEquals(expected = 5, actual = row["progress_percentage"])
-    assertEquals(expected = "new run", actual = row["snapshot"])
+  fun `the upsert writes no run id column`() {
+    // The table above has no run id column, so a reference to one would fail every upsert. Check the SQL as well.
+    assertFalse(actual = upsertSql.contains(other = "run_id"), message = upsertSql)
   }
 
+  @Test
+  fun `the bridge schema script does not add a run id column`() {
+    // Given the api-server's table, when the bridge's own schema script runs as at start-up
+    dataSource.connection.use { connection ->
+      ScriptUtils.executeSqlScript(connection, ClassPathResource("schema.sql"))
+    }
+
+    // Then workflow_runs still has no run id column
+    val runIdColumns = jdbc.queryForObject(
+      "SELECT COUNT(*) FROM information_schema.columns WHERE table_name = 'workflow_runs' AND column_name = 'run_id'",
+      emptyMap<String, Any>(),
+      Int::class.java
+    )
+    assertEquals(expected = 0, actual = runIdColumns)
+  }
+
+  /** Runs the production upsert for the one workflow these tests use. Returns the number of rows written. */
   private fun upsert(
     status: String,
-    runId: String?,
     progress: Int,
     data: String,
     updatedAt: Instant
@@ -138,7 +154,6 @@ class WorkflowRunRepositoryPostgresTest {
       "ownedBy" to "alice",
       "workflowUri" to "/workflow.cwf",
       "scheduleId" to null,
-      "runId" to runId,
       "progressPercentage" to progress,
       "status" to status,
       "data" to """{"snapshot":"$data"}""",
@@ -146,31 +161,25 @@ class WorkflowRunRepositoryPostgresTest {
     )
   )
 
-  private fun row(): Map<String, Any?> = jdbc.queryForMap(
-    """
-      SELECT run_id, progress_percentage, status, data ->> 'snapshot' AS snapshot
-      FROM workflow_runs
-      WHERE workflow_id = :workflowId
-    """.trimIndent(),
-    mapOf("workflowId" to "workflow-1")
-  )
-
-  private fun assertUpdatedAt(expected: Instant) {
-    val matches = jdbc.queryForObject(
+  /** Asserts the stored row of the test workflow. */
+  private fun assertRow(status: String, progress: Int, snapshot: String, updatedAt: Instant) {
+    val row = jdbc.queryForMap(
       """
-        SELECT updated_at = :expected
+        SELECT progress_percentage, status, data ->> 'snapshot' AS snapshot, updated_at = :expectedUpdatedAt AS same_time
         FROM workflow_runs
         WHERE workflow_id = :workflowId
       """.trimIndent(),
-      mapOf("expected" to Timestamp.from(expected), "workflowId" to "workflow-1"),
-      Boolean::class.java
+      mapOf("workflowId" to "workflow-1", "expectedUpdatedAt" to Timestamp.from(updatedAt))
     )
-    assertEquals(expected = true, actual = matches)
+    assertEquals(expected = status, actual = row["status"])
+    assertEquals(expected = progress, actual = row["progress_percentage"])
+    assertEquals(expected = snapshot, actual = row["snapshot"])
+    assertEquals(expected = true, actual = row["same_time"], message = "updated_at")
   }
 
+  /** The SQL of the production upsert, read from its annotation so the test runs exactly what the bridge runs. */
   private val upsertSql: String = WorkflowRunRepository::class.java.getMethod(
     "upsert",
-    String::class.java,
     String::class.java,
     String::class.java,
     String::class.java,

@@ -106,7 +106,7 @@ data class ContinuumWorkflowModel @JsonCreator constructor(
   @JsonIgnoreProperties(ignoreUnknown = true)
   @Schema(name = "WorkflowNode", description = "A node of the workflow: an instance of a registered node type with its properties and editor layout.")
   data class Node @JsonCreator constructor(
-    @field:Schema(description = "Node id, unique in the workflow. Edges and node outputs refer to it.", example = "normalize")
+    @field:Schema(description = "Node id, unique in the workflow. Edges and node outputs refer to it. 1 to 64 letters, digits or underscores; a start or schedule with any other id is rejected (400). The workbench uses numeric ids (`1`, `2`, ...).", pattern = "^[A-Za-z0-9_]{1,64}$", example = "normalize")
     @param:JsonProperty("id") val id: String,
     @field:Schema(
       description = "React Flow node type: `BaseNode` for registered nodes, `Loop` for a loop box (whose `data.nodeModel` " +
@@ -133,7 +133,7 @@ data class ContinuumWorkflowModel @JsonCreator constructor(
         "loop (React Flow `parentId`). Absent for top-level nodes.",
       requiredMode = Schema.RequiredMode.NOT_REQUIRED,
       nullable = true,
-      example = "fetch-until-done"
+      example = "fetch_until_done"
     )
     @field:JsonInclude(JsonInclude.Include.NON_NULL)
     @param:JsonProperty("parentId") val parentId: String? = null

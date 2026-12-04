@@ -1,6 +1,7 @@
 package org.projectcontinuum.core.api.server.repository.jpa
 
 import org.projectcontinuum.core.api.server.entity.jpa.WorkflowRunEntity
+import org.projectcontinuum.core.commons.model.WorkflowRunStatuses
 import org.springframework.data.domain.Page
 import org.springframework.data.domain.Pageable
 import org.springframework.data.jpa.repository.JpaRepository
@@ -23,30 +24,29 @@ interface WorkflowRunRepository : JpaRepository<WorkflowRunEntity, String>, JpaS
 
     fun existsByWorkflowIdAndOwnedBy(workflowId: String, ownedBy: String): Boolean
 
-    /** True when [ownedBy] owns the run whose Temporal run id is [runId] (the id node outputs are stored under). */
-    fun existsByRunIdAndOwnedBy(runId: String, ownedBy: String): Boolean
-
     /**
-     * Sets only the run id, so it can never overwrite the status or outputs the message-bridge may already have
-     * written for this row (a full `save()` would, since JPA merges every column).
+     * The run [workflowId] when [ownedBy] owns it, or null for an unknown or unowned run. Served by the primary key;
+     * the node output read uses its status and its stored output references.
      */
-    @Modifying
-    @Transactional
-    @Query("UPDATE WorkflowRunEntity w SET w.runId = :runId WHERE w.workflowId = :workflowId")
-    fun updateRunId(@Param("workflowId") workflowId: String, @Param("runId") runId: String): Int
+    fun findByWorkflowIdAndOwnedBy(workflowId: String, ownedBy: String): WorkflowRunEntity?
 
     /**
      * Records that Temporal terminated the run: sets only `status` to `TERMINATED` and `updated_at` to [terminatedAt],
      * so the snapshot and outputs the message-bridge stored stay as they are. A run stuck retrying a workflow task never
-     * runs its terminate signal handler, so nothing else would ever write its final status. A row that is already
-     * `TERMINATED` (the run handled the signal and the bridge stored its event) is left untouched, so a healthy run
-     * still ends exactly once. Returns the number of rows changed (0 or 1).
+     * runs its terminate signal handler, so nothing else would ever write its final status.
+     *
+     * The first final status wins, as in the message-bridge upsert: a row that is already final
+     * ([WorkflowRunStatuses.TERMINAL]: `FINISHED`, `FAILED`, `CANCELLED` or `TERMINATED`) is left untouched, so a run
+     * that finished just before the hard stop keeps `FINISHED`, and a healthy run that stored its own `TERMINATED`
+     * event still ends exactly once. Only `PENDING`, `STARTED` and `RUNNING` rows change. Returns the number of rows
+     * changed (0 or 1).
      */
     @Modifying
     @Transactional
     @Query(
         "UPDATE WorkflowRunEntity w SET w.status = 'TERMINATED', w.updatedAt = :terminatedAt " +
-            "WHERE w.workflowId = :workflowId AND w.ownedBy = :ownedBy AND w.status <> 'TERMINATED'"
+            "WHERE w.workflowId = :workflowId AND w.ownedBy = :ownedBy " +
+            "AND w.status NOT IN (${WorkflowRunStatuses.TERMINAL_SQL_LIST})"
     )
     fun markTerminated(
         @Param("workflowId") workflowId: String,

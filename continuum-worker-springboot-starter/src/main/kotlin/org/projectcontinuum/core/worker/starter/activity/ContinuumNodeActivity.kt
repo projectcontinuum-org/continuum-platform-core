@@ -5,6 +5,7 @@ import org.projectcontinuum.core.commons.annotation.ContinuumNode
 import org.projectcontinuum.core.commons.constant.TaskQueues
 import org.projectcontinuum.core.commons.context.ContinuumOwnerContext
 import org.projectcontinuum.core.commons.context.ExecutionContext
+import org.projectcontinuum.core.commons.context.NodeExecution
 import org.projectcontinuum.core.commons.exception.NodeRuntimeException
 import org.projectcontinuum.core.commons.model.ContinuumWorkflowModel
 import org.projectcontinuum.core.commons.model.PortData
@@ -40,7 +41,11 @@ import software.amazon.awssdk.transfer.s3.model.DownloadFileRequest
 import software.amazon.awssdk.transfer.s3.model.UploadFileRequest
 import software.amazon.awssdk.transfer.s3.progress.LoggingTransferListener
 import java.nio.file.Files
+import java.nio.file.LinkOption
 import java.nio.file.Path
+import java.nio.file.StandardCopyOption
+import java.time.Instant
+import java.util.UUID
 import java.util.concurrent.Executors
 import java.util.concurrent.ScheduledExecutorService
 import java.util.concurrent.TimeUnit
@@ -123,9 +128,6 @@ class ContinuumNodeActivity(
     /** Same JSON mapping as the Temporal payload converter (see `AutoConfigure`), used to measure flow variables. */
     private val FLOW_VARIABLES_MAPPER = JacksonJsonPayloadConverter.newDefaultObjectMapper()
       .apply { registerModule(KotlinModule.Builder().build()) }
-
-    /** Prefix used to indicate data is stored remotely in S3 */
-    private const val REMOTE_DATA_PREFIX = "{remote}"
 
     /** Output file prefix pattern */
     private const val OUTPUT_FILE_PREFIX = "output."
@@ -238,12 +240,7 @@ class ContinuumNodeActivity(
   ): IContinuumNodeActivity.NodeActivityOutput {
     val startTimestamp = System.currentTimeMillis()
     val runStatistics = NodeRunStatistics()
-    val workflowRunId = Activity.getExecutionContext().info.runId
     val nodeModel = node.data.nodeModel
-
-    // Create local cache directory for this node's input/output files
-    val nodeCachePath = cacheStoragePath.resolve("$workflowRunId/${node.id}")
-    Files.createDirectories(nodeCachePath)
 
     val executionStartTime = AtomicLong(0)
     val cancellation = ActivityCancellation(Thread.currentThread())
@@ -259,12 +256,52 @@ class ContinuumNodeActivity(
     // Report BUSY before any input download so the UI sees the node start working
     reportBusy(node.id)
 
+    // Every attempt (first run, retry, loop iteration) gets its own execution folder, so it never overwrites the
+    // files of another attempt, locally or in object storage
+    val nodeExecution = NodeExecution(
+      workflowId = activityContext.info.workflowId,
+      nodeId = node.id,
+      folderName = ExecutionFolderName.of(startedAt = Instant.ofEpochMilli(startTimestamp), uuid = UUID.randomUUID())
+    )
+
+    // The execution folder of this attempt, once the layout accepted the ids; deleted in finally whatever the outcome
+    var executionFolder: Path? = null
     return try {
+      // Every file of this attempt lives under its workflow id, node id and execution folder. Building the layout
+      // refuses an unsafe workflow id or node id with a non-retriable error before any file or S3 access; the catch
+      // below turns it into the node's $error output.
+      val storageLayout = NodeRunStorageLayout.forWorkflow(
+        workflowId = nodeExecution.workflowId,
+        nodeId = node.id,
+        executionFolder = nodeExecution.folderName,
+        cacheStoragePath = cacheStoragePath
+      )
+      // Create the execution folder. It is new for every attempt; emptying it anyway keeps the attempt independent of
+      // whatever might already be on disk.
+      executionFolder = storageLayout.nodeCacheFolder(nodeId = node.id)
+      resetNodeFolder(folder = executionFolder)
+
       val nodeOutput = when {
         processNodeClassNames.contains(nodeModel) ->
-          executeProcessNode(node, inputs, progressCallback, executionStartTime, runStatistics)
+          executeProcessNode(
+            node = node,
+            inputs = inputs,
+            storageLayout = storageLayout,
+            nodeExecution = nodeExecution,
+            progressCallback = progressCallback,
+            executionStartTime = executionStartTime,
+            runStatistics = runStatistics
+          )
         triggerNodeClassNames.contains(nodeModel) ->
-          executeTriggerNode(node, inputs, progressCallback, executionStartTime, runStatistics)
+          executeTriggerNode(
+            node = node,
+            inputs = inputs,
+            storageLayout = storageLayout,
+            nodeExecution = nodeExecution,
+            progressCallback = progressCallback,
+            executionStartTime = executionStartTime,
+            runStatistics = runStatistics
+          )
         else -> createErrorOutput(node.id, "Node model '$nodeModel' not found")
       }
       cancellation.rethrowIfCancelled()
@@ -289,6 +326,33 @@ class ContinuumNodeActivity(
     } finally {
       heartbeatScheduler.shutdownNow()
       cancellation.close()
+      // The inputs and outputs are in object storage by now (or the attempt failed and a retry uses a new folder), so
+      // nothing in the folder is read later; without this the worker's cache grows by every node it ever ran
+      executionFolder?.let { folder -> deleteExecutionFolder(folder = folder) }
+    }
+  }
+
+  /**
+   * Deletes the execution [folder] and its contents, then its enclosing per-node folder, each only when it became
+   * empty and lies strictly inside the cache root. A failure is logged, never thrown: it must not replace the node's
+   * result. Nothing is deleted in object storage.
+   *
+   * The local cache is flat: the execution folder sits directly under `<cache-storage-path>/<workflowId>-<nodeId>`,
+   * with no shared workflow-id level. So there is only one enclosing folder to delete, and nothing another node could
+   * be writing into concurrently: the same node's own attempts are sequential (one finishes before the next starts),
+   * so the per-node folder is safe to delete when empty.
+   */
+  private fun deleteExecutionFolder(folder: Path) {
+    try {
+      deleteRecursively(folder = folder)
+      // Delete the single enclosing per-node folder when it is empty. There is no shared workflow folder level any
+      // more, so no second folder to clean up.
+      val perNodeFolder = folder.parent
+      if (perNodeFolder != null && perNodeFolder.startsWith(cacheStoragePath) && perNodeFolder != cacheStoragePath) {
+        runCatching { Files.deleteIfExists(perNodeFolder) }
+      }
+    } catch (e: Exception) {
+      LOGGER.warn("Could not delete execution folder '$folder'", e)
     }
   }
 
@@ -349,24 +413,29 @@ class ContinuumNodeActivity(
   private fun executeProcessNode(
     node: ContinuumWorkflowModel.Node,
     inputs: Map<String, PortData>,
+    storageLayout: NodeRunStorageLayout,
+    nodeExecution: NodeExecution,
     progressCallback: NodeProgressCallback,
     executionStartTime: AtomicLong,
     runStatistics: NodeRunStatistics
   ): IContinuumNodeActivity.NodeActivityOutput {
-    val workflowRunId = Activity.getExecutionContext().info.runId
     val nodeModel = node.data.nodeModel
     val inputFlowVariables = FlowVariables.extract(inputs)
 
     LOGGER.info("Downloading input files for node ${node.id} ($nodeModel)")
-    val nodeInputs = prepareNodeInputs(node.id, FlowVariables.withoutSystemPorts(inputs))
+    val nodeInputs = prepareNodeInputs(
+      nodeId = node.id,
+      inputs = FlowVariables.withoutSystemPorts(inputs),
+      storageLayout = storageLayout
+    )
     LOGGER.info("Input files downloaded for node ${node.id} ($nodeModel)")
     runStatistics.inputRowCounts = countInputRows(nodeId = node.id, nodeInputs = nodeInputs)
 
-    val nodeOutputWriter = NodeOutputWriter(cacheStoragePath.resolve("$workflowRunId/${node.id}"))
+    val nodeOutputWriter = NodeOutputWriter(outputDirectoryPath = storageLayout.nodeCacheFolder(nodeId = node.id))
 
     executionStartTime.set(System.currentTimeMillis())
 
-    val executionContext = createExecutionContext(inputFlowVariables = inputFlowVariables)
+    val executionContext = createExecutionContext(inputFlowVariables = inputFlowVariables, nodeExecution = nodeExecution)
 
     createProcessNode(nodeModel).run(
       node = node,
@@ -382,7 +451,7 @@ class ContinuumNodeActivity(
     checkFlowVariablesSize(node = node, flowVariables = emittedFlowVariables)
 
     LOGGER.info("Uploading output files for node ${node.id} ($nodeModel)")
-    val nodeOutput = prepareNodeOutputs(node.id, nodeOutputWriter)
+    val nodeOutput = prepareNodeOutputs(nodeId = node.id, nodeOutputWriter = nodeOutputWriter, storageLayout = storageLayout)
     LOGGER.info("Output files uploaded for node ${node.id} ($nodeModel)")
     runStatistics.outputRowCounts = countOutputRows(nodeOutput = nodeOutput, nodeOutputWriter = nodeOutputWriter)
 
@@ -400,16 +469,20 @@ class ContinuumNodeActivity(
   private fun executeTriggerNode(
     node: ContinuumWorkflowModel.Node,
     inputs: Map<String, PortData>,
+    storageLayout: NodeRunStorageLayout,
+    nodeExecution: NodeExecution,
     progressCallback: NodeProgressCallback,
     executionStartTime: AtomicLong,
     runStatistics: NodeRunStatistics
   ): IContinuumNodeActivity.NodeActivityOutput {
-    val workflowRunId = Activity.getExecutionContext().info.runId
-    val nodeOutputWriter = NodeOutputWriter(cacheStoragePath.resolve("$workflowRunId/${node.id}"))
+    val nodeOutputWriter = NodeOutputWriter(outputDirectoryPath = storageLayout.nodeCacheFolder(nodeId = node.id))
 
     executionStartTime.set(System.currentTimeMillis())
 
-    val executionContext = createExecutionContext(inputFlowVariables = FlowVariables.extract(inputs))
+    val executionContext = createExecutionContext(
+      inputFlowVariables = FlowVariables.extract(ports = inputs),
+      nodeExecution = nodeExecution
+    )
 
     createTriggerNode(node.data.nodeModel).run(
       node = node,
@@ -422,7 +495,7 @@ class ContinuumNodeActivity(
     val emittedFlowVariables = executionContext.getOutputFlowVariables()
     checkFlowVariablesSize(node = node, flowVariables = emittedFlowVariables)
 
-    val nodeOutput = prepareNodeOutputs(node.id, nodeOutputWriter)
+    val nodeOutput = prepareNodeOutputs(nodeId = node.id, nodeOutputWriter = nodeOutputWriter, storageLayout = storageLayout)
     runStatistics.outputRowCounts = countOutputRows(nodeOutput = nodeOutput, nodeOutputWriter = nodeOutputWriter)
 
     return IContinuumNodeActivity.NodeActivityOutput(
@@ -433,9 +506,14 @@ class ContinuumNodeActivity(
 
   /**
    * Builds the [ExecutionContext] for one node run. The node fetches whichever credential(s) it needs, by name, on
-   * demand via `ExecutionContext.getCredential(name)` — the framework does not scan propertiesUISchema.
+   * demand via `ExecutionContext.getCredential(name)` — the framework does not scan propertiesUISchema. It also tells
+   * the node which execution this is ([nodeExecution]), so a node that keeps files of its own can keep the files of
+   * different executions apart.
    */
-  private fun createExecutionContext(inputFlowVariables: Map<String, Any>): ExecutionContext {
+  private fun createExecutionContext(
+    inputFlowVariables: Map<String, Any>,
+    nodeExecution: NodeExecution
+  ): ExecutionContext {
     val ownerId = ContinuumOwnerContext.get()
     return ExecutionContext(
       ownerId = ownerId,
@@ -444,7 +522,8 @@ class ContinuumNodeActivity(
       } else {
         CredentialFetcher { null }
       },
-      inputFlowVariables = inputFlowVariables
+      inputFlowVariables = inputFlowVariables,
+      nodeExecution = nodeExecution
     )
   }
 
@@ -717,44 +796,78 @@ class ContinuumNodeActivity(
   /**
    * Prepares node inputs by downloading data from S3 to local cache.
    *
+   * Each input is downloaded from the `{remote}` reference its upstream node returned, whatever folder that reference
+   * names (with or without an execution folder), into this attempt's own execution folder
+   * ([NodeRunStorageLayout.inputFile]).
+   *
    * @param nodeId The ID of the node being executed
    * @param inputs Map of input port IDs to their [PortData] containing S3 references
+   * @param storageLayout Where this run's files live
    * @return Map of input port IDs to [NodeInputReader] instances for reading the data
    */
-  private fun prepareNodeInputs(nodeId: String, inputs: Map<String, PortData>): Map<String, NodeInputReader> {
-    val workflowRunId = Activity.getExecutionContext().info.runId
-
+  private fun prepareNodeInputs(
+    nodeId: String,
+    inputs: Map<String, PortData>,
+    storageLayout: NodeRunStorageLayout
+  ): Map<String, NodeInputReader> {
     return inputs.mapValues { (portId, portData) ->
-      val filePath = cacheStoragePath.resolve("$workflowRunId/$nodeId/input.$portId$PARQUET_EXTENSION")
+      val filePath = storageLayout.inputFile(nodeId = nodeId, portId = portId)
 
-      if (!Files.exists(filePath)) {
-        downloadFromS3(portData.data.toString().removePrefix(REMOTE_DATA_PREFIX), filePath)
-      } else {
-        LOGGER.info("File '$filePath' already exists, skipping download")
-      }
+      // Always download: the execution folder is new for this attempt, and the reference may point to a different
+      // object than the previous attempt or loop iteration read
+      downloadFromS3(
+        s3Key = portData.data.toString().removePrefix(NodeRunStorageLayout.REMOTE_DATA_PREFIX),
+        destination = filePath
+      )
 
       NodeInputReader(filePath)
     }
   }
 
   /**
+   * Leaves [folder] existing and empty: deletes everything in it (files and sub-folders, without following links),
+   * then creates it when it was missing.
+   */
+  private fun resetNodeFolder(folder: Path) {
+    deleteRecursively(folder = folder)
+    Files.createDirectories(folder)
+  }
+
+  /** Deletes [folder] with everything in it, without following links. Nothing happens when it does not exist. */
+  private fun deleteRecursively(folder: Path) {
+    if (!Files.exists(folder, LinkOption.NOFOLLOW_LINKS)) return
+    Files.walk(folder).use { entries ->
+      entries.sorted(Comparator.reverseOrder()).forEach { entry -> Files.deleteIfExists(entry) }
+    }
+  }
+
+  /**
    * Prepares node outputs by uploading local files to S3 storage.
+   *
+   * Each output is uploaded to [NodeRunStorageLayout.outputFileKey] (under the bucket base path) and referenced as
+   * `{remote}<workflowId>/<nodeId>/<executionFolder>/output.<portId>.parquet`; the api-server finds it through this
+   * reference in the run record.
    *
    * @param nodeId The ID of the node that produced the outputs
    * @param nodeOutputWriter The output writer containing table specifications
+   * @param storageLayout Where this run's files live
    * @return Map of output port IDs to [PortData] with S3 references
    */
-  private fun prepareNodeOutputs(nodeId: String, nodeOutputWriter: NodeOutputWriter): Map<String, PortData> {
-    val workflowRunId = Activity.getExecutionContext().info.runId
-    val nodeOutputPath = cacheStoragePath.resolve("$workflowRunId/$nodeId")
+  private fun prepareNodeOutputs(
+    nodeId: String,
+    nodeOutputWriter: NodeOutputWriter,
+    storageLayout: NodeRunStorageLayout
+  ): Map<String, PortData> {
+    val nodeOutputPath = storageLayout.nodeCacheFolder(nodeId = nodeId)
+    val writerPortIds = nodeOutputWriter.getPortIds()
 
-    return nodeOutputPath.listDirectoryEntries()
-      .filter { it.fileName.toString().startsWith(OUTPUT_FILE_PREFIX) && it.fileName.toString().endsWith(PARQUET_EXTENSION) }
-      .associate { outputFile ->
-        val portId = outputFile.fileName.toString()
-          .removePrefix(OUTPUT_FILE_PREFIX)
-          .removeSuffix(PARQUET_EXTENSION)
-
+    // Files in the folder that no writer of this attempt created: a reserved one fails the node, any other is ignored
+    nodeOutputPath.listDirectoryEntries()
+      .map { file -> file.fileName.toString() }
+      .filter { fileName -> fileName.startsWith(OUTPUT_FILE_PREFIX) && fileName.endsWith(PARQUET_EXTENSION) }
+      .map { fileName -> fileName.removePrefix(OUTPUT_FILE_PREFIX).removeSuffix(PARQUET_EXTENSION) }
+      .filter { portId -> portId !in writerPortIds }
+      .forEach { portId ->
         if (IContinuumNodeActivity.NodeOutputSystemPort.isSystemPort(portId)) {
           throw NodeRuntimeException(
             isRetriable = false,
@@ -765,13 +878,24 @@ class ContinuumNodeActivity(
               "such as \$error and \$variable."
           )
         }
+        LOGGER.warn(
+          "Node '$nodeId' left 'output.$portId.parquet' without creating a writer for it; it is not an output and " +
+            "is not uploaded. Write output ports through NodeOutputWriter.createOutputPortWriter."
+        )
+      }
 
-        val relativeFileKey = "$workflowRunId/$nodeId/$OUTPUT_FILE_PREFIX$portId$PARQUET_EXTENSION"
+    // Only the ports the node created a writer for in this attempt are outputs; their table spec always exists
+    return writerPortIds
+      .map { portId -> portId to nodeOutputPath.resolve("$OUTPUT_FILE_PREFIX$portId$PARQUET_EXTENSION") }
+      .filter { (_, outputFile) -> Files.exists(outputFile) }
+      .associate { (portId, outputFile) ->
+        // Upload into this attempt's execution folder and return the matching reference
+        val relativeFileKey = storageLayout.outputFileKey(nodeId = nodeId, portId = portId)
         uploadToS3(outputFile, relativeFileKey)
 
         portId to PortData(
           tableSpec = nodeOutputWriter.getTableSpec(portId),
-          data = "$REMOTE_DATA_PREFIX$relativeFileKey",
+          data = storageLayout.remoteReference(relativeKey = relativeFileKey),
           contentType = "application/parquet",
           status = PortDataStatus.SUCCESS
         )
@@ -780,19 +904,29 @@ class ContinuumNodeActivity(
 
   /**
    * Downloads a file from S3 to the local filesystem.
+   *
+   * The object is written to a unique temporary file next to [destination] and only moved onto [destination] once
+   * the download completed, so [destination] either does not exist or holds the whole object. A retried attempt
+   * that finds [destination] can therefore reuse it, and an interrupted download never leaves a truncated file there.
    */
   private fun downloadFromS3(s3Key: String, destination: Path) {
     val fullKey = "$cacheBucketBasePath/$s3Key"
-    val downloadTime = measureTimeMillis {
-      s3TransferManager.downloadFile(
-        DownloadFileRequest.builder()
-          .getObjectRequest(GetObjectRequest.builder().bucket(cacheBucketName).key(fullKey).build())
-          .destination(destination)
-          .addTransferListener(LoggingTransferListener.create())
-          .build()
-      ).completionFuture().get()
+    val temporaryFile = destination.resolveSibling("${destination.fileName}.${UUID.randomUUID()}.tmp")
+    try {
+      val downloadTime = measureTimeMillis {
+        s3TransferManager.downloadFile(
+          DownloadFileRequest.builder()
+            .getObjectRequest(GetObjectRequest.builder().bucket(cacheBucketName).key(fullKey).build())
+            .destination(temporaryFile)
+            .addTransferListener(LoggingTransferListener.create())
+            .build()
+        ).completionFuture().get()
+      }
+      Files.move(temporaryFile, destination, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
+      LOGGER.info("Downloaded '$destination' in ${downloadTime}ms")
+    } finally {
+      Files.deleteIfExists(temporaryFile)
     }
-    LOGGER.info("Downloaded '$destination' in ${downloadTime}ms")
   }
 
   /**

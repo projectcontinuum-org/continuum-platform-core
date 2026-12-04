@@ -188,15 +188,14 @@ services:
       - kafka3
     restart: unless-stopped
 
-  kafka-ui:
-    image: provectuslabs/kafka-ui:latest
+  redpanda-console:
+    image: docker.redpanda.com/redpandadata/console:v3.15.0
     ports:
       - "38082:8080"
     environment:
-      KAFKA_CLUSTERS_0_NAME: LOCAL_SPRING_CLOUD
-      KAFKA_CLUSTERS_0_BOOTSTRAPSERVERS: PLAINTEXT://kafka1:19092,PLAINTEXT://kafka2:19092,PLAINTEXT://kafka3:19092
-      KAFKA_CLUSTERS_0_PROPERTIES_SECURITY_PROTOCOL: PLAINTEXT
-      KAFKA_CLUSTERS_0_SCHEMAREGISTRY: http://schema-registry:8080
+      KAFKA_BROKERS: kafka1:19092,kafka2:19092,kafka3:19092
+      SCHEMAREGISTRY_ENABLED: "true"
+      SCHEMAREGISTRY_URLS: http://schema-registry:8080
     depends_on:
       - schema-registry
       - kafka1

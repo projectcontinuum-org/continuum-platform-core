@@ -12,7 +12,10 @@ import org.projectcontinuum.core.commons.validation.loop.LoopStructureRules
  * The one workflow checker: unique node keys, registered node ids, edge endpoints and port names, no self or duplicate
  * edges, exactly one edge per input port, no cycles (Kahn's algorithm) and each node's properties against the
  * registered schema. Node keys and port ids must not start with `$` (reserved for system keys such as `$error` and
- * `$variable`, see [NodeOutputSystemPort.isSystemPort]). Every problem is collected, not just the first, so a caller
+ * `$variable`, see [NodeOutputSystemPort.isSystemPort]), and every node key must follow [NodeIdRule] (1 to 64
+ * letters, digits or underscores), because it becomes a storage folder name on the worker. An edge that names a key
+ * breaking the rule either names a node that is already an error or a key that does not exist, so such a workflow is
+ * always invalid. Every problem is collected, not just the first, so a caller
  * can fix them all in one pass.
  *
  * Everything about a node comes from [descriptors], never from the submitted workflow. A client-sent

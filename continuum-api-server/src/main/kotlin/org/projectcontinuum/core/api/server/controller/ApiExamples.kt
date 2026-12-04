@@ -8,7 +8,6 @@ package org.projectcontinuum.core.api.server.controller
 object ApiExamples {
 
   const val WORKFLOW_ID = "6b1f0e4e-8f4a-4d8c-9d61-3c2b7f1a9e10"
-  const val RUN_ID = "0b7c6f0a-2a55-4f43-9a36-0c8f4d2b1e77"
   const val SCHEDULE_ID = "1d0f3c52-7a3b-4c8e-9d4f-2b6a8e1f0c3d"
   const val CREATE_TABLE_NODE = "org.projectcontinuum.feature.base.analytics.node.CreateTableNodeModel"
   const val TEXT_NORMALIZER_NODE = "org.projectcontinuum.feature.base.analytics.node.TextNormalizerNodeModel"
@@ -84,6 +83,69 @@ object ApiExamples {
       "message": "Node 'normalize' (org.projectcontinuum.feature.base.analytics.node.TextNormalizerNodeModel): property 'outputCol' is required.",
       "node": "normalize",
       "property": "outputCol"
+    }
+  ],
+  "warnings": []
+}"""
+
+  /** A start or schedule rejected because a node key is not a valid node id (letters, digits, `_`, 1 to 64). */
+  const val INVALID_NODE_ID_PROBLEM = """{
+  "type": "about:blank",
+  "title": "Invalid workflow",
+  "status": 400,
+  "detail": "Invalid workflow: 1 error(s). Node key '../escape' is not a valid node id: a node id must be 1 to 64 letters (A-Z, a-z), digits or underscores (pattern ^[A-Za-z0-9_]{1,64}${'$'}). Rename the node and update the edges that use it.",
+  "instance": "/api/v1/workflow",
+  "errors": [
+    {
+      "message": "Node key '../escape' is not a valid node id: a node id must be 1 to 64 letters (A-Z, a-z), digits or underscores (pattern ^[A-Za-z0-9_]{1,64}${'$'}). Rename the node and update the edges that use it.",
+      "node": "../escape"
+    }
+  ],
+  "warnings": []
+}"""
+
+  /** A body refused because a string or key holds a NUL character, which PostgreSQL cannot store. */
+  const val NUL_IN_BODY_PROBLEM = """{
+  "type": "about:blank",
+  "title": "Invalid request body",
+  "status": 400,
+  "detail": "The request body contains a NUL character (\\u0000) at '/nodes/1/data/properties/text'. NUL cannot be stored; remove it from every string value and object key.",
+  "instance": "/api/v1/workflow",
+  "pointer": "/nodes/1/data/properties/text",
+  "errors": [
+    {
+      "message": "The request body contains a NUL character (\\u0000) at '/nodes/1/data/properties/text'. NUL cannot be stored; remove it from every string value and object key."
+    }
+  ],
+  "warnings": []
+}"""
+
+  /** A body refused because its declared charset cannot decode it, so the NUL check cannot read it. */
+  const val UNDECODABLE_BODY_PROBLEM = """{
+  "type": "about:blank",
+  "title": "Invalid request body",
+  "status": 400,
+  "detail": "The request body is not valid text in its declared charset 'windows-1252'. Send the body in the charset named in Content-Type, preferably UTF-8.",
+  "instance": "/api/v1/workflow",
+  "errors": [
+    {
+      "message": "The request body is not valid text in its declared charset 'windows-1252'. Send the body in the charset named in Content-Type, preferably UTF-8."
+    }
+  ],
+  "warnings": []
+}"""
+
+  /** The task-queues body is a list of node ids, so a NUL is named by its index in that list. */
+  const val NUL_IN_TASK_QUEUES_BODY_PROBLEM = """{
+  "type": "about:blank",
+  "title": "Invalid request body",
+  "status": 400,
+  "detail": "The request body contains a NUL character (\\u0000) at '/1'. NUL cannot be stored; remove it from every string value and object key.",
+  "instance": "/api/v1/node-explorer/nodes/task-queues",
+  "pointer": "/1",
+  "errors": [
+    {
+      "message": "The request body contains a NUL character (\\u0000) at '/1'. NUL cannot be stored; remove it from every string value and object key."
     }
   ],
   "warnings": []

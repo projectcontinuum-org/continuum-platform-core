@@ -1,5 +1,6 @@
 package org.projectcontinuum.core.credentials.exception
 
+import org.projectcontinuum.core.credentials.util.JsonBodyCharsets
 import org.slf4j.LoggerFactory
 import org.springframework.dao.OptimisticLockingFailureException
 import org.springframework.http.HttpHeaders
@@ -7,6 +8,7 @@ import org.springframework.http.HttpStatus
 import org.springframework.http.HttpStatusCode
 import org.springframework.http.ProblemDetail
 import org.springframework.http.ResponseEntity
+import org.springframework.web.HttpMediaTypeNotSupportedException
 import org.springframework.web.bind.MethodArgumentNotValidException
 import org.springframework.web.bind.MissingRequestHeaderException
 import org.springframework.web.bind.ServletRequestBindingException
@@ -38,6 +40,12 @@ class GlobalExceptionHandler : ResponseEntityExceptionHandler() {
     /** Bean-validation failures, one `{field, message}` per violated constraint. */
     const val FIELD_ERRORS_PROPERTY = "fieldErrors"
 
+    /** JSON pointer (RFC 6901) of the place in the request body a problem refers to, e.g. `/data/password`. */
+    const val POINTER_PROPERTY = "pointer"
+
+    /** Title of the problem for a request body that cannot be stored as sent (a NUL character in it). */
+    const val INVALID_REQUEST_BODY_TITLE = "Invalid request body"
+
     fun problem(status: HttpStatus, detail: String): ProblemDetail =
       ProblemDetail.forStatusAndDetail(status, detail).also { it.setProperty(LEGACY_ERROR_PROPERTY, detail) }
   }
@@ -57,6 +65,28 @@ class GlobalExceptionHandler : ResponseEntityExceptionHandler() {
   @ExceptionHandler(CredentialDataValidationException::class)
   fun handleDataValidation(ex: CredentialDataValidationException): ResponseEntity<ProblemDetail> =
     respond(problem(status = HttpStatus.BAD_REQUEST, detail = ex.message ?: "Credential data validation failed"))
+
+  /**
+   * A NUL character somewhere in a JSON request body: 400 titled "Invalid request body". `detail` (and the legacy
+   * `error`) name the place, and `pointer` holds it as a JSON pointer. Neither contains the NUL or the value it was
+   * in, since that value may be a secret.
+   */
+  @ExceptionHandler(NulCharacterInBodyException::class)
+  fun handleNulInBody(ex: NulCharacterInBodyException): ResponseEntity<ProblemDetail> =
+    respond(
+      problem = invalidRequestBody(
+        detail = ex.message ?: "The request body contains a NUL character",
+        pointer = ex.location
+      )
+    )
+
+  /**
+   * A JSON body that its declared charset cannot decode, so the NUL check cannot read it: the same 400 "Invalid
+   * request body" as a NUL, without `pointer` and without any part of the body (which may hold a secret).
+   */
+  @ExceptionHandler(UndecodableRequestBodyException::class)
+  fun handleUndecodableBody(ex: UndecodableRequestBodyException): ResponseEntity<ProblemDetail> =
+    respond(problem = invalidRequestBody(detail = ex.message ?: "The request body cannot be decoded", pointer = null))
 
   @ExceptionHandler(EncryptionException::class)
   fun handleEncryptionError(ex: EncryptionException): ResponseEntity<ProblemDetail> {
@@ -109,6 +139,43 @@ class GlobalExceptionHandler : ResponseEntityExceptionHandler() {
     val detail = if (ex is MissingRequestHeaderException) ex.message else ex.body.detail ?: "Bad request"
     return ResponseEntity.status(status).headers(headers).body(problem(status = HttpStatus.valueOf(status.value()), detail = detail))
   }
+
+  /**
+   * Spring answers 415 "Could not parse Content-Type" before any body check when the `charset` parameter names a
+   * charset this JVM does not know (for example `charset=klingon`). That is a body the server cannot read, not an
+   * unsupported media type, so a JSON body (`application/json` or a `+json` type) gets the same 400 as an
+   * undecodable body. A non-JSON type with a bad charset (for example `text/plain;charset=klingon`) and every other
+   * unsupported content type keep Spring's 415.
+   */
+  override fun handleHttpMediaTypeNotSupported(
+    ex: HttpMediaTypeNotSupportedException,
+    headers: HttpHeaders,
+    status: HttpStatusCode,
+    request: WebRequest
+  ): ResponseEntity<Any>? {
+    // Only an unusable charset on a JSON type turns the 415 into a 400; the client's charset name is not echoed
+    val contentType = request.getHeader(HttpHeaders.CONTENT_TYPE)
+    if (JsonBodyCharsets.namesUnsupportedCharset(contentType = contentType)) {
+      val detail = UndecodableRequestBodyException(charset = null).message ?: "Unsupported charset"
+      return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(invalidRequestBody(detail = detail, pointer = null))
+    }
+    return super.handleHttpMediaTypeNotSupported(ex, headers, status, request)
+  }
+
+  /**
+   * The 400 for a request body refused before it is bound: title "Invalid request body", `detail` and the legacy
+   * `error`, plus `pointer` when there is one place to name.
+   *
+   * @param detail the message; it names at most the place in the body, never its content
+   * @param pointer the printable JSON pointer of the offending string or key, or null when there is no single place
+   */
+  private fun invalidRequestBody(detail: String, pointer: String?): ProblemDetail =
+    problem(status = HttpStatus.BAD_REQUEST, detail = detail).also {
+      it.title = INVALID_REQUEST_BODY_TITLE
+      if (pointer != null) {
+        it.setProperty(POINTER_PROPERTY, pointer)
+      }
+    }
 
   /** Spring MVC's own errors (malformed body, bad parameter type, 405, 415, ...) also get the legacy `error` property. */
   override fun createResponseEntity(

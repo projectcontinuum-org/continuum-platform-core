@@ -59,7 +59,9 @@ continuum.core:
     api-server-base-url: ${CONTINUUM_API_SERVER_BASE_URL:http://localhost:8080}
     credentials-server-base-url: ${CONTINUUM_CREDENTIALS_SERVER_BASE_URL:http://localhost:8083}
     node-task-queue: ${CONTINUUM_NODE_TASK_QUEUE}
-    cache-storage-path: ${CONTINUUM_CACHE_STORAGE_PATH:./.continuum-cache/workflow-data}
+    # Its own default folder, never the api-server's (./.continuum-cache/api-server/workflow-data): the worker writes
+    # and deletes node folders here, which the api-server must not serve from or prune.
+    cache-storage-path: ${CONTINUUM_CACHE_STORAGE_PATH:./.continuum-cache/worker/workflow-data}
     knime:
       executable-path: ${CONTINUUM_KNIME_EXECUTABLE_PATH:/opt/knime/knime}
       workflow-storage-path: ${CONTINUUM_KNIME_WORKFLOW_STORAGE_PATH:./.continuum-cache/knime-workflows}

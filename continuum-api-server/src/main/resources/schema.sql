@@ -32,18 +32,12 @@ CREATE INDEX IF NOT EXISTS ix_workflow_runs_schedule_id ON workflow_runs (schedu
 -- these queries scans the whole table, which grows with every run and cannot be pruned through the API.
 CREATE INDEX IF NOT EXISTS ix_workflow_runs_owned_by_created_at ON workflow_runs (owned_by, created_at DESC);
 
--- Temporal run id of the execution. Node outputs are stored under <run_id>/<node_id>/..., so this is the key that ties
--- a stored output back to its owner. Written by the message-bridge from the workflow update events; it differs from
--- workflow_id (the id the API returns).
-ALTER TABLE workflow_runs ADD COLUMN IF NOT EXISTS run_id VARCHAR(64);
-CREATE INDEX IF NOT EXISTS ix_workflow_runs_run_id ON workflow_runs (run_id) WHERE run_id IS NOT NULL;
-
--- Backfill runs that finished before run_id existed: their stored output paths look like
--- {remote}<run id>/<node id>/output.<port>.parquet. Only rows that still have no run_id are touched, so this is a
--- no-op on every start after the first.
-UPDATE workflow_runs
-SET run_id = (regexp_match(data::text, '\{remote\}([0-9a-fA-F-]{36})/'))[1]
-WHERE run_id IS NULL AND data::text LIKE '%{remote}%';
+-- Earlier 0.0.23 builds stored the id of each Temporal execution in an extra column (with an index) and read node
+-- outputs by it. Outputs are now stored and read by workflow_id, the primary key, so the column and its index are dropped. Both statements are
+-- no-ops on a database that never had them (0.0.22 and older) and on every start after the first, because this script
+-- runs at every start.
+DROP INDEX IF EXISTS ix_workflow_runs_run_id;
+ALTER TABLE workflow_runs DROP COLUMN IF EXISTS run_id;
 
 -- The message-bridge owns node_tree_entries (it creates and writes it). The node explorer lists only nodes whose
 -- registration has not expired, so every query here needs expires_at. This guarantees the column exists when the

@@ -88,7 +88,7 @@ class TimeBoxedConditionEvaluationRunner(
     private fun currentWorkflowContext(): String {
       if (!WorkflowUnsafe.isWorkflowThread()) return "outside a workflow"
       val info = Workflow.getInfo()
-      return "workflow '${info.workflowId}' (run '${info.runId}')"
+      return "workflow '${info.workflowId}'"
     }
   }
 

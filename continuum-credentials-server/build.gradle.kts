@@ -53,6 +53,10 @@ dependencies {
   testImplementation("org.jetbrains.kotlin:kotlin-test-junit5")
   testImplementation("org.mockito.kotlin:mockito-kotlin:5.3.1")
   testImplementation("com.h2database:h2")
+  // Real PostgreSQL for the checks H2 cannot make (jsonb and text reject a NUL character); same versions as the
+  // api-server and the message bridge
+  testImplementation("org.testcontainers:junit-jupiter:1.21.3")
+  testImplementation("org.testcontainers:postgresql:1.21.3")
   testRuntimeOnly("org.junit.platform:junit-platform-launcher")
 }
 

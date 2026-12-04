@@ -26,21 +26,33 @@ class NodeOutputController(
 ) {
 
   companion object {
+    /** Rule text of the node and output ids, which never contain `:`. */
     private const val ID_RULE = "Must match `^[A-Za-z0-9._-]{1,255}\$`, must not be `.` and must not contain `..`."
+
+    /**
+     * Rule text of the workflow id. It also allows `:`, because a run started by a schedule has a Temporal
+     * workflow id that ends in an RFC 3339 time.
+     */
+    private const val WORKFLOW_ID_RULE = "Must match `^[A-Za-z0-9._:-]{1,255}\$`, must not be `.` and must not " +
+      "contain `..`. The `:` is allowed because runs started by a schedule have ids that end in a time " +
+      "(`<scheduleId>-2026-11-22T01:00:00Z`)."
   }
 
   /**
-   * `runId` is the Temporal run id: the first segment of a stored output path (`{remote}<runId>/<nodeId>/...`),
-   * which is what the workbench sends. It is not the workflow id returned by `POST /api/v1/workflow`.
+   * Serves one page of a node output. `workflowId` is the id `POST /api/v1/workflow` returned for the run (also
+   * `workflowId` of the run record); node outputs are stored under it (`{remote}<workflowId>/<nodeId>/...`), and the
+   * output is located through the reference the run record stores for that node and port.
    */
-  @GetMapping("{runId}/nodes/{nodeId}/outputs/{outputId}")
+  @GetMapping("{workflowId}/nodes/{nodeId}/outputs/{outputId}")
   @Operation(
     operationId = "getNodeOutputPage",
     summary = "Read one page of a node output table",
     description = """
 Returns one page of rows of a table a node produced, for previews in the workbench. The ids come from the output's
-location in the run (`{remote}<runId>/<nodeId>/output.<outputId>.parquet`, see `data.nodeToOutputMap` of
-`GET /api/v1/workflow-runs/{workflowId}`).
+location in the run (`{remote}<workflowId>/<nodeId>/<executionFolder>/output.<outputId>.parquet`, see
+`data.nodeToOutputMap` of `GET /api/v1/workflow-runs/{workflowId}`). `workflowId` is the id `POST /api/v1/workflow`
+returned for the run. The execution folder is not part of the URL: the server reads it from the location the run
+stores for that node and port.
 
 The caller must own the run. On first access the Parquet file is downloaded from object storage into the server's
 cache; the page is then read from it. Read-only."""
@@ -63,19 +75,19 @@ cache; the page is then read from it. Read-only."""
       Content(
         mediaType = OpenApiConfig.PROBLEM_JSON,
         schema = Schema(ref = OpenApiConfig.PROBLEM_DETAIL_SCHEMA),
-        examples = [ExampleObject(value = """{"type":"about:blank","title":"Bad Request","status":400,"detail":"Invalid pageSize: must be between 1 and 1000","instance":"/api/v1/data/0b7c6f0a-2a55-4f43-9a36-0c8f4d2b1e77/nodes/normalize/outputs/data"}""")]
+        examples = [ExampleObject(value = """{"type":"about:blank","title":"Bad Request","status":400,"detail":"Invalid pageSize: must be between 1 and 1000","instance":"/api/v1/data/${ApiExamples.WORKFLOW_ID}/nodes/normalize/outputs/data"}""")]
       )
     ]
   )
   @ApiResponse(
     responseCode = "404",
-    description = "No run with this run id is owned by the caller (unknown and other tenants' runs are indistinguishable), " +
+    description = "No run with this workflow id is owned by the caller (unknown and other tenants' runs are indistinguishable), " +
       "or the run has no stored output for this node and port.",
     content = [
       Content(
         mediaType = OpenApiConfig.PROBLEM_JSON,
         schema = Schema(ref = OpenApiConfig.PROBLEM_DETAIL_SCHEMA),
-        examples = [ExampleObject(value = """{"type":"about:blank","title":"Not Found","status":404,"detail":"Workflow run not found","instance":"/api/v1/data/0b7c6f0a-2a55-4f43-9a36-0c8f4d2b1e77/nodes/normalize/outputs/data"}""")]
+        examples = [ExampleObject(value = """{"type":"about:blank","title":"Not Found","status":404,"detail":"Workflow run not found","instance":"/api/v1/data/${ApiExamples.WORKFLOW_ID}/nodes/normalize/outputs/data"}""")]
       )
     ]
   )
@@ -83,11 +95,12 @@ cache; the page is then read from it. Read-only."""
     @Parameter(hidden = true)
     @RequestHeader("x-continuum-user-id", required = false, defaultValue = "anonymous") ownedBy: String,
     @Parameter(
-      description = "Temporal **run id** of the run (`runId` of `GET /api/v1/workflow-runs/{workflowId}`, the first segment of the output location), not the workflow id. $ID_RULE",
-      example = ApiExamples.RUN_ID
+      description = "Workflow id of the run (returned by `POST /api/v1/workflow`, also `workflowId` of " +
+        "`GET /api/v1/workflow-runs/{workflowId}` and the first segment of the output location). $WORKFLOW_ID_RULE",
+      example = ApiExamples.WORKFLOW_ID
     )
     @PathVariable
-    runId: String,
+    workflowId: String,
     @Parameter(description = "Id of the node in the workflow. $ID_RULE", example = "normalize")
     @PathVariable
     nodeId: String,
@@ -107,7 +120,7 @@ cache; the page is then read from it. Read-only."""
   ): Page<List<CellDto>> {
     return nodeOutputService.getOutput(
       ownedBy = ownedBy,
-      runId = runId,
+      workflowId = workflowId,
       nodeId = nodeId,
       outputId = outputId,
       page = page,

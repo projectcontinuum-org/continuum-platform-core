@@ -251,9 +251,11 @@ CI checkouts that build modules use `actions/checkout` with `lfs: true` for the 
 
 ### Backend tests
 
-The message-bridge tests include PostgreSQL integration tests (the run-record upsert guard, the node registry upsert,
-the registration sync and the `schema.sql` migration), and the api-server tests include one for the node explorer
-queries (listing and search hide expired nodes). Docker must be available to run them; without Docker they are skipped:
+The message-bridge tests include PostgreSQL integration tests (the run-record upsert guard, which keeps the first final
+status of a run, the node registry upsert, the registration sync and the `schema.sql` migration), and the api-server
+tests include ones for the node explorer queries (listing and search hide expired nodes) and for the `workflow_runs`
+migration in `schema.sql` (it drops the run id column of earlier 0.0.23 builds). Docker must be available to run them;
+without Docker they are skipped:
 
 ```bash
 ./gradlew :continuum-message-bridge:test
@@ -317,6 +319,38 @@ upgrading. Upgrading to **0.0.23**:
 - **Every worker and the orchestration service must be 0.0.23: there is no mixed-version mode.** Every node now
   exports default flow variables, so every workflow carries the `$variable` key. A worker older than 0.0.23 tries to
   download that key from S3, so every node with an upstream node fails.
+- **Node output previews of older runs no longer open.** Node outputs are stored and read by the run's workflow id.
+  Outputs of runs made before 0.0.23, or by workers not rebuilt against 0.0.23, were stored under the Temporal run id:
+  their previews answer 404 and the workbench shows "Output not available". There is no migration; the old folders
+  stay in object storage as unreferenced data.
+- **Rebuild and redeploy every worker image against 0.0.23 together with the platform**, so new runs store their
+  outputs where the api-server reads them.
+- **Upgrade the api-server, and the workbench to 0.0.16, together with or before the workers.** Workers store every
+  output in a per-execution folder (`{remote}<workflowId>/<nodeId>/<executionFolder>/output.<port>.parquet`), which an
+  api-server or workbench from an earlier 0.0.23 build cannot read. Object storage keeps one copy per attempt and loop
+  iteration (nothing deletes them); add a bucket lifecycle rule if you wish.
+- **Upgrade the message bridge together with the api-server.** A bridge built from an earlier 0.0.23 snapshot writes a
+  run id column that the new api-server drops on start, and an api-server pod from such a snapshot still reads it. Do
+  not run api-server or bridge pods from earlier 0.0.23 snapshots next to 0.0.23 ones. Those snapshots were never
+  released, so this only concerns development and test environments that ran them.
+- **A cancelled run that is then terminated stays `CANCELLED`** in its run record (the first final status wins),
+  although Temporal shows it as terminated.
+- **Breaking for hand-written workflows: node ids must be 1 to 64 letters, digits or underscores**
+  (`^[A-Za-z0-9_]{1,64}$`). `POST /api/v1/workflow` and schedule creation answer 400 (problem detail naming the id
+  and the rule) for any other node id, before anything is saved or started; `/workflow/validate` reports it. Workers
+  refuse such a node with a non-retriable error before touching any file, as a second layer, so a node can no longer
+  write outside the worker's cache folder. Workbench workflows (numeric node keys) are unaffected; rename keys such as
+  `skip-me`, `src-x` or `node.1` in hand-written workflows.
+- **A NUL character (`\u0000`) anywhere in an api-server JSON request body is now a 400** problem detail naming its
+  place (it was a 500, because PostgreSQL `jsonb` cannot store it). Nothing is saved or started. The body is read in
+  the charset its `Content-Type` declares (UTF-8 by default), and a body that charset cannot decode, or an unknown
+  charset name, is the same 400 "Invalid request body".
+- **The credentials server refuses a NUL character the same way.** A NUL in any string or key of a credential or
+  credential-type body (data keys and values, name, description, schema, UI schema) is a 400 problem detail with
+  `pointer` naming its place, never the value. It was a 500, or, for a NUL inside a credential value, silently stored
+  encrypted and handed to the node that uses the secret. Nothing is stored. The platform has no production deployment
+  yet, so there is nothing to migrate; a NUL value saved by an earlier build in a development or test database keeps
+  that value.
 
 Details: [`release_notes/RELEASE_NOTES_v0.0.23.md`](release_notes/RELEASE_NOTES_v0.0.23.md#upgrade-notes).
 

@@ -38,11 +38,16 @@ class WorkflowController(
 Starts one run of a complete workflow (the content of a `.cwf` file), owned by the caller. The workbench calls this
 when the user runs the open workflow.
 
-The workflow is first checked exactly like `POST /api/v1/workflow/validate`: unique node ids, every `data.nodeModel`
+The workflow is first checked exactly like `POST /api/v1/workflow/validate`: unique node ids, every node id 1 to 64
+letters, digits or underscores (`^[A-Za-z0-9_]{1,64}${'$'}`; the workbench's numeric ids qualify), every `data.nodeModel`
 registered, edge endpoints and ports, no self or duplicate edges, one edge per input port, no cycles, and every node's
 `properties` against the **registered** properties schema (the `propertiesSchema`, `inputs` and `outputs` in the body
 are ignored), and the workflow `name` must be a valid URI path (it becomes the run's `workflowUri`). An invalid workflow is rejected with every problem listed, and nothing is stored or started. A node type
 whose worker has not registered yet is an error: retry once the worker is up.
+
+A body with a NUL character (`\u0000`) in any string value or object key (node properties, ids, names, nested
+values) is rejected with 400 before it is read, because PostgreSQL cannot store it. This applies to every JSON body of
+this API.
 
 On success the run is recorded (`PENDING`) and a Temporal workflow is started; the response returns its workflow id.
 Status then streams over MQTT (`continuum/workflow/execution/{workflowId}/update`) and is mirrored into
@@ -60,8 +65,8 @@ Status then streams over MQTT (`continuum/workflow/execution/{workflowId}/update
   )
   @ApiResponse(
     responseCode = "400",
-    description = "The workflow is invalid (`errors` lists every problem), or the body is malformed.",
-    content = [Content(mediaType = OpenApiConfig.PROBLEM_JSON, schema = Schema(ref = OpenApiConfig.WORKFLOW_VALIDATION_PROBLEM_SCHEMA), examples = [ExampleObject(value = ApiExamples.INVALID_WORKFLOW_PROBLEM)])]
+    description = "The workflow is invalid (`errors` lists every problem, for example a node id outside `^[A-Za-z0-9_]{1,64}\$`, which names the id), the body contains a NUL character anywhere (title `Invalid request body`, `pointer` names the place, `errors` has one entry), the body cannot be decoded with the charset its `Content-Type` declares, or its `Content-Type` names an unknown charset (title `Invalid request body`, no `pointer`), or the body is malformed (title `Bad Request`, detail `Failed to read request`, `errors` has one entry with that text).",
+    content = [Content(mediaType = OpenApiConfig.PROBLEM_JSON, schema = Schema(ref = OpenApiConfig.WORKFLOW_VALIDATION_PROBLEM_SCHEMA), examples = [ExampleObject(name = "invalidProperties", summary = "A required property is missing", value = ApiExamples.INVALID_WORKFLOW_PROBLEM), ExampleObject(name = "invalidNodeId", summary = "A node key is not a valid node id", value = ApiExamples.INVALID_NODE_ID_PROBLEM), ExampleObject(name = "nulCharacter", summary = "A string or key in the body contains NUL", value = ApiExamples.NUL_IN_BODY_PROBLEM), ExampleObject(name = "undecodableBody", summary = "The body is not valid text in its declared charset", value = ApiExamples.UNDECODABLE_BODY_PROBLEM)])]
   )
   fun startWorkflow(
     @Parameter(hidden = true)
@@ -97,6 +102,11 @@ Read-only and idempotent (the result follows the registry, which changes when wo
     responseCode = "200",
     description = "The verdict.",
     content = [Content(mediaType = "application/json", schema = Schema(implementation = WorkflowValidationResponse::class), examples = [ExampleObject(name = "invalid", value = ApiExamples.VALIDATION_RESPONSE_INVALID)])]
+  )
+  @ApiResponse(
+    responseCode = "400",
+    description = "The body is malformed (title `Bad Request`, detail `Failed to read request`, `errors` has one entry with that text), contains a NUL character anywhere (title `Invalid request body`, `pointer` names the place, `errors` has one entry), or cannot be decoded with the charset its `Content-Type` declares, or its `Content-Type` names an unknown charset (title `Invalid request body`, no `pointer`), exactly as on start. An invalid workflow is not a 400 here: it is a 200 with `valid: false`.",
+    content = [Content(mediaType = OpenApiConfig.PROBLEM_JSON, schema = Schema(ref = OpenApiConfig.WORKFLOW_VALIDATION_PROBLEM_SCHEMA), examples = [ExampleObject(name = "nulCharacter", summary = "A string or key in the body contains NUL", value = ApiExamples.NUL_IN_BODY_PROBLEM), ExampleObject(name = "undecodableBody", summary = "The body is not valid text in its declared charset", value = ApiExamples.UNDECODABLE_BODY_PROBLEM)])]
   )
   fun validateWorkflow(
     @Parameter(hidden = true)
@@ -142,8 +152,9 @@ sent. Repeating it on a running workflow signals again; on a finished one it is 
 Stops one of the caller's runs without waiting for its nodes. The run is signalled at once (it reports `TERMINATED`),
 and 5 seconds later Temporal terminates it with `reason` (default "Terminated via API"); no code of the run executes
 after that. Once Temporal has terminated it, the run record says `TERMINATED`, with `updatedAt` as the end time, also
-for a stuck run that could not handle the signal. A run that ended on its own within the 5 seconds keeps its status.
-Prefer `cancel` unless the run is stuck. On a finished run it is a 404."""
+for a stuck run that could not handle the signal. The first final status wins: a run that ended on its own within the
+5 seconds keeps its status, and a run that was cancelled before stays `CANCELLED` in its record although Temporal
+terminates it. Prefer `cancel` unless the run is stuck. On a finished run it is a 404."""
   )
   @ApiResponse(responseCode = "204", description = "Termination requested.")
   @ApiResponse(

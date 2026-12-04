@@ -183,6 +183,44 @@ class WorkflowScheduleServiceTest {
   }
 
   @Test
+  fun `createSchedule rejects a node key outside the node id rule before any Temporal or DB interaction`() {
+    // Given a registered node whose key is a path, which would become a storage folder on every scheduled run
+    whenever(methodCall = nodeExplorerService.getNodeMetadata(nodeId = "org.test.Source")).thenReturn(
+      ContinuumWorkflowModel.NodeData(title = "Source", description = "", nodeModel = "org.test.Source")
+    )
+    val pathKeyedNode = ContinuumWorkflowModel.Node(
+      id = "../escape",
+      type = "process",
+      position = ContinuumWorkflowModel.Position(x = 0.0, y = 0.0),
+      width = 100,
+      height = 100,
+      selected = false,
+      data = ContinuumWorkflowModel.NodeData(title = "Source", description = "", nodeModel = "org.test.Source")
+    )
+    val workflow = ContinuumWorkflowModel(id = "wf-path-key", name = "Path key", nodes = listOf(pathKeyedNode))
+
+    // When the schedule is created
+    val exception = assertThrows<WorkflowValidationException> {
+      service.createSchedule(
+        request = CreateWorkflowScheduleRequest(
+          name = "Path key",
+          cronExpression = "0 * * * *",
+          continuumWorkflowModel = workflow
+        ),
+        ownedBy = ownedBy
+      )
+    }
+
+    // Then the same validation as a start rejects the key, and neither Temporal nor the database is touched
+    assertTrue(
+      actual = exception.errors.any { issue -> issue.node == "../escape" && issue.message.contains(other = "is not a valid node id") },
+      message = exception.errors.toString()
+    )
+    verify(mock = scheduleClient, mode = never()).createSchedule(any(), any(), any())
+    verify(mock = workflowScheduleRepository, mode = never()).save(any())
+  }
+
+  @Test
   fun `createSchedule rejects cycles and invalid edge ports before any Temporal or DB interaction`() {
     val descriptor = ContinuumWorkflowModel.NodeData(
       title = "Node",

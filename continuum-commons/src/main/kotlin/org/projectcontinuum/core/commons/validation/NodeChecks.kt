@@ -6,7 +6,8 @@ import org.projectcontinuum.core.commons.model.ContinuumWorkflowModel
 internal class CheckedNodes(val resolvedNodes: Map<String, ResolvedNode>, val issues: RuleIssues)
 
 /**
- * The per-node checks of [WorkflowValidator]: a non-empty unique key that does not use the system prefix, a nodeId
+ * The per-node checks of [WorkflowValidator]: a non-empty unique key that does not use the system prefix and follows
+ * [NodeIdRule] (letters, digits and underscores, 1 to 64 characters), a nodeId
  * that is registered, no reserved port ids in the registered definition (or in the submitted one, in
  * [ValidationMode.RUN]), a warning when the submitted definition differs from the registered one, and the properties
  * against the registered schema.
@@ -28,8 +29,10 @@ internal class NodeChecks(private val descriptors: NodeDescriptorSource, private
 
   private fun checkNode(index: Int, node: GraphNode) {
     val key = acceptedKey(index = index, node = node) ?: return
-    // A reserved key is still accepted, so its edges do not also report "does not exist".
-    ReservedIdRules.nodeKeyIssue(key = key)?.let { issue -> errors += issue }
+    // A reserved or malformed key is still accepted, so its edges do not also report "does not exist"; the node's
+    // own error already makes the workflow invalid. A reserved key gets only the more specific reserved-prefix error.
+    val keyIssue = ReservedIdRules.nodeKeyIssue(key = key) ?: NodeKeyFormatRule.issue(key = key)
+    keyIssue?.let { issue -> errors += issue }
     val nodeId = node.nodeId
     if (nodeId.isNullOrBlank()) {
       errors += WorkflowIssue(message = "Node '$key' needs a nodeId.", node = key)

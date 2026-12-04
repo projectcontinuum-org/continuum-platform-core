@@ -23,6 +23,9 @@ class NodeOutputWriter(
     return outputPortWriter[portId]?.getTableSpec() ?: throw RuntimeException("No table spec for port $portId")
   }
 
+  /** The output port ids a writer was created for in this attempt, in creation order. Only these are outputs. */
+  fun getPortIds(): Set<String> = outputPortWriter.keys.toSet()
+
   /** Number of rows written to output port [portId], or null when no writer was created for it. */
   fun getRowCount(portId: String): Long? = outputPortWriter[portId]?.getRowCount()
 

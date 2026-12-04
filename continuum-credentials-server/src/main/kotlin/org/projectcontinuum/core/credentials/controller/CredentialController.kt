@@ -55,14 +55,16 @@ second create with the same name is a 409."""
   )
   @ApiResponse(
     responseCode = "400",
-    description = "A field is invalid (`fieldErrors` lists each one), `data` does not match the type's schema, or the body is malformed.",
+    description = "A field is invalid (`fieldErrors` lists each one), `data` does not match the type's schema, or the body is malformed. " +
+      CredentialApiExamples.NUL_IN_BODY_DESCRIPTION,
     content = [
       Content(
         mediaType = OpenApiConfig.PROBLEM_JSON,
         schema = Schema(ref = OpenApiConfig.PROBLEM_DETAIL_SCHEMA),
         examples = [
           ExampleObject(name = "invalidField", value = CredentialApiExamples.VALIDATION_PROBLEM),
-          ExampleObject(name = "schemaMismatch", value = CredentialApiExamples.SCHEMA_PROBLEM)
+          ExampleObject(name = "schemaMismatch", value = CredentialApiExamples.SCHEMA_PROBLEM),
+          ExampleObject(name = "nulCharacter", value = CredentialApiExamples.NUL_IN_BODY_PROBLEM)
         ]
       )
     ]
@@ -198,8 +200,18 @@ schema. A null `description` keeps the current one. Idempotent for the same body
   @ApiResponse(responseCode = "200", description = "Updated.", content = [Content(mediaType = "application/json", schema = Schema(implementation = CredentialResponse::class))])
   @ApiResponse(
     responseCode = "400",
-    description = "A field is invalid, `data` does not match the type's schema, or the body is malformed.",
-    content = [Content(mediaType = OpenApiConfig.PROBLEM_JSON, schema = Schema(ref = OpenApiConfig.PROBLEM_DETAIL_SCHEMA), examples = [ExampleObject(value = CredentialApiExamples.SCHEMA_PROBLEM)])]
+    description = "A field is invalid, `data` does not match the type's schema, or the body is malformed. " +
+      CredentialApiExamples.NUL_IN_BODY_DESCRIPTION,
+    content = [
+      Content(
+        mediaType = OpenApiConfig.PROBLEM_JSON,
+        schema = Schema(ref = OpenApiConfig.PROBLEM_DETAIL_SCHEMA),
+        examples = [
+          ExampleObject(name = "schemaMismatch", value = CredentialApiExamples.SCHEMA_PROBLEM),
+          ExampleObject(name = "nulCharacter", value = CredentialApiExamples.NUL_IN_BODY_PROBLEM)
+        ]
+      )
+    ]
   )
   @ApiResponse(
     responseCode = "404",

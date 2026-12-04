@@ -17,6 +17,12 @@ import software.amazon.awssdk.services.s3.model.S3Exception
 import software.amazon.awssdk.transfer.s3.S3TransferManager
 import software.amazon.awssdk.transfer.s3.model.DownloadFileRequest
 import java.io.File
+import java.nio.file.Files
+import java.nio.file.Path
+import java.nio.file.StandardCopyOption
+import java.nio.file.attribute.FileTime
+import java.time.Instant
+import java.util.UUID
 import java.util.concurrent.CompletionException
 
 @Repository
@@ -39,21 +45,8 @@ class NodeOutputRepository(
     /** Largest page a client may request; larger values are rejected with 400. */
     const val MAX_PAGE_SIZE = 1000
 
-    /**
-     * Allow-list for the run id (Temporal run UUID), node id (React Flow / MCP node key) and output port id.
-     * These become path segments of both the local cache file and the S3 key, so path separators, quotes,
-     * whitespace and shell/SQL metacharacters are all rejected.
-     */
-    private val ID_PATTERN = Regex("^[A-Za-z0-9._-]{1,255}$")
-
     private const val COUNT_SQL = "SELECT COUNT(*) AS total FROM read_parquet(?)"
     private const val PAGE_SQL = "SELECT * FROM read_parquet(?) LIMIT ? OFFSET ?"
-
-    fun validateId(name: String, value: String) {
-      if (!ID_PATTERN.matches(value) || value == "." || value.contains("..")) {
-        throw InvalidRequestException("Invalid $name: must match ${ID_PATTERN.pattern} and must not contain '..'")
-      }
-    }
 
     /** True when the download failed because the object does not exist (S3 `NoSuchKey` or a plain 404). */
     fun isMissingObject(failure: Throwable): Boolean =
@@ -71,19 +64,49 @@ class NodeOutputRepository(
     }
   }
 
+  /**
+   * Reads one page of the output of node [nodeId], port [outputId], of the run with workflow id [workflowId].
+   * Outputs are stored under the workflow id, the same id `POST /api/v1/workflow` returns:
+   * `<workflowId>/<nodeId>/<executionFolder>/output.<outputId>.<ext>`. The caller must have checked ownership first
+   * and takes [executionFolder] from the run record's stored reference.
+   *
+   * [cacheable] is true only when the run reached a final status. The cache file is never revalidated, and a run that
+   * is still going may yet store a newer reference, so until then the output is downloaded fresh for this request and
+   * the file is deleted after the read, instead of being kept in the shared cache.
+   *
+   * @param executionFolder The execution folder named by the stored reference.
+   */
   fun getOutput(
-    runId: String,
+    workflowId: String,
     nodeId: String,
     outputId: String,
     page: Int = 0,
-    pageSize: Int = 100
+    pageSize: Int = 100,
+    cacheable: Boolean = true,
+    executionFolder: String
   ): Page<List<CellDto>> {
-    validatePaging(page, pageSize)
+    // Validate the paging before anything is located or downloaded
+    validatePaging(page = page, pageSize = pageSize)
+    // Resolve the Parquet file: the shared cache file, or a private fresh download for a run that is not final
     val localFile = getCachedOutputFile(
-      runId = runId,
+      workflowId = workflowId,
       nodeId = nodeId,
-      outputId = outputId
+      outputId = outputId,
+      cacheable = cacheable,
+      executionFolder = executionFolder
     )
+    try {
+      return readPage(file = localFile, page = page, pageSize = pageSize)
+    } finally {
+      if (!cacheable) {
+        Files.deleteIfExists(localFile.toPath())
+      }
+    }
+  }
+
+  /** Reads page [page] of [pageSize] rows from the Parquet [file] through DuckDB. */
+  private fun readPage(file: File, page: Int, pageSize: Int): Page<List<CellDto>> {
+    val localFile = file
     // The path is passed as a bound parameter (DuckDB JDBC supports `read_parquet(?)`), never interpolated
     // into SQL: the connection has httpfs loaded, so SQL injection here would reach the network and filesystem.
     val filePath = localFile.path
@@ -146,26 +169,53 @@ class NodeOutputRepository(
 
   /**
    * Validates the ids, resolves the local cache file for the output (downloading it from S3 on a cache miss)
-   * and returns it. Throws [InvalidRequestException] for ids that fail the allow-list or would resolve
-   * outside [cacheDirectoryBasePath].
+   * and returns it. The S3 key is `<bucket-base-path>/<workflowId>/<nodeId>/<executionFolder>/output.<outputId>.<ext>`
+   * and the cache file `<cache-directory>/<workflowId>/<nodeId>/<executionFolder>/output.<outputId>.<ext>`, the layout
+   * the worker writes. Because the execution folder is part of the cache path, two executions of the same node never
+   * share a cache file. Throws [InvalidRequestException] for ids that fail [NodeOutputIdRules] or would resolve outside
+   * [cacheDirectoryBasePath].
+   *
+   * When [cacheable] is false the shared cache file is neither read nor written: the object is downloaded to a file
+   * unique to this request, which is returned and which the caller deletes after use.
    */
   fun getCachedOutputFile(
-    runId: String,
+    workflowId: String,
     nodeId: String,
-    outputId: String
+    outputId: String,
+    cacheable: Boolean = true,
+    executionFolder: String
   ): File {
-    validateId("runId", runId)
-    validateId("nodeId", nodeId)
-    validateId("outputId", outputId)
+    // Validate every id against its allow-list before it is used in a path
+    NodeOutputIdRules.validateWorkflowId(value = workflowId)
+    NodeOutputIdRules.validatePathId(name = "nodeId", value = nodeId)
+    NodeOutputIdRules.validatePathId(name = "outputId", value = outputId)
+    NodeOutputIdRules.validatePathId(name = "executionFolder", value = executionFolder)
 
+    // Build the S3 key and the local cache file from the same segments
     val fileName = "output.$outputId.$dataFileExtension"
-    val bucketKey = "$s3BucketBasePath/$runId/$nodeId/$fileName"
+    val pathSegments = listOf(workflowId, nodeId, executionFolder, fileName)
+    val bucketKey = "$s3BucketBasePath/${pathSegments.joinToString(separator = "/")}"
     val cacheBaseDir = File(cacheDirectoryBasePath).canonicalFile
-    val localCacheFile = File(cacheBaseDir, listOf(runId, nodeId, fileName).joinToString(File.separator))
+    val localCacheFile = File(cacheBaseDir, pathSegments.joinToString(separator = File.separator))
       .canonicalFile
     // Defence in depth on top of the allow-list: the resolved file must stay under the cache base dir.
     if (!localCacheFile.toPath().startsWith(cacheBaseDir.toPath())) {
       throw InvalidRequestException("Invalid output path")
+    }
+
+    // A run that is not final is always downloaded, into a file only this request uses
+    if (!cacheable) {
+      localCacheFile.parentFile?.mkdirs()
+      val privateFile = localCacheFile.toPath()
+        .resolveSibling("${localCacheFile.name}.${UUID.randomUUID()}.fresh")
+      try {
+        downloadOutput(bucketKey = bucketKey, destination = privateFile)
+      } catch (e: Throwable) {
+        Files.deleteIfExists(privateFile)
+        throw e
+      }
+      LOGGER.debug("Read S3 object {} fresh into {} (run not final)", bucketKey, privateFile)
+      return privateFile.toFile()
     }
 
     // Check if the file exists locally
@@ -177,33 +227,56 @@ class NodeOutputRepository(
         parentDir.mkdirs()
       }
 
+      // Download to a temporary file unique to this request and move it into place only once it is complete, so a
+      // concurrent reader never sees a half-written cache file and a failed download never deletes another reader's.
+      val temporaryFile = localCacheFile.toPath()
+        .resolveSibling("${localCacheFile.name}.${UUID.randomUUID()}.tmp")
       LOGGER.debug("Downloading file from S3: {} to {}", bucketKey, localCacheFile)
       try {
-        s3TransferManager
-          .downloadFile(
-            DownloadFileRequest.builder()
-              .getObjectRequest(
-                GetObjectRequest.builder()
-                  .bucket(s3BucketName)
-                  .key(bucketKey)
-                  .build()
-              )
-              .destination(localCacheFile.toPath())
-              .build()
-          )
-          .completionFuture()
-          .join()
-      } catch (e: CompletionException) {
-        // A partial or empty file must not be served as a cached output on the next request.
-        localCacheFile.delete()
-        if (isMissingObject(e)) {
-          throw ResourceNotFoundException("Node output not found")
-        }
-        throw e
+        downloadOutput(bucketKey = bucketKey, destination = temporaryFile)
+        Files.move(
+          temporaryFile,
+          localCacheFile.toPath(),
+          StandardCopyOption.ATOMIC_MOVE,
+          StandardCopyOption.REPLACE_EXISTING
+        )
+      } finally {
+        // Only this request's own partial download is removed; the shared cache file is never touched here.
+        Files.deleteIfExists(temporaryFile)
       }
     }
 
+    // Mark the file as used, so the cache pruner measures its age from the last read, not from the download
+    runCatching { Files.setLastModifiedTime(localCacheFile.toPath(), FileTime.from(Instant.now())) }
     LOGGER.debug("Using local cache file: {} for S3 object: {}", localCacheFile, bucketKey)
     return localCacheFile
+  }
+
+  /**
+   * Downloads [bucketKey] to [destination]. A missing object is a [ResourceNotFoundException]; any other storage
+   * failure is rethrown as the [CompletionException] the transfer manager reported.
+   */
+  private fun downloadOutput(bucketKey: String, destination: Path) {
+    try {
+      s3TransferManager
+        .downloadFile(
+          DownloadFileRequest.builder()
+            .getObjectRequest(
+              GetObjectRequest.builder()
+                .bucket(s3BucketName)
+                .key(bucketKey)
+                .build()
+            )
+            .destination(destination)
+            .build()
+        )
+        .completionFuture()
+        .join()
+    } catch (e: CompletionException) {
+      if (isMissingObject(e)) {
+        throw ResourceNotFoundException("Node output not found")
+      }
+      throw e
+    }
   }
 }
