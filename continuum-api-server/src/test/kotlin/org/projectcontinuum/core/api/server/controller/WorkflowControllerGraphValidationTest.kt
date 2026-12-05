@@ -129,7 +129,7 @@ class WorkflowControllerGraphValidationTest {
   """.trimIndent()
 
   private fun workflow(nodes: List<String>, edges: List<String>) =
-    """{"id": "wf-1", "name": "/systest/wf.cwf", "nodes": [${nodes.joinToString(",")}], "edges": [${edges.joinToString(",")}]}"""
+    """{"version": 1, "name": "/systest/wf.cwf", "nodes": [${nodes.joinToString(",")}], "edges": [${edges.joinToString(",")}]}"""
 
   private fun startWorkflow(body: String) =
     mockMvc.perform(post("/api/v1/workflow").contentType(MediaType.APPLICATION_JSON).content(body))
@@ -354,33 +354,33 @@ class WorkflowControllerGraphValidationTest {
     verify(mock = workflowRunRepository, mode = never()).save(any<WorkflowRunEntity>())
   }
 
-  /** A valid one-node workflow with [propertiesJson] as the node's properties and [workflowId] as its id. */
-  private fun workflowWith(propertiesJson: String = """{"width": 1}""", workflowId: String = "wf-1", edgeId: String? = null): String {
+  /** A valid two-node workflow with [propertiesJson] as the second node's properties and [workflowName] as its name. */
+  private fun workflowWith(propertiesJson: String = """{"width": 1}""", workflowName: String = "/systest/wf.cwf", edgeId: String? = null): String {
     val nodes = listOf(node(id = "s", model = "org.test.Source"), node(id = "a", model = "org.test.Step", properties = propertiesJson))
     val edgeJson = """{"id": "${edgeId ?: "s-out-a-in"}", "source": "s", "sourceHandle": "out", "target": "a", "targetHandle": "in"}"""
-    return """{"id": "$workflowId", "name": "/systest/wf.cwf", "nodes": [${nodes.joinToString(separator = ",")}], "edges": [$edgeJson]}"""
+    return """{"version": 1, "name": "$workflowName", "nodes": [${nodes.joinToString(separator = ",")}], "edges": [$edgeJson]}"""
   }
 
   @ParameterizedTest
   @CsvSource(
     delimiter = '|',
     value = [
-      "property value         | {\"width\": 1, \"text\": \"a\\u0000b\"} | wf-1          | s-out-a-in    | /nodes/1/data/properties/text",
-      "nested property value  | {\"width\": 1, \"o\": {\"l\": [\"x\\u0000\"]}} | wf-1 | s-out-a-in | /nodes/1/data/properties/o/l/0",
-      "property key           | {\"width\": 1, \"k\\u0000\": 1} | wf-1                    | s-out-a-in    | /nodes/1/data/properties/k\\u0000",
-      "workflow id            | {\"width\": 1}                     | wf\\u00001              | s-out-a-in    | /id",
-      "edge id                | {\"width\": 1}                     | wf-1                    | e\\u0000      | /edges/0/id"
+      "property value         | {\"width\": 1, \"text\": \"a\\u0000b\"} | /systest/wf.cwf | s-out-a-in    | /nodes/1/data/properties/text",
+      "nested property value  | {\"width\": 1, \"o\": {\"l\": [\"x\\u0000\"]}} | /systest/wf.cwf | s-out-a-in | /nodes/1/data/properties/o/l/0",
+      "property key           | {\"width\": 1, \"k\\u0000\": 1} | /systest/wf.cwf         | s-out-a-in    | /nodes/1/data/properties/k\\u0000",
+      "workflow name          | {\"width\": 1}                     | wf\\u0000.cwf           | s-out-a-in    | /name",
+      "edge id                | {\"width\": 1}                     | /systest/wf.cwf         | e\\u0000      | /edges/0/id"
     ]
   )
   fun `a NUL anywhere in the start body is 400 before anything is saved or started`(
     place: String,
     propertiesJson: String,
-    workflowId: String,
+    workflowName: String,
     edgeId: String,
     expectedPointer: String
   ) {
     // Given an otherwise valid workflow with a NUL in one place (named by the first column)
-    val body = workflowWith(propertiesJson = propertiesJson, workflowId = workflowId, edgeId = edgeId)
+    val body = workflowWith(propertiesJson = propertiesJson, workflowName = workflowName, edgeId = edgeId)
 
     // When it is started, then the answer is a 400 problem detail pointing at that place
     startWorkflow(body = body)
@@ -525,7 +525,7 @@ class WorkflowControllerGraphValidationTest {
   @Test
   fun `a malformed start body is 400 with the refused-body shape and does not echo the body`() {
     // Given a start body that is not valid JSON and carries a recognisable marker
-    val response = startWorkflow(body = """{"id": "wf-1", "name": SECRET_MARK""")
+    val response = startWorkflow(body = """{"version": 1, "name": SECRET_MARK""")
       // Then Spring's malformed-body 400 carries the documented errors and warnings lists
       .andExpect(status().isBadRequest)
       .andExpect(header().string("Content-Type", containsString("application/problem+json")))

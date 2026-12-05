@@ -1,5 +1,5 @@
 {
-    "id": "b2c1f1db1fb766824f5d2ca4321a368d0d266c55fabad3acc2c30052d0326f1c",
+    "version": 1,
     "name": "/test-workflows/test-1.cwf",
     "active": false,
     "nodes": [

@@ -12,6 +12,7 @@ import org.mockito.kotlin.whenever
 import org.projectcontinuum.core.api.server.entity.jpa.WorkflowScheduleEntity
 import org.projectcontinuum.core.api.server.repository.jpa.WorkflowScheduleRepository
 import org.projectcontinuum.core.commons.model.ContinuumWorkflowModel
+import org.projectcontinuum.core.commons.model.WORKFLOW_SUPPORTED_VERSION_MAX
 import org.springframework.data.domain.PageImpl
 import org.springframework.data.domain.PageRequest
 import org.springframework.data.domain.Pageable
@@ -50,7 +51,7 @@ class ScheduleValidationServiceTest {
 
   private fun schedule(name: String, vararg nodes: ContinuumWorkflowModel.Node) = WorkflowScheduleEntity(
     scheduleId = UUID.randomUUID(), name = name, ownedBy = "alice", cronExpression = "0 * * * *",
-    workflow = ContinuumWorkflowModel(id = "wf-$name", name = name, nodes = nodes.toList())
+    workflow = ContinuumWorkflowModel(version = WORKFLOW_SUPPORTED_VERSION_MAX, name = name, nodes = nodes.toList())
   )
 
   /** The repository returns [schedules] in pages of [ScheduleValidationService.PAGE_SIZE]. */

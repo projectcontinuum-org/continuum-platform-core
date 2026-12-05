@@ -1,5 +1,5 @@
 {
-    "id": "diamond-4node-test-workflow",
+    "version": 1,
     "name": "/test-workflows/diamond-4node.cwf",
     "active": false,
     "nodes": [

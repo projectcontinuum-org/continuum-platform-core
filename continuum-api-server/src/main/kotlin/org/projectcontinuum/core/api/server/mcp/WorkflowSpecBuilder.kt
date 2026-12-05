@@ -3,8 +3,8 @@ package org.projectcontinuum.core.api.server.mcp
 import org.projectcontinuum.core.api.server.service.NodeExplorerService
 import org.projectcontinuum.core.commons.model.ContinuumWorkflowModel
 import org.projectcontinuum.core.commons.model.LoopNode
+import org.projectcontinuum.core.commons.model.WORKFLOW_SUPPORTED_VERSION_MAX
 import org.springframework.stereotype.Component
-import java.security.SecureRandom
 
 /**
  * Turns a compact workflow spec into a complete ContinuumWorkflowModel, the content of a .cwf file. The spec is checked
@@ -24,16 +24,10 @@ class WorkflowSpecBuilder(
         const val NODE_HEIGHT = WorkflowSpecLayout.NODE_HEIGHT
         const val X_STEP = WorkflowSpecLayout.X_STEP
         const val Y_STEP = WorkflowSpecLayout.Y_STEP
-        private val random = SecureRandom()
 
         fun fileName(name: String): String {
             val slug = name.lowercase().replace(Regex("[^a-z0-9]+"), "-").trim('-').take(60).trim('-')
             return "${slug.ifEmpty { "workflow" }}.cwf"
-        }
-
-        private fun randomId(): String {
-            val bytes = ByteArray(32).also { random.nextBytes(it) }
-            return bytes.joinToString("") { "%02x".format(it) }
         }
     }
 
@@ -80,7 +74,7 @@ class WorkflowSpecBuilder(
             errors = emptyList(),
             warnings = validation.warnings,
             workflow = ContinuumWorkflowModel(
-                id = randomId(),
+                version = WORKFLOW_SUPPORTED_VERSION_MAX,
                 name = workflowName,
                 active = false,
                 nodes = workflowNodes,

@@ -7,6 +7,7 @@ import com.fasterxml.jackson.annotation.JsonIgnoreProperties
 import com.fasterxml.jackson.annotation.JsonInclude
 import com.fasterxml.jackson.annotation.JsonProperty
 import io.swagger.v3.oas.annotations.media.Schema
+import tools.jackson.databind.annotation.JsonDeserialize
 
 @Schema(
   name = "ContinuumWorkflowModel",
@@ -14,8 +15,24 @@ import io.swagger.v3.oas.annotations.media.Schema
     "workbench (React Flow format)."
 )
 data class ContinuumWorkflowModel @JsonCreator constructor(
-  @field:Schema(description = "Workflow id, chosen by the workbench (64 hex characters for generated workflows).", example = "a3f1c9e2b7d84f60a1c2e3d4f5a6b7c8d9e0f1a2b3c4d5e6f708192a3b4c5d6e")
-  @param:JsonProperty("id") val id: String,
+  @field:Schema(
+    description = "Format version of the workflow layout (the shape of this model and of a `.cwf` file), not an edit " +
+      "counter. It changes only when the platform changes the layout. Required: a workflow without it is refused. It " +
+      "must be a JSON integer such as `1`: a decimal number (even `1.0` or `1e0`), a string (`\"1\"`), a boolean, " +
+      "`null`, an array or an object is refused with a 400 that says so, not rounded or converted. The server " +
+      "accepts any version from $WORKFLOW_SUPPORTED_VERSION_MIN to $WORKFLOW_SUPPORTED_VERSION_MAX, both " +
+      "included; any other integer is a 400 that names this range.",
+    minimum = "$WORKFLOW_SUPPORTED_VERSION_MIN",
+    maximum = "$WORKFLOW_SUPPORTED_VERSION_MAX",
+    example = "$WORKFLOW_SUPPORTED_VERSION_MAX"
+  )
+  // `required = true` matters for Jackson 2 (the Temporal payload mapper): without it a missing primitive Int would be
+  // read as 0 instead of failing, and a schedule or run payload with no version would slip through as version 0.
+  @param:JsonProperty("version", required = true)
+  // Jackson 3 (the mapper that reads HTTP bodies) would otherwise accept 1.9, 1.0, 1e0 and "1" as 1; this reader takes
+  // a JSON integer token only. Only this property is strict, so no other Int of any model changes.
+  @param:JsonDeserialize(using = WorkflowVersionDeserializer::class)
+  val version: Int,
   @field:Schema(
     description = "Workflow name, normally the `.cwf` path in the workbench workspace. A run stores it as its `workflowUri` " +
       "and the run history groups by it, so it must be a valid relative URI (no spaces).",

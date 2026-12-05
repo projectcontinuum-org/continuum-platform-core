@@ -93,7 +93,11 @@ is not part of the OpenAPI spec.
 - **Malformed body.** A body Spring cannot read as the expected JSON (invalid JSON, wrong shape, missing body) keeps
   Spring's 400 (title "Bad Request", fixed detail "Failed to read request", never any body content) and gets one
   `errors` entry with that detail and an empty `warnings` (`ApiExceptionHandler.handleHttpMessageNotReadable`), so
-  every refused body on the four body endpoints has the documented `WorkflowValidationProblem` shape.
+  every refused body on the four body endpoints has the documented `WorkflowValidationProblem` shape. One malformed
+  body gets a more specific detail: a workflow whose `version` is not a JSON integer (`1.9`, `1.0`, `1e0`, `"1"`,
+  `true`, `null`, an array, an object, or an integer outside the 32-bit range). Its detail is the fixed text of
+  `WorkflowVersionNotIntegerException` ("The workflow "version" must be a JSON integer ..."), which names `version`
+  and repeats nothing the client sent; `errors` carries the same text. A missing `version` keeps the generic detail.
 
 ### POST /api/v1/workflow — start a workflow run
 
@@ -101,7 +105,13 @@ is not part of the OpenAPI spec.
 - **Callers.** Workbench `WorkflowService.startWorkflow` (reads `workflowId`; on error reads `detail`, then `message`,
   then `error`), system tests.
 - **Identity.** User-scoped: the run is owned by `x-continuum-user-id`.
-- **Body.** `ContinuumWorkflowModel` (`id`, `name` required; `active`, `nodes`, `edges` default). `name` becomes the
+- **Body.** `ContinuumWorkflowModel` (`version`, `name` required; `active`, `nodes`, `edges` default). `version` is the
+  workflow file-format version and must be a JSON integer (read by `WorkflowVersionDeserializer`; a decimal such as
+  `1.9` or `1.0`, a string, a boolean, `null`, an array, an object or a number beyond 32 bits is a 400 whose detail
+  says the version must be an integer, never rounded or converted); any version from `WORKFLOW_SUPPORTED_VERSION_MIN`
+  to `WORKFLOW_SUPPORTED_VERSION_MAX` (both included, currently 1 to 1) is accepted; a missing one is a 400 ("Failed to
+  read request") and any other integer (below the minimum, above the maximum, zero or negative) is a 400 "Invalid
+  workflow" naming the supported range. The model has no `id`. `name` becomes the
   run's `workflowUri` and the `Continuum:WorkflowFileName` search attribute, so it must be a valid URI
   (`URI.create`). Node `propertiesSchema`, `inputs`, `outputs` from the body are ignored for validation: the registry
   decides. Nodes may carry the optional loop fields `parentId` and `data.collapsed` (see "Workflow nodes and loops");
@@ -240,7 +250,8 @@ is not part of the OpenAPI spec.
   style); `timeZone` an IANA zone (default UTC). The workflow is validated exactly like a start
   (`WorkflowRunValidator`, shared with start and validate), including the workflow `name` check: a name that is not a
   valid URI path (e.g. a KNIME schedule name with spaces) is a 400, and the node id rule (`^[A-Za-z0-9_]{1,64}$`, see
-  the start endpoint). Before platform 0.0.23 schedule creation skipped
+  the start endpoint). The workflow `version` follows the same rules as on start: it must be a JSON integer within the
+  supported range (a decimal or a string is a 400 whose detail says the version must be an integer). Before platform 0.0.23 schedule creation skipped
   that check, so runs of such schedules stored a `workflow_uri` `URI.create` rejects; `UriAttributeConverter` reads
   those rows percent-encoded instead of failing the caller's run listing with a 500.
 - **201** `WorkflowScheduleResponse` (was 200 before platform 0.0.23; the KNIME scheduler accepts any 2xx).

@@ -46,7 +46,7 @@ class ContinuumWorkflowModelLoopFieldsTest {
   """.trimIndent()
 
   private fun workflowJson(vararg nodes: String): String = """
-    {"id": "wf", "name": "loops.cwf", "active": true, "nodes": [${nodes.joinToString(separator = ",")}], "edges": []}
+    {"version": 1, "name": "loops.cwf", "active": true, "nodes": [${nodes.joinToString(separator = ",")}], "edges": []}
   """.trimIndent()
 
   private fun nodeTree(json: String, nodeId: String): JsonNode =

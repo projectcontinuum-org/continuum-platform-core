@@ -12,6 +12,7 @@ import org.mockito.kotlin.verify
 import org.mockito.kotlin.whenever
 import org.projectcontinuum.core.bridge.repository.WorkflowRunRepository
 import org.projectcontinuum.core.commons.model.ContinuumWorkflowModel
+import org.projectcontinuum.core.commons.model.WORKFLOW_SUPPORTED_VERSION_MAX
 import org.projectcontinuum.core.commons.model.WorkflowUpdate
 import org.projectcontinuum.core.commons.model.WorkflowUpdateEvent
 import org.springframework.kafka.support.KafkaHeaders
@@ -70,7 +71,7 @@ class WorkflowExecutionSnapshotToDbSyncHandlerTest {
       nodeToOutputsMap = mapOf("2" to mapOf("data" to "{remote}wf-1/2/output.data.parquet")),
       createdAtTimestampUtc = 1L,
       updatesAtTimestampUtc = 2L,
-      workflow = ContinuumWorkflowModel(id = "id", name = "/w.cwf"),
+      workflow = ContinuumWorkflowModel(version = WORKFLOW_SUPPORTED_VERSION_MAX, name = "/w.cwf"),
       ownedBy = "alice",
       workflowType = "IContinuumWorkflow",
       workflowUri = "/w.cwf",
@@ -103,7 +104,7 @@ class WorkflowExecutionSnapshotToDbSyncHandlerTest {
     val oldEventJson = """
       {"jobId": "wf-1", "data": {"executionUUID": "wf-1", "progressPercentage": 70, "status": "RUNNING",
        "nodeToOutputsMap": {}, "createdAtTimestampUtc": 1, "updatesAtTimestampUtc": 2,
-       "workflow": {"id": "id", "name": "/w.cwf", "active": true, "nodes": [], "edges": []},
+       "workflow": {"version": 1, "name": "/w.cwf", "active": true, "nodes": [], "edges": []},
        "ownedBy": "alice", "workflowType": "IContinuumWorkflow", "workflowUri": "/w.cwf",
        "runId": "0b7c6f0a-2a55-4f43-9a36-0c8f4d2b1e77"}}
     """.trimIndent()

@@ -302,8 +302,10 @@ class OpenApiConfig(
         "`detail` joins every error message, and `errors` and `warnings` list them one by one. Title `Invalid request " +
         "body`: the body was refused before it was read, because a string or key holds a NUL character (then " +
         "`pointer` names the place), because its declared charset cannot decode it, or because its `Content-Type` " +
-        "names an unknown charset. Title `Bad Request` with detail `Failed to read request`: the body is not valid " +
-        "JSON of the expected shape. For both of these titles `errors` has one entry with the same text as `detail`, " +
+        "names an unknown charset. Title `Bad Request`: the body is not valid JSON of the expected shape, and `detail` " +
+        "is `Failed to read request`, except when the workflow `version` is not a JSON integer (a decimal, a string, a " +
+        "boolean, `null`, an array, an object or a number too large), where `detail` says the `version` must be a " +
+        "JSON integer. For both of these titles `errors` has one entry with the same text as `detail`, " +
         "and `warnings` is empty."
     )
     .allOf(listOf(Schema<Any>().`$ref`(COMPONENT_SCHEMAS_PREFIX + PROBLEM_DETAIL_SCHEMA)))

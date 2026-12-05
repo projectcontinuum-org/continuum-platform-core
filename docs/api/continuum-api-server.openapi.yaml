@@ -547,7 +547,9 @@ paths:
         letters, digits or underscores (`^[A-Za-z0-9_]{1,64}$`; the workbench's numeric ids qualify), every `data.nodeModel`
         registered, edge endpoints and ports, no self or duplicate edges, one edge per input port, no cycles, and every node's
         `properties` against the **registered** properties schema (the `propertiesSchema`, `inputs` and `outputs` in the body
-        are ignored), and the workflow `name` must be a valid URI path (it becomes the run's `workflowUri`). An invalid workflow is rejected with every problem listed, and nothing is stored or started. A node type
+        are ignored), the workflow `name` must be a valid URI path (it becomes the run's `workflowUri`), and the workflow `version` must be a supported
+        workflow format version, any integer from 1 to 1 inclusive (a version outside that range is a 400 that names the range; a body without
+        `version` is a 400 "Failed to read request"; a `version` that is not a JSON integer, such as `1.0`, `"1"`, `true` or `null`, is a 400 whose detail says the version must be an integer). An invalid workflow is rejected with every problem listed, and nothing is stored or started. A node type
         whose worker has not registered yet is an error: retry once the worker is up.
 
         A body with a NUL character (`\u0000`) in any string value or object key (node properties, ids, names, nested
@@ -566,7 +568,7 @@ paths:
                 description: twoNodes
                 summary: Create Table → Text Normalizer
                 value:
-                  id: a3f1c9e2b7d84f60a1c2e3d4f5a6b7c8d9e0f1a2b3c4d5e6f708192a3b4c5d6e
+                  version: 1
                   name: examples/text-cleanup.cwf
                   active: false
                   nodes:
@@ -709,16 +711,54 @@ paths:
                         \ charset 'windows-1252'. Send the body in the charset named\
                         \ in Content-Type, preferably UTF-8."
                     warnings: []
+                unsupportedVersion:
+                  description: unsupportedVersion
+                  summary: The workflow format version is not supported
+                  value:
+                    type: about:blank
+                    title: Invalid workflow
+                    status: 400
+                    detail: "Invalid workflow: 1 error(s). The workflow format version\
+                      \ 2 is not supported. This server accepts version 1: set \"\
+                      version\" to a supported value in the workflow."
+                    instance: /api/v1/workflow
+                    errors:
+                    - message: "The workflow format version 2 is not supported. This\
+                        \ server accepts version 1: set \"version\" to a supported\
+                        \ value in the workflow."
+                    warnings: []
+                versionNotInteger:
+                  description: versionNotInteger
+                  summary: The workflow version is not a JSON integer (for example
+                    1.0 or "1")
+                  value:
+                    type: about:blank
+                    title: Bad Request
+                    status: 400
+                    detail: "The workflow \"version\" must be a JSON integer (a whole\
+                      \ number such as 1 that fits in 32 bits). A decimal number (even\
+                      \ 1.0 or 1e0), a string, a boolean, null, an array or an object\
+                      \ is refused."
+                    instance: /api/v1/workflow
+                    errors:
+                    - message: "The workflow \"version\" must be a JSON integer (a\
+                        \ whole number such as 1 that fits in 32 bits). A decimal\
+                        \ number (even 1.0 or 1e0), a string, a boolean, null, an\
+                        \ array or an object is refused."
+                    warnings: []
               schema:
                 $ref: "#/components/schemas/WorkflowValidationProblem"
           description: "The workflow is invalid (`errors` lists every problem, for\
-            \ example a node id outside `^[A-Za-z0-9_]{1,64}$`, which names the id),\
-            \ the body contains a NUL character anywhere (title `Invalid request body`,\
-            \ `pointer` names the place, `errors` has one entry), the body cannot\
-            \ be decoded with the charset its `Content-Type` declares, or its `Content-Type`\
+            \ example a node id outside `^[A-Za-z0-9_]{1,64}$`, which names the id,\
+            \ or a workflow `version` outside the supported range 1 to 1), the body\
+            \ contains a NUL character anywhere (title `Invalid request body`, `pointer`\
+            \ names the place, `errors` has one entry), the body cannot be decoded\
+            \ with the charset its `Content-Type` declares, or its `Content-Type`\
             \ names an unknown charset (title `Invalid request body`, no `pointer`),\
             \ or the body is malformed (title `Bad Request`, detail `Failed to read\
-            \ request`, `errors` has one entry with that text)."
+            \ request`, `errors` has one entry with that text; a workflow `version`\
+            \ that is not a JSON integer is such a body too, and its detail says the\
+            \ `version` must be a JSON integer)."
         "406":
           content:
             application/problem+json:
@@ -1115,7 +1155,8 @@ paths:
         Creates a Temporal schedule that starts the given workflow on every match of `cronExpression` (in `timeZone`, default
         UTC), owned by the caller. Used by the workbench's schedule dialog and the KNIME scheduler.
 
-        The workflow is validated exactly like `POST /api/v1/workflow` before anything is created. It is stored as sent and is
+        The workflow is validated exactly like `POST /api/v1/workflow` before anything is created, including its `version`, which
+        must be a supported workflow format version, any integer from 1 to 1 inclusive (a version outside that range is a 400 that names the range; a workflow without `version` is a 400 "Failed to read request"; a `version` that is not a JSON integer, such as `1.0`, `"1"`, `true` or `null`, is a 400 whose detail says the version must be an integer). It is stored as sent and is
         **not** revalidated when the schedule fires; operators can check stored schedules with the administration endpoint.
         Each fire starts a run (workflow id = schedule id) whose `scheduleId` is set in the run history. Not idempotent: every
         call creates a new schedule.
@@ -1132,7 +1173,7 @@ paths:
                   cronExpression: 0 2 * * *
                   timeZone: Europe/Berlin
                   continuumWorkflowModel:
-                    id: a3f1c9e2b7d84f60a1c2e3d4f5a6b7c8d9e0f1a2b3c4d5e6f708192a3b4c5d6e
+                    version: 1
                     name: examples/text-cleanup.cwf
                     active: false
                     nodes:
@@ -1272,17 +1313,54 @@ paths:
                         \ charset 'windows-1252'. Send the body in the charset named\
                         \ in Content-Type, preferably UTF-8."
                     warnings: []
+                unsupportedVersion:
+                  description: unsupportedVersion
+                  summary: The workflow format version is not supported
+                  value:
+                    type: about:blank
+                    title: Invalid workflow
+                    status: 400
+                    detail: "Invalid workflow: 1 error(s). The workflow format version\
+                      \ 2 is not supported. This server accepts version 1: set \"\
+                      version\" to a supported value in the workflow."
+                    instance: /api/v1/workflow/schedule
+                    errors:
+                    - message: "The workflow format version 2 is not supported. This\
+                        \ server accepts version 1: set \"version\" to a supported\
+                        \ value in the workflow."
+                    warnings: []
+                versionNotInteger:
+                  description: versionNotInteger
+                  summary: The workflow version is not a JSON integer (for example
+                    1.0 or "1")
+                  value:
+                    type: about:blank
+                    title: Bad Request
+                    status: 400
+                    detail: "The workflow \"version\" must be a JSON integer (a whole\
+                      \ number such as 1 that fits in 32 bits). A decimal number (even\
+                      \ 1.0 or 1e0), a string, a boolean, null, an array or an object\
+                      \ is refused."
+                    instance: /api/v1/workflow/schedule
+                    errors:
+                    - message: "The workflow \"version\" must be a JSON integer (a\
+                        \ whole number such as 1 that fits in 32 bits). A decimal\
+                        \ number (even 1.0 or 1e0), a string, a boolean, null, an\
+                        \ array or an object is refused."
+                    warnings: []
               schema:
                 $ref: "#/components/schemas/WorkflowValidationProblem"
           description: "The workflow is invalid (`errors` lists every problem, including\
-            \ a workflow `name` that is not a valid URI path and a node id outside\
-            \ `^[A-Za-z0-9_]{1,64}$`), Temporal rejected the cron expression or time\
-            \ zone, the body contains a NUL character anywhere (title `Invalid request\
-            \ body`, `pointer` names the place, `errors` has one entry), the body\
-            \ cannot be decoded with the charset its `Content-Type` declares, or its\
-            \ `Content-Type` names an unknown charset (title `Invalid request body`,\
-            \ no `pointer`), or the body is malformed (title `Bad Request`, detail\
-            \ `Failed to read request`, `errors` has one entry with that text)."
+            \ a workflow `name` that is not a valid URI path, a node id outside `^[A-Za-z0-9_]{1,64}$`\
+            \ and a workflow `version` outside the supported range 1 to 1), Temporal\
+            \ rejected the cron expression or time zone, the body contains a NUL character\
+            \ anywhere (title `Invalid request body`, `pointer` names the place, `errors`\
+            \ has one entry), the body cannot be decoded with the charset its `Content-Type`\
+            \ declares, or its `Content-Type` names an unknown charset (title `Invalid\
+            \ request body`, no `pointer`), or the body is malformed (title `Bad Request`,\
+            \ detail `Failed to read request`, `errors` has one entry with that text;\
+            \ a workflow `version` that is not a JSON integer is such a body too,\
+            \ and its detail says the `version` must be a JSON integer)."
         "406":
           content:
             application/problem+json:
@@ -1764,7 +1842,7 @@ paths:
                 description: twoNodes
                 summary: Create Table → Text Normalizer
                 value:
-                  id: a3f1c9e2b7d84f60a1c2e3d4f5a6b7c8d9e0f1a2b3c4d5e6f708192a3b4c5d6e
+                  version: 1
                   name: examples/text-cleanup.cwf
                   active: false
                   nodes:
@@ -1884,16 +1962,36 @@ paths:
                         \ charset 'windows-1252'. Send the body in the charset named\
                         \ in Content-Type, preferably UTF-8."
                     warnings: []
+                versionNotInteger:
+                  description: versionNotInteger
+                  summary: The workflow version is not a JSON integer (for example
+                    1.0 or "1")
+                  value:
+                    type: about:blank
+                    title: Bad Request
+                    status: 400
+                    detail: "The workflow \"version\" must be a JSON integer (a whole\
+                      \ number such as 1 that fits in 32 bits). A decimal number (even\
+                      \ 1.0 or 1e0), a string, a boolean, null, an array or an object\
+                      \ is refused."
+                    instance: /api/v1/workflow/validate
+                    errors:
+                    - message: "The workflow \"version\" must be a JSON integer (a\
+                        \ whole number such as 1 that fits in 32 bits). A decimal\
+                        \ number (even 1.0 or 1e0), a string, a boolean, null, an\
+                        \ array or an object is refused."
+                    warnings: []
               schema:
                 $ref: "#/components/schemas/WorkflowValidationProblem"
           description: "The body is malformed (title `Bad Request`, detail `Failed\
-            \ to read request`, `errors` has one entry with that text), contains a\
-            \ NUL character anywhere (title `Invalid request body`, `pointer` names\
-            \ the place, `errors` has one entry), or cannot be decoded with the charset\
-            \ its `Content-Type` declares, or its `Content-Type` names an unknown\
-            \ charset (title `Invalid request body`, no `pointer`), exactly as on\
-            \ start. An invalid workflow is not a 400 here: it is a 200 with `valid:\
-            \ false`."
+            \ to read request`, `errors` has one entry with that text; a workflow\
+            \ `version` that is not a JSON integer is such a body too, and its detail\
+            \ says the `version` must be a JSON integer), contains a NUL character\
+            \ anywhere (title `Invalid request body`, `pointer` names the place, `errors`\
+            \ has one entry), or cannot be decoded with the charset its `Content-Type`\
+            \ declares, or its `Content-Type` names an unknown charset (title `Invalid\
+            \ request body`, no `pointer`), exactly as on start. An invalid workflow\
+            \ is not a 400 here: it is a 200 with `valid: false`."
         "406":
           content:
             application/problem+json:
@@ -2148,11 +2246,6 @@ components:
             \ input port."
           items:
             $ref: "#/components/schemas/WorkflowEdge"
-        id:
-          type: string
-          description: "Workflow id, chosen by the workbench (64 hex characters for\
-            \ generated workflows)."
-          example: a3f1c9e2b7d84f60a1c2e3d4f5a6b7c8d9e0f1a2b3c4d5e6f708192a3b4c5d6e
         name:
           type: string
           description: "Workflow name, normally the `.cwf` path in the workbench workspace.\
@@ -2164,9 +2257,23 @@ components:
           description: The nodes of the graph.
           items:
             $ref: "#/components/schemas/WorkflowNode"
+        version:
+          type: integer
+          format: int32
+          description: "Format version of the workflow layout (the shape of this model\
+            \ and of a `.cwf` file), not an edit counter. It changes only when the\
+            \ platform changes the layout. Required: a workflow without it is refused.\
+            \ It must be a JSON integer such as `1`: a decimal number (even `1.0`\
+            \ or `1e0`), a string (`\"1\"`), a boolean, `null`, an array or an object\
+            \ is refused with a 400 that says so, not rounded or converted. The server\
+            \ accepts any version from 1 to 1, both included; any other integer is\
+            \ a 400 that names this range."
+          example: 1
+          maximum: 1
+          minimum: 1
       required:
-      - id
       - name
+      - version
     CreateWorkflowScheduleRequest:
       type: object
       description: A cron schedule that starts the given workflow repeatedly.
@@ -3097,9 +3204,12 @@ components:
         \ body`: the body was refused before it was read, because a string or key\
         \ holds a NUL character (then `pointer` names the place), because its declared\
         \ charset cannot decode it, or because its `Content-Type` names an unknown\
-        \ charset. Title `Bad Request` with detail `Failed to read request`: the body\
-        \ is not valid JSON of the expected shape. For both of these titles `errors`\
-        \ has one entry with the same text as `detail`, and `warnings` is empty."
+        \ charset. Title `Bad Request`: the body is not valid JSON of the expected\
+        \ shape, and `detail` is `Failed to read request`, except when the workflow\
+        \ `version` is not a JSON integer (a decimal, a string, a boolean, `null`,\
+        \ an array, an object or a number too large), where `detail` says the `version`\
+        \ must be a JSON integer. For both of these titles `errors` has one entry\
+        \ with the same text as `detail`, and `warnings` is empty."
       properties:
         errors:
           type: array

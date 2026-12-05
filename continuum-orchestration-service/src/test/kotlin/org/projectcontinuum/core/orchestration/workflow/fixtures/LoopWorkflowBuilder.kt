@@ -1,6 +1,7 @@
 package org.projectcontinuum.core.orchestration.workflow.fixtures
 
 import org.projectcontinuum.core.commons.model.ContinuumWorkflowModel
+import org.projectcontinuum.core.commons.model.WORKFLOW_SUPPORTED_VERSION_MAX
 import org.projectcontinuum.core.commons.model.LoopNode
 import org.projectcontinuum.core.commons.node.builtin.LoopNodeDescriptor
 
@@ -47,7 +48,7 @@ class LoopWorkflowBuilder {
   }
 
   fun build(): ContinuumWorkflowModel =
-    ContinuumWorkflowModel(id = "loop-test-workflow", name = "/test-workflows/loop.cwf", nodes = nodes.toList(), edges = edges.toList())
+    ContinuumWorkflowModel(version = WORKFLOW_SUPPORTED_VERSION_MAX, name = "/test-workflows/loop.cwf", nodes = nodes.toList(), edges = edges.toList())
 
   private fun node(
     id: String,

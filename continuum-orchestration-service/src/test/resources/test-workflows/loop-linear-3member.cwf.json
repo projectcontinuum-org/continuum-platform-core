@@ -1,5 +1,5 @@
 {
-    "id": "loop-linear-3member-test-workflow",
+    "version": 1,
     "name": "/test-workflows/loop-linear-3member.cwf",
     "active": false,
     "nodes": [

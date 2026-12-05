@@ -5,6 +5,7 @@ import org.junit.jupiter.api.DynamicTest
 import org.junit.jupiter.api.TestFactory
 import org.projectcontinuum.core.commons.activity.IContinuumNodeActivity.NodeOutputSystemPort
 import org.projectcontinuum.core.commons.model.ContinuumWorkflowModel
+import org.projectcontinuum.core.commons.model.WORKFLOW_SUPPORTED_VERSION_MAX
 import org.projectcontinuum.core.commons.model.LoopNode
 import org.projectcontinuum.core.commons.model.PortData
 import org.projectcontinuum.core.commons.model.PortDataStatus
@@ -167,7 +168,7 @@ class FlowVariableLoopCarryCasesTest {
         targetHandle = caseEdge.get("targetHandle").asText()
       )
     }
-    return ContinuumWorkflowModel(id = case.get("id").asText(), name = "loop-carry-case", nodes = nodes, edges = edges)
+    return ContinuumWorkflowModel(version = WORKFLOW_SUPPORTED_VERSION_MAX, name = "loop-carry-case", nodes = nodes, edges = edges)
   }
 
   private fun nodeOf(caseNode: JsonNode): ContinuumWorkflowModel.Node {

@@ -28,6 +28,8 @@ import org.projectcontinuum.core.api.server.repository.jpa.WorkflowScheduleRepos
 import org.projectcontinuum.core.commons.context.ContinuumOwnerContext
 import org.projectcontinuum.core.commons.context.ContinuumScheduleContext
 import org.projectcontinuum.core.commons.model.ContinuumWorkflowModel
+import org.projectcontinuum.core.commons.model.WORKFLOW_SUPPORTED_VERSION_MAX
+import org.projectcontinuum.core.commons.model.WORKFLOW_SUPPORTED_VERSION_MIN
 import java.time.Instant
 import java.util.Optional
 import java.util.UUID
@@ -53,7 +55,7 @@ class WorkflowScheduleServiceTest {
   }
 
   private fun workflowModel(name: String = "examples/my-workflow.cwf"): ContinuumWorkflowModel =
-    ContinuumWorkflowModel(id = "wf-1", name = name, nodes = emptyList(), edges = emptyList())
+    ContinuumWorkflowModel(version = WORKFLOW_SUPPORTED_VERSION_MAX, name = name, nodes = emptyList(), edges = emptyList())
 
   private fun request(cron: String = "0 * * * *"): CreateWorkflowScheduleRequest =
     CreateWorkflowScheduleRequest(name = "Hourly run", cronExpression = cron, continuumWorkflowModel = workflowModel())
@@ -135,7 +137,7 @@ class WorkflowScheduleServiceTest {
         propertiesSchema = emptyMap()
       )
     )
-    val model = ContinuumWorkflowModel(id = "wf-1", name = "Bad Workflow", nodes = listOf(badNode), edges = emptyList())
+    val model = ContinuumWorkflowModel(version = WORKFLOW_SUPPORTED_VERSION_MAX, name = "Bad Workflow", nodes = listOf(badNode), edges = emptyList())
     val req = CreateWorkflowScheduleRequest(name = "Bad", cronExpression = "0 * * * *", continuumWorkflowModel = model)
 
     val e = assertThrows<InvalidRequestException> { service.createSchedule(req, ownedBy) }
@@ -161,7 +163,7 @@ class WorkflowScheduleServiceTest {
       )
     )
     val workflow = ContinuumWorkflowModel(
-      id = "wf-unregistered",
+      version = WORKFLOW_SUPPORTED_VERSION_MAX,
       name = "Unregistered node",
       nodes = listOf(unregisteredNode)
     )
@@ -197,7 +199,7 @@ class WorkflowScheduleServiceTest {
       selected = false,
       data = ContinuumWorkflowModel.NodeData(title = "Source", description = "", nodeModel = "org.test.Source")
     )
-    val workflow = ContinuumWorkflowModel(id = "wf-path-key", name = "Path key", nodes = listOf(pathKeyedNode))
+    val workflow = ContinuumWorkflowModel(version = WORKFLOW_SUPPORTED_VERSION_MAX, name = "Path key", nodes = listOf(pathKeyedNode))
 
     // When the schedule is created
     val exception = assertThrows<WorkflowValidationException> {
@@ -242,7 +244,7 @@ class WorkflowScheduleServiceTest {
     )
 
     val cycle = ContinuumWorkflowModel(
-      id = "wf-cycle",
+      version = WORKFLOW_SUPPORTED_VERSION_MAX,
       name = "Cycle",
       nodes = listOf(node("a"), node("b")),
       edges = listOf(
@@ -251,7 +253,6 @@ class WorkflowScheduleServiceTest {
       )
     )
     val invalidPort = cycle.copy(
-      id = "wf-bad-port",
       name = "Bad port",
       edges = listOf(
         ContinuumWorkflowModel.Edge("ab", source = "a", target = "b", sourceHandle = "missing", targetHandle = "in")
@@ -302,6 +303,31 @@ class WorkflowScheduleServiceTest {
     assertTrue(exception.errors.any { it.message.contains("is not a valid URI path") }, exception.errors.toString())
     verify(scheduleClient, never()).createSchedule(any(), any(), any())
     verify(workflowScheduleRepository, never()).save(any())
+  }
+
+  @Test
+  fun `createSchedule rejects an unsupported workflow format version, like a start, before Temporal or the DB`() {
+    // Given workflows of a format version below the supported range, above it, zero and negative
+    val unsupportedVersions = listOf(WORKFLOW_SUPPORTED_VERSION_MIN - 1, WORKFLOW_SUPPORTED_VERSION_MAX + 1, 0, -1)
+    unsupportedVersions.forEach { unsupportedVersion ->
+      val request = CreateWorkflowScheduleRequest(
+        name = "Nightly",
+        cronExpression = "0 * * * *",
+        continuumWorkflowModel = workflowModel().copy(version = unsupportedVersion)
+      )
+
+      // When a schedule is created, then it is refused with an error naming the format version
+      val exception = assertThrows<WorkflowValidationException>(
+        executable = { service.createSchedule(request = request, ownedBy = ownedBy) }
+      )
+
+      val namesTheVersion = exception.errors.any { issue -> issue.message.contains(other = "format version $unsupportedVersion") }
+      assertTrue(actual = namesTheVersion, message = exception.errors.toString())
+    }
+
+    // And neither Temporal nor the database was touched
+    verify(mock = scheduleClient, mode = never()).createSchedule(any(), any(), any())
+    verify(mock = workflowScheduleRepository, mode = never()).save(any())
   }
 
   @Test

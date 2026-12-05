@@ -33,6 +33,7 @@ import org.projectcontinuum.core.commons.annotation.ContinuumNode
 import org.projectcontinuum.core.commons.context.ExecutionContext
 import org.projectcontinuum.core.commons.context.NodeExecution
 import org.projectcontinuum.core.commons.model.ContinuumWorkflowModel
+import org.projectcontinuum.core.commons.model.WORKFLOW_SUPPORTED_VERSION_MAX
 import org.projectcontinuum.core.commons.model.PortData
 import org.projectcontinuum.core.commons.model.WorkflowSnapshot
 import org.projectcontinuum.core.commons.node.ProcessNodeModel
@@ -224,7 +225,7 @@ class ContinuumNodeActivityStorageLayoutTest {
       IContinuumWorkflow::class.java,
       WorkflowOptions.newBuilder().setWorkflowId(workflowId).setTaskQueue(WORKFLOW_TASK_QUEUE).build()
     )
-    val execution = WorkflowClient.start(workflow::start, ContinuumWorkflowModel(id = "wf", name = "wf", nodes = listOf(node)))
+    val execution = WorkflowClient.start(workflow::start, ContinuumWorkflowModel(version = WORKFLOW_SUPPORTED_VERSION_MAX, name = "wf", nodes = listOf(node)))
     WorkflowStub.fromTyped(workflow).getResult(30, TimeUnit.SECONDS, Map::class.java)
     val output = recording.lastOutput.get()
     assertNotNull(output, "the activity threw instead of returning a node output")

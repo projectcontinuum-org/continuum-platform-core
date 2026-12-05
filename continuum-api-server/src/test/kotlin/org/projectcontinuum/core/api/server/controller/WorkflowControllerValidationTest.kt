@@ -62,7 +62,7 @@ class WorkflowControllerValidationTest {
 
   private fun workflowJson(width: String, sentSchema: String) = """
     {
-      "id": "wf-1",
+      "version": 1,
       "name": "/systest/wf.cwf",
       "nodes": [{
         "id": "n1", "type": "default", "position": {"x": 0, "y": 0}, "width": 1, "height": 1, "selected": false,

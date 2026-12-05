@@ -2,6 +2,7 @@ package org.projectcontinuum.core.orchestration.workflow
 
 import org.projectcontinuum.core.commons.activity.IContinuumNodeActivity.NodeOutputSystemPort
 import org.projectcontinuum.core.commons.model.ContinuumWorkflowModel
+import org.projectcontinuum.core.commons.model.WORKFLOW_SUPPORTED_VERSION_MAX
 import org.projectcontinuum.core.commons.model.PortData
 import org.projectcontinuum.core.commons.model.PortDataStatus
 import org.projectcontinuum.core.commons.utils.FlowVariables
@@ -54,7 +55,7 @@ class FlowVariableMergerTest {
   )
 
   private val chain = ContinuumWorkflowModel(
-    id = "chain",
+    version = WORKFLOW_SUPPORTED_VERSION_MAX,
     name = "chain",
     nodes = listOf(graphNode("A"), graphNode("B", listOf("in")), graphNode("C", listOf("in"))),
     edges = listOf(graphEdge(source = "A", target = "B"), graphEdge(source = "B", target = "C"))
@@ -62,7 +63,7 @@ class FlowVariableMergerTest {
 
   /** A feeds B and C; B feeds D's first input port, C feeds D's second. */
   private val diamond = ContinuumWorkflowModel(
-    id = "diamond",
+    version = WORKFLOW_SUPPORTED_VERSION_MAX,
     name = "diamond",
     nodes = listOf(
       graphNode("A"),
@@ -184,7 +185,7 @@ class FlowVariableMergerTest {
   @Test
   fun `edges into undeclared ports are ordered by target handle then source`() {
     val undeclared = ContinuumWorkflowModel(
-      id = "undeclared",
+      version = WORKFLOW_SUPPORTED_VERSION_MAX,
       name = "undeclared",
       nodes = listOf(graphNode("P"), graphNode("Q"), graphNode("T")),
       edges = listOf(
