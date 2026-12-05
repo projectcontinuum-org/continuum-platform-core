@@ -13,6 +13,7 @@ import org.projectcontinuum.core.commons.model.ContinuumWorkflowModel
 import org.projectcontinuum.core.commons.model.ExecutionStatus
 import org.projectcontinuum.core.commons.model.PortData
 import org.projectcontinuum.core.commons.model.WorkflowSnapshot
+import org.projectcontinuum.core.orchestration.workflow.loop.LoopRuntimeDataInitializer
 
 /**
  * Temporal workflow implementation for executing Continuum workflows.
@@ -22,11 +23,12 @@ import org.projectcontinuum.core.commons.model.WorkflowSnapshot
  * It implements the [IContinuumWorkflow] interface and is registered as a Temporal
  * workflow on the configured task queue.
  *
- * Responsibilities are split across three collaborators so this class stays a thin
+ * Responsibilities are split across collaborators so this class stays a thin
  * orchestrator:
  * - [WorkflowActivityInitializer] resolves task queues and builds per-node activity stubs
  * - [WorkflowDagExecutor] runs the DAG scheduling loop
  * - [WorkflowStatusReporter] publishes Kafka status updates and tracks node/edge animation
+ * - [LoopRuntimeDataInitializer] removes submitted loop counts before the initial update
  *
  * ## Workflow Execution Model
  * The workflow uses a directed acyclic graph (DAG) execution model where:
@@ -70,6 +72,9 @@ class ContinuumWorkflow : IContinuumWorkflow {
 
   private val activityInitializer = WorkflowActivityInitializer()
 
+  /** Clears submitted loop counts before any update can expose the workflow as run state. */
+  private val loopRuntimeDataInitializer = LoopRuntimeDataInitializer()
+
   private val statusReporter = WorkflowStatusReporter(
     currentRunningWorkflow = { currentRunningWorkflow },
     nodeToOutputsMap = nodeToOutputsMap,
@@ -97,12 +102,14 @@ class ContinuumWorkflow : IContinuumWorkflow {
   ): Map<String, Map<String, PortData>> {
     LOGGER.info("Starting ContinuumWorkflowImpl")
 
-    nodeIdToActivityMap = activityInitializer.initializeNodeActivityStubs(continuumWorkflow)
+    nodeIdToActivityMap = activityInitializer.initializeNodeActivityStubs(continuumWorkflow = continuumWorkflow)
 
     try {
       // Initialize workflow state
       currentRunningWorkflow = continuumWorkflow
-      statusReporter.publishUpdate("STARTED")
+      // Only orchestration may establish runtime loop counts or effective validated limits.
+      loopRuntimeDataInitializer.clearSubmittedValues(workflow = continuumWorkflow)
+      statusReporter.publishUpdate(status = "STARTED")
 
       // Update Temporal search attribute to indicate workflow has started
       Workflow.upsertTypedSearchAttributes(
@@ -111,27 +118,32 @@ class ContinuumWorkflow : IContinuumWorkflow {
       )
 
       // Execute the workflow DAG
-      dagExecutor.run(continuumWorkflow, nodeIdToActivityMap, nodeToOutputsMap, nodeErrorsMap)
+      dagExecutor.run(
+        continuumWorkflow = continuumWorkflow,
+        nodeIdToActivityMap = nodeIdToActivityMap,
+        nodeToOutputsMap = nodeToOutputsMap,
+        nodeErrorsMap = nodeErrorsMap
+      )
 
       publishCompletion()
     } catch (e: CanceledFailure) {
-      handleCancellation(e)
+      handleCancellation(e = e)
       throw e
     } catch (e: ActivityFailure) {
       if (e.cause is CanceledFailure) {
         // The activity was cancelled as part of workflow cancellation/termination
         // propagating down to it, not an actual node failure.
-        handleCancellation(e)
+        handleCancellation(e = e)
         throw e
       }
       // Handle activity-level failures at the workflow level (e.g., initialization failures)
       // Note: Node-level activity failures are now caught and converted to node errors,
       // so this catch block should rarely be reached except for workflow-level activities
-      handleUnexpectedFailure(e)
+      handleUnexpectedFailure(e = e)
       throw e
     } catch (e: Exception) {
       // Handle unexpected workflow-level errors
-      handleUnexpectedFailure(e)
+      handleUnexpectedFailure(e = e)
     }
 
     // If any nodes failed, throw an ApplicationFailure with details
@@ -162,7 +174,7 @@ class ContinuumWorkflow : IContinuumWorkflow {
       IContinuumWorkflow.WORKFLOW_STATUS
         .valueSet(executionStatus.value)
     )
-    statusReporter.publishUpdate(if (anyNodeFailed) "FAILED" else "FINISHED")
+    statusReporter.publishUpdate(status = if (anyNodeFailed) "FAILED" else "FINISHED")
   }
 
   /**
@@ -178,8 +190,8 @@ class ContinuumWorkflow : IContinuumWorkflow {
       IContinuumWorkflow.WORKFLOW_STATUS
         .valueSet(ExecutionStatus.WORKFLOW_EXECUTION_CANCELED.value)
     )
-    statusReporter.pinTerminalStatus("CANCELLED")
-    statusReporter.publishUpdate("CANCELLED")
+    statusReporter.pinTerminalStatus(status = "CANCELLED")
+    statusReporter.publishUpdate(status = "CANCELLED")
   }
 
   /**
@@ -194,7 +206,7 @@ class ContinuumWorkflow : IContinuumWorkflow {
       IContinuumWorkflow.WORKFLOW_STATUS
         .valueSet(ExecutionStatus.WORKFLOW_EXECUTION_FAILED.value)
     )
-    statusReporter.publishUpdate("FAILED")
+    statusReporter.publishUpdate(status = "FAILED")
   }
 
   /**
@@ -258,8 +270,8 @@ class ContinuumWorkflow : IContinuumWorkflow {
    */
   override fun notifyCancelling(reason: String?) {
     LOGGER.info("Received cancellation notice. Reason: ${reason ?: "none"}")
-    statusReporter.pinTerminalStatus("CANCELLED")
-    statusReporter.publishUpdate("CANCELLED")
+    statusReporter.pinTerminalStatus(status = "CANCELLED")
+    statusReporter.publishUpdate(status = "CANCELLED")
   }
 
   /**
@@ -273,11 +285,11 @@ class ContinuumWorkflow : IContinuumWorkflow {
    */
   override fun notifyTerminating(reason: String?) {
     LOGGER.info("Received termination notice. Reason: ${reason ?: "none"}")
-    statusReporter.pinTerminalStatus("TERMINATED")
+    statusReporter.pinTerminalStatus(status = "TERMINATED")
     Workflow.upsertTypedSearchAttributes(
       IContinuumWorkflow.WORKFLOW_STATUS
         .valueSet(ExecutionStatus.WORKFLOW_EXECUTION_TERMINATED.value)
     )
-    statusReporter.publishUpdate("TERMINATED")
+    statusReporter.publishUpdate(status = "TERMINATED")
   }
 }

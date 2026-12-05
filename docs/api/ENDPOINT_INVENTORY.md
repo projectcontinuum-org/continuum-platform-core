@@ -232,7 +232,11 @@ is not part of the OpenAPI spec.
 - **Identity.** User-scoped. **404** unknown or unowned (empty body before this change).
 - **200** run with `data: {workflowSnapshot: ContinuumWorkflowModel, nodeToOutputMap: {nodeId: {portId: PortData}}}`,
   plus the summary fields. `workflowSnapshot` has the live
-  node/edge statuses from the last event.
+  node/edge statuses from the last event. Loop nodes may also carry optional, nullable `NodeData.iterationCount` and
+  `NodeData.maxIterations` integers: the first is the one-based current iteration (or most recently entered after the
+  loop ends, with `0` when none began); the second is the effective maximum after validation and is absent when no
+  valid limit was established. These are backend-owned runtime values, not the configured loop property; null values
+  are omitted from the JSON.
 
 ### GET /api/v1/workflow-runs/distinct-workflows — workflow files the caller has run
 

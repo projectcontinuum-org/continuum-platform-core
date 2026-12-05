@@ -2349,6 +2349,25 @@ components:
           additionalProperties:
             $ref: "#/components/schemas/NodePort"
           description: "Input ports: port id → port. Absent for source (trigger) nodes."
+        iterationCount:
+          type:
+          - integer
+          - "null"
+          format: int32
+          description: "Loop nodes only: the one-based iteration currently running\
+            \ or most recently entered after the loop ends; `0` means no iteration\
+            \ began. This is backend-owned runtime state, not a workflow setting."
+          example: 2
+        maxIterations:
+          type:
+          - integer
+          - "null"
+          format: int32
+          description: "Loop nodes only: the effective maximum iteration limit after\
+            \ loop settings have been validated. Absent when no valid effective limit\
+            \ was established; it is backend-owned runtime data, not the configured\
+            \ setting."
+          example: 10
         nodeModel:
           type: string
           description: "Registered node type: the fully qualified class name of the\

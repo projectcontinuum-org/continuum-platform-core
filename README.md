@@ -53,7 +53,7 @@ This monorepo contains the **core backend infrastructure** for Project Continuum
 
 | Module | Purpose |
 |--------|---------|
-| `continuum-commons` | Shared library — node model base classes, data types, Parquet/S3 utilities, node registration timing and heartbeat |
+| `continuum-commons` | Shared library — node model base classes, workflow/runtime data types, Parquet/S3 utilities, node registration timing and heartbeat |
 | `continuum-worker-springboot-starter` | Spring Boot starter for building workers — auto-registers nodes with Temporal |
 | `continuum-api-server` | REST API server — manages workflows, node registry (the node explorer lists only nodes whose registration has not expired), executions |
 | `continuum-orchestration-service` | Temporal workflow engine — runs workflow DAGs and registers the built-in nodes (the Loop) at start-up |

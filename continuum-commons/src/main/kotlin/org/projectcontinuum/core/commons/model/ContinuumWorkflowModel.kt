@@ -164,6 +164,10 @@ data class ContinuumWorkflowModel @JsonCreator constructor(
     @param:JsonProperty("y") val y: Double
   )
 
+  /**
+   * Definition, configuration and runtime data for one workflow node. Loop iteration values are nullable because
+   * workflow models also represent editor input before a run has established runtime facts.
+   */
   @Schema(
     name = "NodeData",
     description = "A node type's definition (as registered by its feature worker) plus, inside a workflow, the instance's " +
@@ -209,6 +213,34 @@ data class ContinuumWorkflowModel @JsonCreator constructor(
     @param:JsonProperty("status") var status: NodeStatus? = null,
     @field:Schema(description = "Latest progress reported by the worker during a run.", requiredMode = Schema.RequiredMode.NOT_REQUIRED, nullable = true)
     @param:JsonProperty("nodeProgress") var nodeProgress: NodeProgress? = null,
+    /**
+     * The one-based current iteration of a loop, or the most recently entered iteration after the loop ends.
+     * Zero means no iteration began. This is backend-owned runtime state, so null is omitted from JSON.
+     */
+    @field:Schema(
+      description = "Loop nodes only: the one-based iteration currently running or most recently entered after the loop " +
+        "ends; `0` means no iteration began. This is backend-owned runtime state, not a workflow setting.",
+      format = "int32",
+      requiredMode = Schema.RequiredMode.NOT_REQUIRED,
+      nullable = true,
+      example = "2"
+    )
+    @field:JsonInclude(JsonInclude.Include.NON_NULL)
+    @param:JsonProperty("iterationCount") var iterationCount: Int? = null,
+    /**
+     * Effective validated iteration limit for a loop. Null means the backend established no valid limit and is
+     * omitted from JSON rather than implying an unvalidated configured value is effective.
+     */
+    @field:Schema(
+      description = "Loop nodes only: the effective maximum iteration limit after loop settings have been validated. " +
+        "Absent when no valid effective limit was established; it is backend-owned runtime data, not the configured setting.",
+      format = "int32",
+      requiredMode = Schema.RequiredMode.NOT_REQUIRED,
+      nullable = true,
+      example = "10"
+    )
+    @field:JsonInclude(JsonInclude.Include.NON_NULL)
+    @param:JsonProperty("maxIterations") var maxIterations: Int? = null,
     @field:Schema(description = "Per-node override of the Temporal activity retry policy.", requiredMode = Schema.RequiredMode.NOT_REQUIRED, nullable = true)
     @param:JsonProperty("retryOptions") val retryOptions: RetryOptionsConfig? = null,
     @field:Schema(

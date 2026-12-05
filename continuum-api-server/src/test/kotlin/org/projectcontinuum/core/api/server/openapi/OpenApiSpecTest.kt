@@ -229,6 +229,67 @@ class OpenApiSpecTest : FullContextWithoutExternalSystems() {
     assertEquals(expectedInstances, documentedInstances)
   }
 
+  /**
+   * Checks that an optional `NodeData` runtime field is documented as nullable int32 data, never as a required
+   * workflow setting.
+   *
+   * @param schema the generated OpenAPI schema for `NodeData`
+   * @param propertyName the loop runtime property to inspect
+   * @param semanticPhrase the field-specific meaning that must be visible to API clients
+   */
+  private fun assertOptionalNullableInt32Field(schema: JsonNode, propertyName: String, semanticPhrase: String) {
+    // Locate the field and collect its OpenAPI 3.1 union members, where nullability is represented as a type.
+    val property = schema.path("properties").path(propertyName)
+    val types = property.path("type")
+    val typeNames = mutableSetOf<String>()
+    if (types.isArray) {
+      types.forEach(action = { schemaType -> typeNames.add(element = schemaType.asString("")) })
+    } else {
+      typeNames.add(element = types.asString(""))
+    }
+
+    // Require a documented nullable integer and keep it out of the parent schema's required list.
+    assertFalse(property.isMissingNode, "NodeData.$propertyName must be present in the generated schema")
+    assertTrue("integer" in typeNames, "NodeData.$propertyName must be an integer")
+    assertTrue("null" in typeNames, "NodeData.$propertyName must be nullable")
+    assertEquals("int32", property.path("format").asString(""))
+    val requiredProperties = schema.path("required")
+    assertTrue(
+      requiredProperties.isMissingNode || requiredProperties.none(predicate = { required -> required.asString("") == propertyName }),
+      "NodeData.$propertyName must remain optional"
+    )
+    assertTrue(
+      property.path("description").asString("").contains("backend-owned"),
+      "NodeData.$propertyName must explain that it is backend-owned runtime data"
+    )
+    assertTrue(
+      property.path("description").asString("").contains(semanticPhrase),
+      "NodeData.$propertyName must describe $semanticPhrase"
+    )
+  }
+
+  @Test
+  fun `loop runtime counts are optional nullable integers in the public schema`() {
+    // Given the generated public API schema for node data
+    val nodeDataSchema = fetchJson(path = "/v3/api-docs/public")
+      .path("components")
+      .path("schemas")
+      .path("NodeData")
+
+    // When the two loop runtime fields are checked against the shared nullable-int32 contract
+    assertOptionalNullableInt32Field(
+      schema = nodeDataSchema,
+      propertyName = "iterationCount",
+      semanticPhrase = "most recently entered"
+    )
+    assertOptionalNullableInt32Field(
+      schema = nodeDataSchema,
+      propertyName = "maxIterations",
+      semanticPhrase = "validated"
+    )
+    // Then a missing type, nullable marker, optionality or field meaning fails the assertions in the helper.
+  }
+
   @Test
   fun `the spec has real metadata`() {
     val info = fetchJson("/v3/api-docs/public").path("info")
