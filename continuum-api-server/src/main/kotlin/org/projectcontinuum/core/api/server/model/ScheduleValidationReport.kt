@@ -27,7 +27,7 @@ data class ScheduleValidationReport(
 data class ScheduleValidationResult(
   @field:Schema(description = "Schedule id.", example = "1d0f3c52-7a3b-4c8e-9d4f-2b6a8e1f0c3d")
   val scheduleId: UUID,
-  @field:Schema(description = "Schedule name.", example = "examples/text-cleanup.cwf/nightly.schedule")
+  @field:Schema(description = "Schedule name: the label the client chose when it created the schedule.", example = "nightly")
   val name: String,
   @field:Schema(description = "Owner of the schedule.", example = "alice")
   val ownedBy: String,

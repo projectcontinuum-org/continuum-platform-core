@@ -64,7 +64,7 @@ object ApiExamples {
 }"""
 
   const val CREATE_SCHEDULE_REQUEST = """{
-  "name": "examples/text-cleanup.cwf/nightly.schedule",
+  "name": "nightly",
   "cronExpression": "0 2 * * *",
   "timeZone": "Europe/Berlin",
   "continuumWorkflowModel": $TWO_NODE_WORKFLOW
