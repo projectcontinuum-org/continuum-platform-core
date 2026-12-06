@@ -6,8 +6,8 @@ import org.projectcontinuum.core.commons.model.ContinuumWorkflowModel
 @Schema(name = "CreateWorkflowScheduleRequest", description = "A cron schedule that starts the given workflow repeatedly.")
 data class CreateWorkflowScheduleRequest(
   @field:Schema(
-    description = "Schedule name, unique per owner by convention (not enforced). The workbench uses `<workflow path>/<schedule>.schedule`.",
-    example = "examples/text-cleanup.cwf/nightly.schedule"
+    description = "A label chosen by the client, unique per owner by convention (not enforced). It does not identify the workflow: the workflow is `continuumWorkflowModel.name`.",
+    example = "nightly"
   )
   val name: String,
   @field:Schema(

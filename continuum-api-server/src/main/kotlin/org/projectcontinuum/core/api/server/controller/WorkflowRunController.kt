@@ -28,7 +28,10 @@ class WorkflowRunController(
   companion object {
     private const val FILTER_DESCRIPTION =
       "RSQL filter over the run fields `workflowId`, `workflowUri`, `status`, `scheduleId`, `progressPercentage`, " +
-        "`createdAt` and `updatedAt` (`;` = and, `,` = or; dates ISO-8601). Always narrowed to the caller's own runs."
+        "`createdAt` and `updatedAt` (`;` = and, `,` = or; dates ISO-8601). Always narrowed to the caller's own runs. " +
+        "`scheduleId` is a UUID: `scheduleId==<uuid>` selects the runs of one schedule, `scheduleId=isnotnull=true` all " +
+        "scheduled runs and `scheduleId=isnull=true` the runs started directly or whose schedule was deleted (deleting " +
+        "a schedule clears the link on its runs). `scheduleId==null` is a 400: null is not a UUID."
     private const val FILTER_EXAMPLE = "workflowUri==\"examples/text-cleanup.cwf\";updatedAt>=2026-11-01T00:00:00Z"
   }
 

@@ -88,7 +88,7 @@ exact `name`. Read-only."""
   fun listSchedules(
     @Parameter(hidden = true)
     @RequestHeader("x-continuum-user-id", required = false, defaultValue = "anonymous") ownedBy: String,
-    @Parameter(description = "Only schedules with exactly this name.", example = "examples/text-cleanup.cwf/nightly.schedule")
+    @Parameter(description = "Only schedules with exactly this name.", example = "nightly")
     @RequestParam(required = false) name: String?
   ): List<WorkflowScheduleResponse> = workflowScheduleService.listSchedules(ownedBy, name)
 

@@ -219,6 +219,9 @@ is not part of the OpenAPI spec.
 - **Identity.** User-scoped (`owned_by`).
 - **Query.** `filter` RSQL over the summary fields (e.g. `workflowUri=="examples/demo.cwf";updatedAt>=2026-11-01T00:00:00Z`),
   `page` (default 0), `size` (default 20), `sort` (RSQL sort, e.g. `createdAt,desc`; the base order is `createdAt` desc).
+  `scheduleId` (a UUID) filters: `scheduleId==<uuid>` runs of one schedule, `scheduleId=isnotnull=true` scheduled runs,
+  `scheduleId=isnull=true` runs started directly **or whose schedule was deleted** (`workflow_runs.schedule_id` is
+  `ON DELETE SET NULL`); `scheduleId==null` and `!=null` are a 400 (null is not a UUID).
 - **200** Spring Data page (`VIA_DTO`): `{content: WorkflowRunSummary[], page: {size, number, totalElements, totalPages}}`.
   Summary = `workflowId, workflowType, ownedBy, workflowUri, scheduleId?, progressPercentage, status, createdAt,
   updatedAt` (no `data`).
@@ -250,7 +253,8 @@ is not part of the OpenAPI spec.
 - **Callers.** Workbench schedule dialog (response not read), KNIME scheduler (deserializes the full response), system tests.
 - **Identity.** User-scoped.
 - **Body.** `CreateWorkflowScheduleRequest {name, cronExpression, timeZone?, continuumWorkflowModel}`. The workbench
-  uses `name = "<workflow>/<schedule>.schedule"`. `cronExpression` is a Temporal cron string (5 fields, or `@daily`
+  sends a plain label as `name` (free text, unique per owner by convention, not enforced; it does not identify the
+  workflow, which is `continuumWorkflowModel.name`). `cronExpression` is a Temporal cron string (5 fields, or `@daily`
   style); `timeZone` an IANA zone (default UTC). The workflow is validated exactly like a start
   (`WorkflowRunValidator`, shared with start and validate), including the workflow `name` check: a name that is not a
   valid URI path (e.g. a KNIME schedule name with spaces) is a 400, and the node id rule (`^[A-Za-z0-9_]{1,64}$`, see
@@ -269,7 +273,8 @@ is not part of the OpenAPI spec.
 
 ### GET /api/v1/workflow/schedule — list the caller's schedules
 
-- **Query.** `name` optional exact match.
+- **Query.** `name` optional exact match on the schedule label. There is no filter by workflow: a client finds a
+  workflow's schedules by `continuumWorkflowModel.name` in the response.
 - **200** `WorkflowScheduleResponse[]`; each entry calls Temporal `describe()` for `paused` and `nextRunTimes`.
   **500** a schedule row whose Temporal schedule is missing, or Temporal failing.
   **TODO:** one stale row fails the whole list; skipping or reporting it per entry is a product decision.
