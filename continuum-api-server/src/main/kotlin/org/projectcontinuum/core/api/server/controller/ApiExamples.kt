@@ -13,7 +13,7 @@ object ApiExamples {
   const val TEXT_NORMALIZER_NODE = "org.projectcontinuum.feature.base.analytics.node.TextNormalizerNodeModel"
 
   const val TWO_NODE_WORKFLOW = """{
-  "id": "a3f1c9e2b7d84f60a1c2e3d4f5a6b7c8d9e0f1a2b3c4d5e6f708192a3b4c5d6e",
+  "version": 1,
   "name": "examples/text-cleanup.cwf",
   "active": false,
   "nodes": [
@@ -64,7 +64,7 @@ object ApiExamples {
 }"""
 
   const val CREATE_SCHEDULE_REQUEST = """{
-  "name": "examples/text-cleanup.cwf/nightly.schedule",
+  "name": "nightly",
   "cronExpression": "0 2 * * *",
   "timeZone": "Europe/Berlin",
   "continuumWorkflowModel": $TWO_NODE_WORKFLOW
@@ -99,6 +99,94 @@ object ApiExamples {
     {
       "message": "Node key '../escape' is not a valid node id: a node id must be 1 to 64 letters (A-Z, a-z), digits or underscores (pattern ^[A-Za-z0-9_]{1,64}${'$'}). Rename the node and update the edges that use it.",
       "node": "../escape"
+    }
+  ],
+  "warnings": []
+}"""
+
+  /** A start rejected because the workflow's format `version` is outside the range this server accepts. */
+  const val UNSUPPORTED_VERSION_PROBLEM = """{
+  "type": "about:blank",
+  "title": "Invalid workflow",
+  "status": 400,
+  "detail": "Invalid workflow: 1 error(s). The workflow format version 2 is not supported. This server accepts version 1: set \"version\" to a supported value in the workflow.",
+  "instance": "/api/v1/workflow",
+  "errors": [
+    {
+      "message": "The workflow format version 2 is not supported. This server accepts version 1: set \"version\" to a supported value in the workflow."
+    }
+  ],
+  "warnings": []
+}"""
+
+  /**
+   * The same rejection when creating a schedule: identical to [UNSUPPORTED_VERSION_PROBLEM] except that `instance`
+   * is the schedule endpoint's path, which is what a client really receives there.
+   */
+  const val UNSUPPORTED_VERSION_SCHEDULE_PROBLEM = """{
+  "type": "about:blank",
+  "title": "Invalid workflow",
+  "status": 400,
+  "detail": "Invalid workflow: 1 error(s). The workflow format version 2 is not supported. This server accepts version 1: set \"version\" to a supported value in the workflow.",
+  "instance": "/api/v1/workflow/schedule",
+  "errors": [
+    {
+      "message": "The workflow format version 2 is not supported. This server accepts version 1: set \"version\" to a supported value in the workflow."
+    }
+  ],
+  "warnings": []
+}"""
+
+  /**
+   * A start rejected because the workflow's `version` is not a JSON integer (here the string "1"). It is a malformed
+   * body, not an invalid workflow: title `Bad Request`, and the detail names `version` and the rule. The detail is a
+   * fixed text that repeats nothing the client sent.
+   */
+  const val VERSION_NOT_INTEGER_PROBLEM = """{
+  "type": "about:blank",
+  "title": "Bad Request",
+  "status": 400,
+  "detail": "The workflow \"version\" must be a JSON integer (a whole number such as 1 that fits in 32 bits). A decimal number (even 1.0 or 1e0), a string, a boolean, null, an array or an object is refused.",
+  "instance": "/api/v1/workflow",
+  "errors": [
+    {
+      "message": "The workflow \"version\" must be a JSON integer (a whole number such as 1 that fits in 32 bits). A decimal number (even 1.0 or 1e0), a string, a boolean, null, an array or an object is refused."
+    }
+  ],
+  "warnings": []
+}"""
+
+  /**
+   * The same refusal when validating a workflow: the fixed detail is unchanged, while `instance` names the validate
+   * endpoint so a client can use the example as a faithful response.
+   */
+  const val VERSION_NOT_INTEGER_VALIDATE_PROBLEM = """{
+  "type": "about:blank",
+  "title": "Bad Request",
+  "status": 400,
+  "detail": "The workflow \"version\" must be a JSON integer (a whole number such as 1 that fits in 32 bits). A decimal number (even 1.0 or 1e0), a string, a boolean, null, an array or an object is refused.",
+  "instance": "/api/v1/workflow/validate",
+  "errors": [
+    {
+      "message": "The workflow \"version\" must be a JSON integer (a whole number such as 1 that fits in 32 bits). A decimal number (even 1.0 or 1e0), a string, a boolean, null, an array or an object is refused."
+    }
+  ],
+  "warnings": []
+}"""
+
+  /**
+   * The same refusal when creating a schedule: identical to [VERSION_NOT_INTEGER_PROBLEM] except that `instance` is
+   * the schedule endpoint's path, which is what a client really receives there.
+   */
+  const val VERSION_NOT_INTEGER_SCHEDULE_PROBLEM = """{
+  "type": "about:blank",
+  "title": "Bad Request",
+  "status": 400,
+  "detail": "The workflow \"version\" must be a JSON integer (a whole number such as 1 that fits in 32 bits). A decimal number (even 1.0 or 1e0), a string, a boolean, null, an array or an object is refused.",
+  "instance": "/api/v1/workflow/schedule",
+  "errors": [
+    {
+      "message": "The workflow \"version\" must be a JSON integer (a whole number such as 1 that fits in 32 bits). A decimal number (even 1.0 or 1e0), a string, a boolean, null, an array or an object is refused."
     }
   ],
   "warnings": []

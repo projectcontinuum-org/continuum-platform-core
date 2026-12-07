@@ -107,6 +107,7 @@ class LoopRunner(
   }
 
   private fun tryStart(state: LoopRunState): Boolean {
+    // Wait until every incoming edge is ready, or skip the loop when an incoming path is permanently broken.
     when (probe.inputState(loopId = state.loopId, gate = gate())) {
       LoopInputState.PENDING -> return false
       LoopInputState.BROKEN -> {
@@ -115,18 +116,25 @@ class LoopRunner(
       }
       LoopInputState.READY -> Unit
     }
+
+    // Validate settings and the condition once per loop, then reuse the recorded verdict on replay and nested restart.
     val properties = context.node(nodeId = state.loopId).data.properties
     val checked = startResultsByLoopId.getOrPut(state.loopId) {
       startCheck.check(loopId = state.loopId, properties = properties)
     }
     val settings = when (checked) {
       is LoopStartCheck.Result.Rejected -> {
-        fail(state = state, message = checked.message, maxIterations = 1)
+        // A rejected setting has no validated maximum to publish.
+        fail(state = state, message = checked.message)
         return true
       }
       is LoopStartCheck.Result.Accepted -> checked.settings
     }
     state.settings = settings
+    // Preserve the effective limit only after every setting and the condition have passed validation.
+    state.maxIterations = settings.maxIterations
+
+    // Empty loops have no execution work, but their validated maximum is still useful terminal run data.
     if (!probe.hasNodeToRun(loopId = state.loopId)) {
       finishWithoutIterations(state = state, status = NodeStatus.WARNING, message = NO_NODE_TO_RUN_MESSAGE)
       return true
@@ -135,6 +143,8 @@ class LoopRunner(
     state.compiledCondition = compiledConditionsByLoop.getOrPut(key) {
       evaluator().compile(text = settings.condition)
     }
+
+    // An after-check loop enters immediately; a before-check loop may finish without entering iteration one.
     if (settings.check == ConditionCheckTiming.AFTER) {
       beginIteration(state = state, iteration = 1, carried = emptyMap())
       return true
@@ -144,23 +154,29 @@ class LoopRunner(
       LoopDecision.Continue -> beginIteration(state = state, iteration = 1, carried = emptyMap())
       LoopDecision.StopSuccess -> finishWithoutIterations(state = state, status = NodeStatus.SUCCESS, message = "Condition was false before the first iteration")
       is LoopDecision.StopWithWarning -> finishWithoutIterations(state = state, status = NodeStatus.WARNING, message = decision.message)
-      is LoopDecision.Fail -> fail(state = state, message = decision.message, maxIterations = settings.maxIterations)
+      is LoopDecision.Fail -> fail(state = state, message = decision.message)
     }
     return true
   }
 
   private fun tryEndIteration(state: LoopRunState): Boolean {
+    // A loop waits until all its current members and nested loops have reached a stable end state.
     if (!probe.isIterationOver(loopId = state.loopId, gate = gate(), states = states)) return false
     val settings = state.settings!!
+
+    // Member failure takes precedence over condition evaluation and retains the current entered count.
     val failedMember = probe.failedDescendant(loopId = state.loopId)
     if (failedMember != null) {
-      fail(state = state, message = "Loop '${state.loopId}' stopped in iteration ${state.iteration}: node '$failedMember' failed.", maxIterations = settings.maxIterations)
+      // Keep the last iteration entered even though its node failure ends the loop.
+      fail(state = state, message = "Loop '${state.loopId}' stopped in iteration ${state.iteration}: node '$failedMember' failed.")
       return true
     }
     if (!probe.anyNodeRanInIteration(loopId = state.loopId)) {
       skipBecauseNothingRan(state = state)
       return true
     }
+
+    // Carry member variables forward before evaluating the condition for the iteration that just ended.
     val carriedAfter = LoopCarriedVariables.afterIteration(
       loopId = state.loopId,
       loopTopology = context.topology,
@@ -170,9 +186,16 @@ class LoopRunner(
     val checkPoint = ConditionCheckPoint.AfterIteration(iteration = state.iteration)
     when (val decision = checkCondition(state = state, carriedAfter = carriedAfter, checkPoint = checkPoint)) {
       LoopDecision.Continue -> continueOrStopAtLimit(state = state, carriedAfter = carriedAfter)
-      LoopDecision.StopSuccess -> finish(state = state, status = NodeStatus.SUCCESS, message = "Finished after ${state.iteration} iterations")
+      LoopDecision.StopSuccess -> {
+        val iterationWord = if (state.iteration == 1) "iteration" else "iterations"
+        finish(
+          state = state,
+          status = NodeStatus.SUCCESS,
+          message = "Finished after ${state.iteration} $iterationWord"
+        )
+      }
       is LoopDecision.StopWithWarning -> finish(state = state, status = NodeStatus.WARNING, message = decision.message)
-      is LoopDecision.Fail -> fail(state = state, message = decision.message, maxIterations = settings.maxIterations)
+      is LoopDecision.Fail -> fail(state = state, message = decision.message)
     }
     return true
   }
@@ -180,16 +203,14 @@ class LoopRunner(
   private fun continueOrStopAtLimit(state: LoopRunState, carriedAfter: Map<String, Any>) {
     val settings = state.settings!!
     if (state.iteration < settings.maxIterations) {
-      reset.beforeNextIteration(loopId = state.loopId)
-      dropNestedLoopStates(loopId = state.loopId)
+      // beginIteration admits the next pass before clearing descendants or their latest nested results.
       beginIteration(state = state, iteration = state.iteration + 1, carried = carriedAfter)
       return
     }
     when (settings.onLimit) {
       LimitBehaviour.FAIL -> fail(
         state = state,
-        message = "Loop '${state.loopId}' reached its limit of ${settings.maxIterations} iterations and the condition still holds.",
-        maxIterations = settings.maxIterations
+        message = "Loop '${state.loopId}' reached its limit of ${settings.maxIterations} iterations and the condition still holds."
       )
       LimitBehaviour.STOP_WITH_WARNING -> finish(state = state, status = NodeStatus.WARNING, message = "Stopped at the limit of ${settings.maxIterations} iterations")
     }
@@ -221,9 +242,18 @@ class LoopRunner(
     val settings = state.settings!!
     val guardMessage = historyGuard.stopMessage(loopId = state.loopId, iteration = iteration)
     if (guardMessage != null) {
-      fail(state = state, message = guardMessage, maxIterations = settings.maxIterations)
+      // The guard runs before the state advances, so a rejected prospective iteration is not counted.
+      fail(state = state, message = guardMessage)
       return
     }
+
+    // Reset previous descendants only after admission, so a rejected prospective pass leaves latest nested data intact.
+    if (iteration > 1) {
+      reset.beforeNextIteration(loopId = state.loopId)
+      dropNestedLoopStates(loopId = state.loopId)
+    }
+
+    // Commit the count only after the history guard permits this iteration to begin.
     state.phase = LoopPhase.ITERATING
     state.iteration = iteration
     state.carriedIntoIteration = carried
@@ -231,27 +261,43 @@ class LoopRunner(
   }
 
   private fun finish(state: LoopRunState, status: NodeStatus, message: String) {
+    // Retain the most recently entered count and the validated maximum for the terminal snapshot.
     state.phase = LoopPhase.FINISHED
     state.finalStatus = status
-    publisher.finished(loopId = state.loopId, status = status, message = message, carriedIntoLastIteration = state.carriedIntoIteration)
+    publisher.finished(
+      loopId = state.loopId,
+      status = status,
+      message = message,
+      iterationCount = state.iteration,
+      maxIterations = state.maxIterations,
+      carriedIntoLastIteration = state.carriedIntoIteration
+    )
   }
 
   private fun finishWithoutIterations(state: LoopRunState, status: NodeStatus, message: String) {
+    // This terminal path can still expose a maximum because settings were validated before it was reached.
     finish(state = state, status = status, message = message)
     skipDescendants(loopId = state.loopId)
   }
 
-  private fun fail(state: LoopRunState, message: String, maxIterations: Int) {
+  private fun fail(state: LoopRunState, message: String) {
+    // A validated maximum stays available even if a later check or a prospective iteration fails.
     state.phase = LoopPhase.FINISHED
     state.finalStatus = NodeStatus.FAILED
-    publisher.failed(loopId = state.loopId, message = message, iteration = state.iteration, maxIterations = maxIterations)
+    publisher.failed(
+      loopId = state.loopId,
+      message = message,
+      iterationCount = state.iteration,
+      maxIterations = state.maxIterations
+    )
     skipDescendants(loopId = state.loopId)
   }
 
   private fun skip(state: LoopRunState) {
+    // A loop whose incoming path is broken never validated settings or entered an iteration.
     state.phase = LoopPhase.FINISHED
     state.finalStatus = NodeStatus.SKIPPED
-    context.setNodeStatus(context.node(nodeId = state.loopId), NodeStatus.SKIPPED)
+    publisher.skippedBeforeStart(loopId = state.loopId, iterationCount = state.iteration, maxIterations = state.maxIterations)
     skipDescendants(loopId = state.loopId)
   }
 
@@ -264,18 +310,25 @@ class LoopRunner(
   private fun skipBecauseNothingRan(state: LoopRunState) {
     state.phase = LoopPhase.FINISHED
     state.finalStatus = NodeStatus.SKIPPED
-    publisher.skipped(loopId = state.loopId, message = "No node inside the loop could run in iteration ${state.iteration}")
+    publisher.skipped(
+      loopId = state.loopId,
+      message = "No node inside the loop could run in iteration ${state.iteration}",
+      iterationCount = state.iteration,
+      maxIterations = state.maxIterations
+    )
     skipDescendants(loopId = state.loopId)
   }
 
   /** Marks the untouched nodes inside a loop that will not run again SKIPPED, nested loops included. */
   private fun skipDescendants(loopId: String) {
+    // Mark only untouched members as skipped, preserving any completed nested loop's latest run data.
     publisher.skipUntouchedDescendants(loopId = loopId)
     context.topology.descendants(loopId = loopId)
       .filter { nodeId -> context.topology.isLoop(nodeId = nodeId) }
       .map { nestedId -> stateOf(loopId = nestedId) }
       .filter { nested -> !nested.isFinished }
       .forEach { nested ->
+        // An inner loop that did not start in this execution has no entered iteration or validated limit.
         nested.phase = LoopPhase.FINISHED
         nested.finalStatus = NodeStatus.SKIPPED
       }

@@ -1,5 +1,5 @@
 {
-    "id": "skipped-input-3node-test-workflow",
+    "version": 1,
     "name": "/test-workflows/skipped-input-3node.cwf",
     "active": false,
     "nodes": [

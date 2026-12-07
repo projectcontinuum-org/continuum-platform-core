@@ -1,6 +1,7 @@
 package org.projectcontinuum.core.orchestration.workflow
 
 import com.fasterxml.jackson.module.kotlin.KotlinModule
+import io.temporal.api.enums.v1.EventType
 import io.temporal.api.enums.v1.IndexedValueType
 import io.temporal.client.*
 import io.temporal.common.converter.DefaultDataConverter
@@ -32,6 +33,7 @@ import org.projectcontinuum.core.orchestration.workflow.fixtures.WorkflowFixture
 import org.springframework.cloud.stream.function.StreamBridge
 import org.springframework.messaging.Message
 import java.io.Closeable
+import java.time.Duration
 import java.util.*
 import java.util.concurrent.*
 import java.util.concurrent.atomic.AtomicInteger
@@ -94,13 +96,15 @@ class ContinuumWorkflowTest {
   private fun startWorkflow(
     env: Env,
     model: ContinuumWorkflowModel,
-    workflowId: String = "test-${UUID.randomUUID()}"
+    workflowId: String = "test-${UUID.randomUUID()}",
+    workflowTaskTimeout: Duration? = null
   ): Pair<IContinuumWorkflow, CompletableFuture<Map<String, Map<String, PortData>>>> {
     val stub = env.client.newWorkflowStub(
       IContinuumWorkflow::class.java,
       WorkflowOptions.newBuilder()
         .setWorkflowId(workflowId)
         .setTaskQueue(TaskQueues.WORKFLOW_TASK_QUEUE)
+        .apply { workflowTaskTimeout?.let { timeout -> setWorkflowTaskTimeout(timeout) } }
         .build()
     )
     val future = WorkflowClient.execute(stub::start, model)
@@ -529,7 +533,9 @@ class ContinuumWorkflowTest {
 
       val model = WorkflowFixtures.loadWorkflow("/test-workflows/linear-2node.cwf.json")
       val workflowId = "test-unknown-node-signal-${UUID.randomUUID()}"
-      val (stub, _) = startWorkflow(env, model, workflowId)
+      // A short workflow task timeout: the test server sometimes numbers the task as attempt 2, and the SDK then
+      // reports the failure by letting the task time out instead of recording a WorkflowTaskFailed event.
+      val (stub, _) = startWorkflow(env, model, workflowId, workflowTaskTimeout = Duration.ofSeconds(1))
 
       awaitInvoked(env.fakeNodeActivity, "3")
       stub.updateNodeProgressSignal(
@@ -541,14 +547,16 @@ class ContinuumWorkflowTest {
 
       // The internal NPE on an unknown node id fails the *workflow task*, not the workflow
       // execution — it never surfaces via the result future, only in execution history.
-      val deadline = System.currentTimeMillis() + 5000
+      val deadline = System.currentTimeMillis() + 15_000
       var hasTaskFailure = false
       while (System.currentTimeMillis() < deadline && !hasTaskFailure) {
         val history = env.client.fetchHistory(workflowId)
-        hasTaskFailure = history.events.any { it.hasWorkflowTaskFailedEventAttributes() }
+        hasTaskFailure = history.events.any { event ->
+          event.eventType == EventType.EVENT_TYPE_WORKFLOW_TASK_FAILED || event.eventType == EventType.EVENT_TYPE_WORKFLOW_TASK_TIMED_OUT
+        }
         if (!hasTaskFailure) Thread.sleep(50)
       }
-      assertTrue(hasTaskFailure, "Expected a WorkflowTaskFailed event from the unguarded NPE")
+      assertTrue(hasTaskFailure, "Expected a failed or timed out workflow task from the unguarded NPE")
 
       latch.countDown()
       WorkflowStub.fromTyped(stub).terminate("test cleanup")

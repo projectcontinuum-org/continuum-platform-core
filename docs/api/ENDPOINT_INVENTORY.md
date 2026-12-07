@@ -93,7 +93,11 @@ is not part of the OpenAPI spec.
 - **Malformed body.** A body Spring cannot read as the expected JSON (invalid JSON, wrong shape, missing body) keeps
   Spring's 400 (title "Bad Request", fixed detail "Failed to read request", never any body content) and gets one
   `errors` entry with that detail and an empty `warnings` (`ApiExceptionHandler.handleHttpMessageNotReadable`), so
-  every refused body on the four body endpoints has the documented `WorkflowValidationProblem` shape.
+  every refused body on the four body endpoints has the documented `WorkflowValidationProblem` shape. One malformed
+  body gets a more specific detail: a workflow whose `version` is not a JSON integer (`1.9`, `1.0`, `1e0`, `"1"`,
+  `true`, `null`, an array, an object, or an integer outside the 32-bit range). Its detail is the fixed text of
+  `WorkflowVersionNotIntegerException` ("The workflow "version" must be a JSON integer ..."), which names `version`
+  and repeats nothing the client sent; `errors` carries the same text. A missing `version` keeps the generic detail.
 
 ### POST /api/v1/workflow — start a workflow run
 
@@ -101,7 +105,13 @@ is not part of the OpenAPI spec.
 - **Callers.** Workbench `WorkflowService.startWorkflow` (reads `workflowId`; on error reads `detail`, then `message`,
   then `error`), system tests.
 - **Identity.** User-scoped: the run is owned by `x-continuum-user-id`.
-- **Body.** `ContinuumWorkflowModel` (`id`, `name` required; `active`, `nodes`, `edges` default). `name` becomes the
+- **Body.** `ContinuumWorkflowModel` (`version`, `name` required; `active`, `nodes`, `edges` default). `version` is the
+  workflow file-format version and must be a JSON integer (read by `WorkflowVersionDeserializer`; a decimal such as
+  `1.9` or `1.0`, a string, a boolean, `null`, an array, an object or a number beyond 32 bits is a 400 whose detail
+  says the version must be an integer, never rounded or converted); any version from `WORKFLOW_SUPPORTED_VERSION_MIN`
+  to `WORKFLOW_SUPPORTED_VERSION_MAX` (both included, currently 1 to 1) is accepted; a missing one is a 400 ("Failed to
+  read request") and any other integer (below the minimum, above the maximum, zero or negative) is a 400 "Invalid
+  workflow" naming the supported range. The model has no `id`. `name` becomes the
   run's `workflowUri` and the `Continuum:WorkflowFileName` search attribute, so it must be a valid URI
   (`URI.create`). Node `propertiesSchema`, `inputs`, `outputs` from the body are ignored for validation: the registry
   decides. Nodes may carry the optional loop fields `parentId` and `data.collapsed` (see "Workflow nodes and loops");
@@ -188,8 +198,10 @@ is not part of the OpenAPI spec.
   only when the row is still `PENDING`, `STARTED` or `RUNNING`). The rule is **first final status wins**: a row that
   already has a final status (`FINISHED`, `FAILED`, `CANCELLED`, `TERMINATED`) keeps it. A run stuck retrying a
   workflow task never runs its signal handler, so without this write its record stayed `RUNNING`. A healthy run has
-  normally already stored its own `TERMINATED` event, so the row is not written again. A run that ended on its own
-  within the 5 s grace period keeps `FINISHED`, `FAILED` or `CANCELLED`, and if Temporal reports the run already
+  normally already stored its own `TERMINATED` event, so the row is not written again: once a run has handled the
+  `notifyTerminating` signal, every status it publishes is pinned to `TERMINATED`, even if its nodes would have finished
+  within the 5 s grace period. A run that had already ended when the signal arrived keeps `FINISHED`, `FAILED` or
+  `CANCELLED`, and if Temporal reports the run already
   ended, the row is not touched at all. **A run that was cancelled and is then terminated stays `CANCELLED`** in
   `workflow_runs`, with the data from the cancellation, even though Temporal shows it as terminated. The
   message-bridge follows the same rule: its upsert never changes a final status and accepts a later event only when
@@ -199,7 +211,8 @@ is not part of the OpenAPI spec.
 - **404** unknown, unowned, or already finished (Temporal not-found on the signal).
 - **Idempotency.** Repeating on a running workflow re-signals; on a finished one it is a 404. Final run status
   `CANCELLED` / `TERMINATED` arrives over MQTT and in `workflow_runs`. A terminate recorded by the api-server sends
-  no MQTT event (the workbench sets the viewer to `TERMINATED` itself after the 204).
+  no MQTT event (the workbench viewer shows the status of the live update, and falls back to reading the run record
+  with `GET /api/v1/workflow-runs/{workflowId}` until it has a final status; it never assumes one).
 - **TODO:** a failure of the delayed hard stop is only logged; the caller already got 204.
 
 ### GET /api/v1/workflow-runs — page of run summaries from the database
@@ -209,6 +222,9 @@ is not part of the OpenAPI spec.
 - **Identity.** User-scoped (`owned_by`).
 - **Query.** `filter` RSQL over the summary fields (e.g. `workflowUri=="examples/demo.cwf";updatedAt>=2026-11-01T00:00:00Z`),
   `page` (default 0), `size` (default 20), `sort` (RSQL sort, e.g. `createdAt,desc`; the base order is `createdAt` desc).
+  `scheduleId` (a UUID) filters: `scheduleId==<uuid>` runs of one schedule, `scheduleId=isnotnull=true` scheduled runs,
+  `scheduleId=isnull=true` runs started directly **or whose schedule was deleted** (`workflow_runs.schedule_id` is
+  `ON DELETE SET NULL`); `scheduleId==null` and `!=null` are a 400 (null is not a UUID).
 - **200** Spring Data page (`VIA_DTO`): `{content: WorkflowRunSummary[], page: {size, number, totalElements, totalPages}}`.
   Summary = `workflowId, workflowType, ownedBy, workflowUri, scheduleId?, progressPercentage, status, createdAt,
   updatedAt` (no `data`).
@@ -222,7 +238,11 @@ is not part of the OpenAPI spec.
 - **Identity.** User-scoped. **404** unknown or unowned (empty body before this change).
 - **200** run with `data: {workflowSnapshot: ContinuumWorkflowModel, nodeToOutputMap: {nodeId: {portId: PortData}}}`,
   plus the summary fields. `workflowSnapshot` has the live
-  node/edge statuses from the last event.
+  node/edge statuses from the last event. Loop nodes may also carry optional, nullable `NodeData.iterationCount` and
+  `NodeData.maxIterations` integers: the first is the one-based current iteration (or most recently entered after the
+  loop ends, with `0` when none began); the second is the effective maximum after validation and is absent when no
+  valid limit was established. These are backend-owned runtime values, not the configured loop property; null values
+  are omitted from the JSON.
 
 ### GET /api/v1/workflow-runs/distinct-workflows — workflow files the caller has run
 
@@ -236,11 +256,13 @@ is not part of the OpenAPI spec.
 - **Callers.** Workbench schedule dialog (response not read), KNIME scheduler (deserializes the full response), system tests.
 - **Identity.** User-scoped.
 - **Body.** `CreateWorkflowScheduleRequest {name, cronExpression, timeZone?, continuumWorkflowModel}`. The workbench
-  uses `name = "<workflow>/<schedule>.schedule"`. `cronExpression` is a Temporal cron string (5 fields, or `@daily`
+  sends a plain label as `name` (free text, unique per owner by convention, not enforced; it does not identify the
+  workflow, which is `continuumWorkflowModel.name`). `cronExpression` is a Temporal cron string (5 fields, or `@daily`
   style); `timeZone` an IANA zone (default UTC). The workflow is validated exactly like a start
   (`WorkflowRunValidator`, shared with start and validate), including the workflow `name` check: a name that is not a
   valid URI path (e.g. a KNIME schedule name with spaces) is a 400, and the node id rule (`^[A-Za-z0-9_]{1,64}$`, see
-  the start endpoint). Before platform 0.0.23 schedule creation skipped
+  the start endpoint). The workflow `version` follows the same rules as on start: it must be a JSON integer within the
+  supported range (a decimal or a string is a 400 whose detail says the version must be an integer). Before platform 0.0.23 schedule creation skipped
   that check, so runs of such schedules stored a `workflow_uri` `URI.create` rejects; `UriAttributeConverter` reads
   those rows percent-encoded instead of failing the caller's run listing with a 500.
 - **201** `WorkflowScheduleResponse` (was 200 before platform 0.0.23; the KNIME scheduler accepts any 2xx).
@@ -254,7 +276,8 @@ is not part of the OpenAPI spec.
 
 ### GET /api/v1/workflow/schedule — list the caller's schedules
 
-- **Query.** `name` optional exact match.
+- **Query.** `name` optional exact match on the schedule label. There is no filter by workflow: a client finds a
+  workflow's schedules by `continuumWorkflowModel.name` in the response.
 - **200** `WorkflowScheduleResponse[]`; each entry calls Temporal `describe()` for `paused` and `nextRunTimes`.
   **500** a schedule row whose Temporal schedule is missing, or Temporal failing.
   **TODO:** one stale row fails the whole list; skipping or reporting it per entry is a product decision.

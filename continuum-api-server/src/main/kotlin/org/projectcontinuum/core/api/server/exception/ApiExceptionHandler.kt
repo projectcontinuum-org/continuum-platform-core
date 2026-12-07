@@ -9,6 +9,7 @@ import io.grpc.StatusRuntimeException
 import io.temporal.client.WorkflowNotFoundException
 import io.temporal.client.schedules.ScheduleException
 import org.projectcontinuum.core.api.server.util.JsonBodyCharsets
+import org.projectcontinuum.core.commons.model.WorkflowVersionNotIntegerException
 import org.projectcontinuum.core.commons.validation.WorkflowIssue
 import org.slf4j.LoggerFactory
 import org.springframework.http.HttpHeaders
@@ -92,6 +93,12 @@ class ApiExceptionHandler : ResponseEntityExceptionHandler() {
    * on it. This keeps Spring's status, title and fixed detail ("Failed to read request"), which never contains any
    * part of the body, and adds `errors` with one entry holding that detail and an empty `warnings`, so every refused
    * body has one shape.
+   *
+   * One body gets a more helpful detail: a workflow whose `version` is not a JSON integer (a decimal, a string, a
+   * boolean, `null`, an array, an object or a number too large). Its detail is the fixed text of
+   * [WorkflowVersionNotIntegerException], which names `version` and says it must be an integer and repeats nothing
+   * the client sent, so it is as safe as Spring's own. A missing `version` and every other unreadable body keep the
+   * generic detail.
    */
   override fun handleHttpMessageNotReadable(
     ex: HttpMessageNotReadableException,
@@ -101,13 +108,25 @@ class ApiExceptionHandler : ResponseEntityExceptionHandler() {
   ): ResponseEntity<Any>? {
     // Let Spring build its usual problem (status, title, fixed detail, instance)
     val response = super.handleHttpMessageNotReadable(ex, headers, status, request)
-    // Add the list fields of the documented refused-body shape; the detail is Spring's constant text
     val problem = response?.body as? ProblemDetail ?: return response
+    // A version that is not a JSON integer says so; its text is fixed, so it is safe to show
+    workflowVersionRefusal(ex = ex)?.let { refusal -> problem.detail = refusal.originalMessage }
+    // Add the list fields of the documented refused-body shape; the detail is a constant text either way
     val message = problem.detail ?: "Failed to read request"
     problem.setProperty("errors", listOf(WorkflowIssue(message = message)))
     problem.setProperty("warnings", emptyList<WorkflowIssue>())
     return response
   }
+
+  /**
+   * The refusal of a non-integer workflow `version` behind an unreadable body, or null when the body failed for any
+   * other reason. The reader's exception can sit behind wrappers (Jackson, then Spring), so the cause chain is
+   * searched rather than only the first cause.
+   */
+  private fun workflowVersionRefusal(ex: Throwable): WorkflowVersionNotIntegerException? =
+    generateSequence(seed = ex, nextFunction = { error -> error.cause })
+      .filterIsInstance<WorkflowVersionNotIntegerException>()
+      .firstOrNull()
 
   /**
    * The 400 for a request body that is refused before it is bound (title "Invalid request body").

@@ -1,5 +1,5 @@
 {
-    "id": "linear-3node-test-workflow",
+    "version": 1,
     "name": "/test-workflows/linear-3node.cwf",
     "active": false,
     "nodes": [

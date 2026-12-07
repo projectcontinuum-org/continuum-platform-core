@@ -171,6 +171,126 @@ class OpenApiSpecTest : FullContextWithoutExternalSystems() {
   }
 
   @Test
+  fun `the unsupported version example names the path of the operation it is documented on`() {
+    // Given the public spec, in which both the start and the schedule creation operation document the example
+    val spec = fetchJson(path = "/v3/api-docs/public")
+    val documentedOn = mutableListOf<String>()
+    val wrongInstances = mutableListOf<String>()
+
+    // When the example's `instance` is compared with the path of each operation that carries it
+    for ((operationKey, operation) in operations(spec = spec)) {
+      val path = operationKey.substringAfter(delimiter = ' ')
+      val example = operation.path("responses").path("400").path("content").path("application/problem+json")
+        .path("examples").path("unsupportedVersion")
+      if (example.isMissingNode) continue
+      documentedOn.add(operationKey)
+      // The example value is either an embedded object or a JSON string, depending on how it was declared
+      val value = example.path("value")
+      val problem = if (value.isString) objectMapper.readTree(value.asString()) else value
+      val instance = problem.path("instance").asString("")
+      if (instance != path) wrongInstances.add("$operationKey has instance $instance")
+    }
+
+    // Then both operations carry it and a client author copying it sees the real `instance` of that endpoint
+    assertEquals(setOf("POST /api/v1/workflow", "POST /api/v1/workflow/schedule"), documentedOn.toSet())
+    assertTrue(wrongInstances.isEmpty(), "Examples with a wrong instance: $wrongInstances")
+  }
+
+  /**
+   * Ensures each endpoint's malformed-version example matches the request path, because clients use examples as
+   * concrete responses and the instance must not point at a different operation.
+   */
+  @Test
+  fun `non-integer version examples name the path of their operation`() {
+    // Given the three operations that read a workflow and document the strict-integer refusal
+    val expectedInstances = buildMap<String, String>(
+      builderAction = {
+        put(key = "POST /api/v1/workflow", value = "/api/v1/workflow")
+        put(key = "POST /api/v1/workflow/validate", value = "/api/v1/workflow/validate")
+        put(key = "POST /api/v1/workflow/schedule", value = "/api/v1/workflow/schedule")
+      }
+    )
+    val documentedInstances = mutableMapOf<String, String>()
+
+    // When the public spec is fetched, read the example's instance from each operation that carries it
+    val spec = fetchJson(path = "/v3/api-docs/public")
+    for ((operationKey, operation) in operations(spec = spec)) {
+      val example = operation.path("responses").path("400").path("content").path("application/problem+json")
+        .path("examples").path("versionNotInteger")
+      if (example.isMissingNode) continue
+
+      // The example can be embedded as an object or represented as a JSON string
+      val value = example.path("value")
+      val problem = if (value.isString) objectMapper.readTree(value.asString()) else value
+      documentedInstances[operationKey] = problem.path("instance").asString("")
+    }
+
+    // Then every endpoint has a concrete example whose instance is its own path
+    assertEquals(expectedInstances, documentedInstances)
+  }
+
+  /**
+   * Checks that an optional `NodeData` runtime field is documented as nullable int32 data, never as a required
+   * workflow setting.
+   *
+   * @param schema the generated OpenAPI schema for `NodeData`
+   * @param propertyName the loop runtime property to inspect
+   * @param semanticPhrase the field-specific meaning that must be visible to API clients
+   */
+  private fun assertOptionalNullableInt32Field(schema: JsonNode, propertyName: String, semanticPhrase: String) {
+    // Locate the field and collect its OpenAPI 3.1 union members, where nullability is represented as a type.
+    val property = schema.path("properties").path(propertyName)
+    val types = property.path("type")
+    val typeNames = mutableSetOf<String>()
+    if (types.isArray) {
+      types.forEach(action = { schemaType -> typeNames.add(element = schemaType.asString("")) })
+    } else {
+      typeNames.add(element = types.asString(""))
+    }
+
+    // Require a documented nullable integer and keep it out of the parent schema's required list.
+    assertFalse(property.isMissingNode, "NodeData.$propertyName must be present in the generated schema")
+    assertTrue("integer" in typeNames, "NodeData.$propertyName must be an integer")
+    assertTrue("null" in typeNames, "NodeData.$propertyName must be nullable")
+    assertEquals("int32", property.path("format").asString(""))
+    val requiredProperties = schema.path("required")
+    assertTrue(
+      requiredProperties.isMissingNode || requiredProperties.none(predicate = { required -> required.asString("") == propertyName }),
+      "NodeData.$propertyName must remain optional"
+    )
+    assertTrue(
+      property.path("description").asString("").contains("backend-owned"),
+      "NodeData.$propertyName must explain that it is backend-owned runtime data"
+    )
+    assertTrue(
+      property.path("description").asString("").contains(semanticPhrase),
+      "NodeData.$propertyName must describe $semanticPhrase"
+    )
+  }
+
+  @Test
+  fun `loop runtime counts are optional nullable integers in the public schema`() {
+    // Given the generated public API schema for node data
+    val nodeDataSchema = fetchJson(path = "/v3/api-docs/public")
+      .path("components")
+      .path("schemas")
+      .path("NodeData")
+
+    // When the two loop runtime fields are checked against the shared nullable-int32 contract
+    assertOptionalNullableInt32Field(
+      schema = nodeDataSchema,
+      propertyName = "iterationCount",
+      semanticPhrase = "most recently entered"
+    )
+    assertOptionalNullableInt32Field(
+      schema = nodeDataSchema,
+      propertyName = "maxIterations",
+      semanticPhrase = "validated"
+    )
+    // Then a missing type, nullable marker, optionality or field meaning fails the assertions in the helper.
+  }
+
+  @Test
   fun `the spec has real metadata`() {
     val info = fetchJson("/v3/api-docs/public").path("info")
     assertNotEquals("OpenAPI definition", info.path("title").asString(""))

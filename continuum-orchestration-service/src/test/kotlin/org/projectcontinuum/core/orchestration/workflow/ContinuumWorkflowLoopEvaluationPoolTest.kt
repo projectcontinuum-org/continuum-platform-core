@@ -57,7 +57,7 @@ class ContinuumWorkflowLoopEvaluationPoolTest {
         assertTrue(fast.succeeded, "the fast run must not fail because of other runs' slow conditions: ${fast.failure}")
         val loop = harness.events.last { event -> event.jobId == fast.workflowId }.data.workflow.nodes.single { node -> node.id == "L" }
         assertEquals(NodeStatus.SUCCESS, loop.data.status)
-        assertEquals("Finished after 1 iterations", loop.data.nodeProgress?.message)
+        assertEquals("Finished after 1 iteration", loop.data.nodeProgress?.message)
         val history = harness.executionHistory(workflowId = fast.workflowId)
         assertEquals(
           expected = 2,

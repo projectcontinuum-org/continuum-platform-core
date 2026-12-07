@@ -24,7 +24,7 @@ class WorkflowUpdateCompatibilityTest {
         "nodeToOutputsMap": {"n1": {"data": {"status": "SUCCESS", "contentType": "application/parquet", "tableSpec": [], "data": "{remote}wf-1/n1/output.data.parquet"}}},
         "createdAtTimestampUtc": 1000,
         "updatesAtTimestampUtc": 2000,
-        "workflow": {"id": "w", "name": "flows/demo.cwf", "active": true, "nodes": [], "edges": []},
+        "workflow": {"version": 1, "name": "flows/demo.cwf", "active": true, "nodes": [], "edges": []},
         "ownedBy": "alice",
         "workflowType": "IContinuumWorkflow",
         "workflowUri": "flows/demo.cwf",

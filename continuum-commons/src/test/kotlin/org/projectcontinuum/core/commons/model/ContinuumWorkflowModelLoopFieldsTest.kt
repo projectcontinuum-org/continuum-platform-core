@@ -13,9 +13,9 @@ import tools.jackson.module.kotlin.jacksonObjectMapper
 import tools.jackson.module.kotlin.readValue
 
 /**
- * Loop fields of the workflow model: `Node.parentId` and `NodeData.collapsed` are optional, a workflow
- * without them parses and serializes as before, a workflow with them round-trips unchanged, and editor-only React Flow
- * fields are ignored. Uses the Jackson 3 Kotlin mapper, the family the api-server reads HTTP bodies with.
+ * Loop fields of the workflow model: `Node.parentId`, `NodeData.collapsed`, `iterationCount` and `maxIterations` are
+ * optional, null fields are omitted, populated values round-trip unchanged, and editor-only React Flow fields are
+ * ignored. Uses the Jackson 3 Kotlin mapper, the family the api-server reads HTTP bodies with.
  */
 class ContinuumWorkflowModelLoopFieldsTest {
 
@@ -46,24 +46,80 @@ class ContinuumWorkflowModelLoopFieldsTest {
   """.trimIndent()
 
   private fun workflowJson(vararg nodes: String): String = """
-    {"id": "wf", "name": "loops.cwf", "active": true, "nodes": [${nodes.joinToString(separator = ",")}], "edges": []}
+    {"version": 1, "name": "loops.cwf", "active": true, "nodes": [${nodes.joinToString(separator = ",")}], "edges": []}
   """.trimIndent()
 
   private fun nodeTree(json: String, nodeId: String): JsonNode =
     objectMapper.readTree(json).get("nodes").first { node -> node.get("id").asString() == nodeId }
 
   @Test
-  fun `a workflow without the loop fields parses with null values and serializes without them`() {
-    val json = workflowJson(nodeJson(id = "a"))
+  fun `a workflow without optional loop fields parses with null values and serializes without them`() {
+    // Given a workflow node with no loop editor or runtime fields
+    val json = workflowJson(nodes = arrayOf(nodeJson(id = "a")))
 
-    val workflow = objectMapper.readValue<ContinuumWorkflowModel>(json)
+    // When the model is read and written again
+    val workflow = objectMapper.readValue<ContinuumWorkflowModel>(content = json)
     val node = workflow.nodes.single()
     assertNull(node.parentId)
     assertNull(node.data.collapsed)
+    assertNull(node.data.iterationCount)
+    assertNull(node.data.maxIterations)
 
+    // Then null optional values are left out, preserving the existing compact workflow shape
     val serializedNode = nodeTree(json = objectMapper.writeValueAsString(workflow), nodeId = "a")
     assertFalse(serializedNode.has("parentId"), "a null parentId is omitted, so loop-free workflows are unchanged")
     assertFalse(serializedNode.get("data").has("collapsed"), "a null collapsed flag is omitted")
+    assertFalse(serializedNode.get("data").has("iterationCount"), "a null iteration count is omitted")
+    assertFalse(serializedNode.get("data").has("maxIterations"), "a null effective maximum is omitted")
+  }
+
+  @Test
+  fun `loop runtime counts preserve integer values through serialization`() {
+    // Given a loop node carrying its current iteration and validated effective limit
+    val loop = nodeJson(
+      id = "loop-1",
+      type = LoopNode.NODE_TYPE,
+      nodeModel = LoopNode.NODE_MODEL,
+      extraDataFields = """, "iterationCount": 2, "maxIterations": 10"""
+    )
+    val json = workflowJson(nodes = arrayOf(loop))
+
+    // When the Jackson 3 mapper reads and serializes the workflow model
+    val workflow = objectMapper.readValue<ContinuumWorkflowModel>(content = json)
+    val serialized = objectMapper.writeValueAsString(workflow)
+    val serializedData = nodeTree(json = serialized, nodeId = "loop-1").get("data")
+
+    // Then both values remain JSON integers and the complete model can be read again
+    assertEquals(2, workflow.nodes.single().data.iterationCount)
+    assertEquals(10, workflow.nodes.single().data.maxIterations)
+    assertTrue(serializedData.get("iterationCount").isInt)
+    assertTrue(serializedData.get("maxIterations").isInt)
+    assertEquals(workflow, objectMapper.readValue<ContinuumWorkflowModel>(content = serialized))
+  }
+
+  @Test
+  fun `explicit null loop runtime counts are read as null and omitted again`() {
+    // Given JSON that explicitly supplies null for both optional runtime values
+    val loop = nodeJson(
+      id = "loop-1",
+      type = LoopNode.NODE_TYPE,
+      nodeModel = LoopNode.NODE_MODEL,
+      extraDataFields = """, "iterationCount": null, "maxIterations": null"""
+    )
+    val json = workflowJson(nodes = arrayOf(loop))
+
+    // When the null values are read and serialized
+    val workflow = objectMapper.readValue<ContinuumWorkflowModel>(content = json)
+    val serializedData = nodeTree(
+      json = objectMapper.writeValueAsString(workflow),
+      nodeId = "loop-1"
+    ).get("data")
+
+    // Then they remain absent from the serialized contract, not explicit nulls
+    assertNull(workflow.nodes.single().data.iterationCount)
+    assertNull(workflow.nodes.single().data.maxIterations)
+    assertFalse(serializedData.has("iterationCount"))
+    assertFalse(serializedData.has("maxIterations"))
   }
 
   @Test

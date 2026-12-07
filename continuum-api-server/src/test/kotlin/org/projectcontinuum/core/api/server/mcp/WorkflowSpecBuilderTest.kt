@@ -6,9 +6,9 @@ import org.mockito.kotlin.mock
 import org.mockito.kotlin.whenever
 import org.projectcontinuum.core.api.server.service.NodeExplorerService
 import org.projectcontinuum.core.commons.model.ContinuumWorkflowModel
+import org.projectcontinuum.core.commons.model.WORKFLOW_SUPPORTED_VERSION_MAX
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
-import kotlin.test.assertNotEquals
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -63,7 +63,8 @@ class WorkflowSpecBuilderTest {
     val workflow = result.workflow!!
     assertEquals("Render Molecules!", workflow.name)
     assertFalse(workflow.active)
-    assertTrue(workflow.id.matches(Regex("[0-9a-f]{64}")), workflow.id)
+    // The built file is in the current workflow format, so it can be started as it is
+    assertEquals(WORKFLOW_SUPPORTED_VERSION_MAX, workflow.version)
 
     val (r, s) = workflow.nodes
     assertEquals("r", r.id)
@@ -133,15 +134,16 @@ class WorkflowSpecBuilderTest {
   }
 
   @Test
-  fun `warnings are passed through and each build gets a new id`() {
+  fun `warnings are passed through`() {
+    // Given two unconnected readers, which the validator warns about but does not refuse
     val nodes = listOf(node("r", "org.test.Reader"), node("q", "org.test.Reader"))
 
-    val first = builder.build("w", nodes, null)
-    val second = builder.build("w", nodes, null)
+    // When the spec is built
+    val result = builder.build(name = "w", nodes = nodes, edges = null)
 
-    assertTrue(first.valid)
-    assertTrue(first.warnings.any { it.node == "r" }, first.warnings.toString())
-    assertNotEquals(first.workflow!!.id, second.workflow!!.id)
+    // Then the workflow is built and the validator's warnings reach the caller unchanged
+    assertTrue(actual = result.valid)
+    assertTrue(actual = result.warnings.any { it.node == "r" }, message = result.warnings.toString())
   }
 
   @Test

@@ -30,6 +30,7 @@ import org.projectcontinuum.core.commons.activity.IContinuumNodeActivity.NodeOut
 import org.projectcontinuum.core.commons.annotation.ContinuumNode
 import org.projectcontinuum.core.commons.context.ExecutionContext
 import org.projectcontinuum.core.commons.model.ContinuumWorkflowModel
+import org.projectcontinuum.core.commons.model.WORKFLOW_SUPPORTED_VERSION_MAX
 import org.projectcontinuum.core.commons.model.PortData
 import org.projectcontinuum.core.commons.model.PortDataStatus
 import org.projectcontinuum.core.commons.model.WorkflowSnapshot
@@ -258,7 +259,7 @@ class ContinuumNodeActivityFlowVariablesTest {
         .setTaskQueue(WORKFLOW_TASK_QUEUE)
         .build()
     )
-    WorkflowClient.execute(workflow::start, ContinuumWorkflowModel(id = "wf", name = "wf", nodes = listOf(node)))
+    WorkflowClient.execute(workflow::start, ContinuumWorkflowModel(version = WORKFLOW_SUPPORTED_VERSION_MAX, name = "wf", nodes = listOf(node)))
       .get(30, TimeUnit.SECONDS)
     val output = counting.lastOutput.get()
     assertNotNull(output, "the activity threw instead of returning a node output")

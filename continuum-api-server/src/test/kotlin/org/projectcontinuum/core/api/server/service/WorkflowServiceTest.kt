@@ -27,6 +27,8 @@ import org.projectcontinuum.core.api.server.exception.WorkflowValidationExceptio
 import org.projectcontinuum.core.api.server.repository.jpa.WorkflowRunRepository
 import org.projectcontinuum.core.commons.model.ContinuumWorkflowModel
 import org.projectcontinuum.core.commons.model.PortData
+import org.projectcontinuum.core.commons.model.WORKFLOW_SUPPORTED_VERSION_MAX
+import org.projectcontinuum.core.commons.model.WORKFLOW_SUPPORTED_VERSION_MIN
 import org.projectcontinuum.core.commons.workflow.IContinuumWorkflow
 import java.time.Instant
 import kotlin.test.assertEquals
@@ -178,7 +180,7 @@ class WorkflowServiceTest {
 
   // --- startWorkflow: the run row is inserted first, and the start writes nothing else to it ---
 
-  private val emptyWorkflow = ContinuumWorkflowModel(id = "id", name = "/systest/wf.cwf")
+  private val emptyWorkflow = ContinuumWorkflowModel(version = WORKFLOW_SUPPORTED_VERSION_MAX, name = "/systest/wf.cwf")
 
   /** What Temporal returns from a start: the execution of [workflowId]. */
   private fun execution(workflowId: String): WorkflowExecution =
@@ -394,6 +396,30 @@ class WorkflowServiceTest {
 
     assertTrue(e.errors.single().message.contains("cycle"), e.message)
     verify(workflowRunRepository, never()).save(any<WorkflowRunEntity>())
+  }
+
+  @Test
+  fun `a workflow of an unsupported format version is rejected before anything is saved or started`() {
+    // Given workflows of a format version below the supported range, above it, zero and negative
+    val unsupportedVersions = listOf(WORKFLOW_SUPPORTED_VERSION_MIN - 1, WORKFLOW_SUPPORTED_VERSION_MAX + 1, 0, -1)
+    unsupportedVersions.forEach { unsupportedVersion ->
+      val workflow = emptyWorkflow.copy(version = unsupportedVersion)
+
+      // When it is started, then the start is refused with an error naming the format version
+      val e = assertThrows<WorkflowValidationException>(
+        executable = {
+          withTemporalStart(onStart = { error(message = "must not start") }) {
+            service.startWorkflow(continuumWorkflowModel = workflow, ownedBy = "alice")
+          }
+        }
+      )
+
+      val message = e.errors.single().message
+      assertTrue(actual = message.contains(other = "format version $unsupportedVersion"), message = e.message)
+    }
+
+    // And no run row was written
+    verify(mock = workflowRunRepository, mode = never()).save(any<WorkflowRunEntity>())
   }
 
   @Test

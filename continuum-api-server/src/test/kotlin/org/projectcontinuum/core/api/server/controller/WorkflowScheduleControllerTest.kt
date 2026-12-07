@@ -13,6 +13,7 @@ import org.projectcontinuum.core.api.server.model.WorkflowScheduleResponse
 import org.projectcontinuum.core.api.server.exception.WorkflowScheduleNotFoundException
 import org.projectcontinuum.core.api.server.service.WorkflowScheduleService
 import org.projectcontinuum.core.commons.model.ContinuumWorkflowModel
+import org.projectcontinuum.core.commons.model.WORKFLOW_SUPPORTED_VERSION_MAX
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest
 import org.springframework.http.MediaType
@@ -47,7 +48,7 @@ class WorkflowScheduleControllerTest {
       createdAt = Instant.now(),
       updatedAt = Instant.now(),
       continuumWorkflowModel = ContinuumWorkflowModel(
-        id = "wf-1",
+        version = WORKFLOW_SUPPORTED_VERSION_MAX,
         name = "My Workflow",
         nodes = emptyList(),
         edges = emptyList()
@@ -59,7 +60,7 @@ class WorkflowScheduleControllerTest {
       "name": "Hourly run",
       "cronExpression": "0 * * * *",
       "continuumWorkflowModel": {
-        "id": "wf-1",
+        "version": 1,
         "name": "My Workflow",
         "nodes": [],
         "edges": []
@@ -99,12 +100,12 @@ class WorkflowScheduleControllerTest {
 
   @Test
   fun `POST schedule with a NUL in the schedule name or the workflow is 400 and never reaches the service`() {
-    // Given schedule requests with a NUL in the schedule name and in the stored workflow's id
+    // Given schedule requests with a NUL in the schedule name and in the stored workflow's name
     val nulInName = workflowJson.replace(oldValue = "\"Hourly run\"", newValue = "\"Hourly\\u0000run\"")
-    val nulInWorkflowId = workflowJson.replace(oldValue = "\"wf-1\"", newValue = "\"wf\\u00001\"")
+    val nulInWorkflowName = workflowJson.replace(oldValue = "\"My Workflow\"", newValue = "\"My\\u0000Workflow\"")
 
     // When each one is posted, then the body check answers 400 with the place of the NUL
-    mapOf(nulInName to "/name", nulInWorkflowId to "/continuumWorkflowModel/id").forEach { (body, expectedPointer) ->
+    mapOf(nulInName to "/name", nulInWorkflowName to "/continuumWorkflowModel/name").forEach { (body, expectedPointer) ->
       mockMvc.perform(post("/api/v1/workflow/schedule").contentType(MediaType.APPLICATION_JSON).content(body))
         .andExpect(status().isBadRequest)
         .andExpect(jsonPath("$.title").value("Invalid request body"))

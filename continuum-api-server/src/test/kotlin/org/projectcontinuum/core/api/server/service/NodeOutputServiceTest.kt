@@ -21,6 +21,7 @@ import org.projectcontinuum.core.api.server.model.WorkflowRunData
 import org.projectcontinuum.core.api.server.repository.NodeOutputRepository
 import org.projectcontinuum.core.api.server.repository.jpa.WorkflowRunRepository
 import org.projectcontinuum.core.commons.model.ContinuumWorkflowModel
+import org.projectcontinuum.core.commons.model.WORKFLOW_SUPPORTED_VERSION_MAX
 import java.net.URI
 import kotlin.test.assertEquals
 import kotlin.test.assertSame
@@ -64,7 +65,7 @@ class NodeOutputServiceTest {
       workflowUri = URI.create("file:///workflows/test.cwf"),
       status = status,
       data = WorkflowRunData(
-        workflowSnapshot = ContinuumWorkflowModel(id = "model-1", name = "test"),
+        workflowSnapshot = ContinuumWorkflowModel(version = WORKFLOW_SUPPORTED_VERSION_MAX, name = "test"),
         nodeToOutputMap = if (reference == null) emptyMap() else mapOf("node-1" to mapOf("output" to mapOf("data" to reference)))
       )
     )

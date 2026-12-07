@@ -17,7 +17,7 @@ class JsonNulCharacterScannerTest {
   @Test
   fun `a document without NUL has no finding`() {
     // Given ordinary text, including other escapes and a tab, then nothing is reported
-    assertNull(scan(json = """{"id": "wf-1", "nodes": [{"id": "1", "data": {"text": "a\tb \u00e9"}}]}"""))
+    assertNull(scan(json = """{"version": 1, "name": "wf-1", "nodes": [{"id": "1", "data": {"text": "a\tb \u00e9"}}]}"""))
   }
 
   @Test
@@ -30,8 +30,8 @@ class JsonNulCharacterScannerTest {
   }
 
   @Test
-  fun `a NUL in the top-level workflow id is reported`() {
-    assertEquals("/id", scan(json = """{"id": "wf\u0000", "nodes": []}"""))
+  fun `a NUL in the top-level workflow name is reported`() {
+    assertEquals("/name", scan(json = """{"name": "wf\u0000", "nodes": []}"""))
   }
 
   @Test

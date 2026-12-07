@@ -3,25 +3,43 @@ package org.projectcontinuum.core.orchestration.workflow.loop
 import org.projectcontinuum.core.commons.model.ContinuumWorkflowModel.NodeStatus
 import org.projectcontinuum.core.commons.validation.loop.CompiledLoopCondition
 
-/** Where a loop is in its run. */
+/** Where a loop is in its run; only an entered iteration can advance its reported count. */
 enum class LoopPhase { NOT_STARTED, ITERATING, FINISHED }
 
 /**
  * The run state of one loop, owned by [LoopRunner]. Workflow-scoped and updated at the same points in a live run and
  * in a replay, so it is deterministic.
  *
- * [iteration] is the iteration running (or the last one that ran), 0 before the first. [carriedIntoIteration] are the
- * variables the members carried into the current iteration (empty in iteration 1). [finalStatus] is set when the loop
- * finished: SUCCESS, WARNING, FAILED or SKIPPED.
+ * [iteration] is the iteration running (or the last one that ran), 0 before the first; [maxIterations] is null until
+ * settings validate. [carriedIntoIteration] are the variables the members carried into the current iteration (empty
+ * in iteration 1). [finalStatus] is set when the loop finished: SUCCESS, WARNING, FAILED or SKIPPED.
  */
-class LoopRunState(val loopId: String) {
+class LoopRunState(
+  /** The workflow node id whose phase, iteration and effective limit this state represents. */
+  val loopId: String
+) {
+  /** The execution phase controls readiness and whether an enclosing loop may restart this loop. */
   var phase: LoopPhase = LoopPhase.NOT_STARTED
+
+  /** The current or most recently entered iteration; remains zero until the history guard admits iteration one. */
   var iteration: Int = 0
+
+  /** Validated loop settings, absent when the loop's supplied settings were rejected. */
   var settings: LoopSettings? = null
+
+  /** Effective validated limit, absent until [settings] has been accepted. */
+  var maxIterations: Int? = null
+
+  /** A compiled condition cached for this loop's lifetime within this workflow run. */
   var compiledCondition: CompiledLoopCondition? = null
+
+  /** Flow variables the current iteration's entry members receive. */
   var carriedIntoIteration: Map<String, Any> = emptyMap()
+
+  /** Terminal node status, set when the loop finishes. */
   var finalStatus: NodeStatus? = null
 
+  /** Whether this loop has reached a terminal phase. */
   val isFinished: Boolean get() = phase == LoopPhase.FINISHED
 
   /**

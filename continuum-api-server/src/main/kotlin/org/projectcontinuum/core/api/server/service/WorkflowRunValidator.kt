@@ -25,7 +25,8 @@ import java.net.URISyntaxException
  *
  * Loop conditions are checked by [conditionValidator] (the cel-java validator by default; tests may inject another).
  *
- * The workflow `name` is also checked: it becomes the run's `workflowUri`, so it must parse as a URI.
+ * The workflow `name` is also checked: it becomes the run's `workflowUri`, so it must parse as a URI. So is the
+ * workflow's format `version` ([WorkflowFormatVersionRule]): a layout this server does not know is never run.
  */
 class WorkflowRunValidator(
   nodeExplorerService: NodeExplorerService,
@@ -72,7 +73,14 @@ class WorkflowRunValidator(
       },
       mode = ValidationMode.RUN
     )
-    val nameError = workflowNameError(workflow.name) ?: return graphResult
-    return graphResult.copy(errors = listOf(nameError) + graphResult.errors)
+    // Workflow-level issues come first: the format version, then the name
+    val workflowErrors = listOfNotNull(
+      WorkflowFormatVersionRule.issue(version = workflow.version),
+      workflowNameError(name = workflow.name)
+    )
+    if (workflowErrors.isEmpty()) {
+      return graphResult
+    }
+    return graphResult.copy(errors = workflowErrors + graphResult.errors)
   }
 }

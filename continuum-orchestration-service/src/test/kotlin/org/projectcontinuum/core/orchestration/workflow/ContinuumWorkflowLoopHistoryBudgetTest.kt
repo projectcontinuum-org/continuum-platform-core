@@ -17,6 +17,12 @@ import kotlin.test.assertTrue
  */
 class ContinuumWorkflowLoopHistoryBudgetTest {
 
+  private companion object {
+    // A starved CI runner can keep the workflow thread busy for over Temporal's default second; the deadlock failure
+    // makes Temporal retry the workflow task, which adds events to the history this test counts.
+    const val DEADLOCK_DETECTION_TIMEOUT_MILLIS = 60_000L
+  }
+
   private fun historyEvents(memberCount: Int, iterations: Int): Int {
     val builder = LoopWorkflowBuilder().source(id = "seed").loop(id = "L")
     (1..memberCount).forEach { index -> builder.step(id = "m$index", parent = "L") }
@@ -26,7 +32,8 @@ class ContinuumWorkflowLoopHistoryBudgetTest {
       workflow = builder.build(),
       loopProperties = mapOf("condition" to "vars[\"n\"] < $iterations", "maxIterations" to 100)
     )
-    LoopRunHarness(evaluator = CelLoopConditionEvaluator()).use { harness ->
+    LoopRunHarness(evaluator = CelLoopConditionEvaluator(), deadlockDetectionTimeoutMillis = DEADLOCK_DETECTION_TIMEOUT_MILLIS).use { harness ->
+      harness.fakeNodeActivity.awaitProgressSignalProcessed = true
       harness.fakeNodeActivity.flowVariablesByInvocation["m$memberCount"] = (1..iterations).map { counter -> mapOf("n" to counter) }
       val result = harness.run(workflow = workflow)
       assertTrue(result.succeeded, "run failed: ${result.failure}")

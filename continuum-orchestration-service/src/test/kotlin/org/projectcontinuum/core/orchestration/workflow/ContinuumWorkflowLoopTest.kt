@@ -50,19 +50,94 @@ class ContinuumWorkflowLoopTest {
   }
 
   @Test
+  fun `a successful one-iteration loop uses singular completion wording`() {
+    LoopRunHarness(evaluator = ScriptedLoopConditionEvaluator.whileTrue(name = "hasMore")).use { harness ->
+      harness.fakeNodeActivity.flowVariablesByInvocation["fetch"] = hasMoreFor(false)
+
+      val result = harness.run(workflow = LoopFixtures.pagingWorkflow())
+
+      assertTrue(result.succeeded, "run failed: ${result.failure}")
+      assertEquals("Finished after 1 iteration", harness.lastPublished(nodeId = "L").data.nodeProgress?.message)
+    }
+  }
+
+  /** Verifies that live and terminal node data carry the loop's current and last entered counts. */
+  @Test
+  fun `live and terminal workflow updates carry the current and last entered structured loop counts`() {
+    // Given a valid paging loop that enters three iterations and then ends normally.
+    LoopRunHarness(evaluator = ScriptedLoopConditionEvaluator.whileTrue(name = "hasMore")).use { harness ->
+      harness.fakeNodeActivity.flowVariablesByInvocation["fetch"] = hasMoreFor(true, true, false)
+
+      // When the workflow runs and publishes its live updates.
+      val result = harness.run(workflow = LoopFixtures.pagingWorkflow())
+
+      // Then every BUSY update reports its one-based iteration and validated maximum.
+      assertTrue(actual = result.succeeded, message = "run failed: ${result.failure}")
+      val busyLoopNodes = harness.events.mapNotNull { event ->
+        event.data.workflow.nodes.single { node -> node.id == "L" }
+          .takeIf { node -> node.data.status == NodeStatus.BUSY }
+      }
+      assertEquals(
+        expected = listOf(1, 2, 3),
+        actual = busyLoopNodes.mapNotNull { node -> node.data.iterationCount }.distinct()
+      )
+      assertTrue(
+        actual = busyLoopNodes.all { node -> node.data.maxIterations == 50 },
+        message = "live counts must use the validated maximum"
+      )
+      val terminalLoop = harness.lastPublished(nodeId = "L")
+      assertEquals(expected = 3, actual = terminalLoop.data.iterationCount)
+      assertEquals(expected = 50, actual = terminalLoop.data.maxIterations)
+    }
+  }
+
+  /** Verifies that backend-owned runtime values cannot be seeded by the submitted workflow model. */
+  @Test
+  fun `submitted loop runtime values are cleared before the initial workflow update`() {
+    // Given a workflow request carrying forged values on every node, including its loop.
+    val submittedWorkflow = LoopFixtures.pagingWorkflow().copy(
+      nodes = LoopFixtures.pagingWorkflow().nodes.map { node ->
+        node.copy(data = node.data.copy(iterationCount = 99, maxIterations = 999))
+      }
+    )
+    LoopRunHarness(evaluator = ScriptedLoopConditionEvaluator.whileTrue(name = "hasMore")).use { harness ->
+      harness.fakeNodeActivity.flowVariablesByInvocation["fetch"] = hasMoreFor(false)
+
+      // When the workflow starts, inspect the first update before the loop has validated its settings.
+      val result = harness.run(workflow = submittedWorkflow)
+      val initialLoop = harness.events.first().data.workflow.nodes.single { node -> node.id == "L" }
+
+      // Then no submitted value is visible initially, and the final values come from orchestration.
+      assertTrue(actual = result.succeeded, message = "run failed: ${result.failure}")
+      assertNull(actual = initialLoop.data.iterationCount)
+      assertNull(actual = initialLoop.data.maxIterations)
+      assertEquals(expected = 1, actual = harness.lastPublished(nodeId = "L").data.iterationCount)
+      assertEquals(expected = 50, actual = harness.lastPublished(nodeId = "L").data.maxIterations)
+    }
+  }
+
+  /** Verifies the count and validated limit for a valid condition that stops before iteration one. */
+  @Test
   fun `check before with a false condition runs zero iterations and skips the members and their consumers`() {
+    // Given valid settings with a before-check condition that is already false.
     LoopRunHarness(evaluator = ScriptedLoopConditionEvaluator.whileTrue(name = "hasMore")).use { harness ->
       harness.fakeNodeActivity.flowVariablesToSet["seed"] = mapOf("hasMore" to false)
 
+      // When the workflow evaluates the condition before entering any iteration.
       val result = harness.run(workflow = LoopFixtures.pagingWorkflow(loopProperties = mapOf("check" to "before")))
 
-      assertTrue(result.succeeded, "run failed: ${result.failure}")
-      members.forEach { member -> assertNull(harness.fakeNodeActivity.invocationCount[member], member) }
-      (members + "write").forEach { nodeId -> assertEquals(NodeStatus.SKIPPED, harness.lastPublished(nodeId = nodeId).data.status, nodeId) }
+      // Then zero is explicit, and the validated maximum survives the no-iteration terminal outcome.
+      assertTrue(actual = result.succeeded, message = "run failed: ${result.failure}")
+      members.forEach { member -> assertNull(actual = harness.fakeNodeActivity.invocationCount[member], message = member) }
+      (members + "write").forEach { nodeId ->
+        assertEquals(expected = NodeStatus.SKIPPED, actual = harness.lastPublished(nodeId = nodeId).data.status, message = nodeId)
+      }
       val loop = harness.lastPublished(nodeId = "L")
-      assertEquals(NodeStatus.SUCCESS, loop.data.status)
-      assertEquals("Condition was false before the first iteration", loop.data.nodeProgress?.message)
-      assertEquals("FINISHED", harness.events.last().data.status)
+      assertEquals(expected = NodeStatus.SUCCESS, actual = loop.data.status)
+      assertEquals(expected = 0, actual = loop.data.iterationCount)
+      assertEquals(expected = 50, actual = loop.data.maxIterations)
+      assertEquals(expected = "Condition was false before the first iteration", actual = loop.data.nodeProgress?.message)
+      assertEquals(expected = "FINISHED", actual = harness.events.last().data.status)
     }
   }
 
@@ -113,20 +188,26 @@ class ContinuumWorkflowLoopTest {
     }
   }
 
+  /** Verifies that a member failure retains the iteration that was already entered. */
   @Test
   fun `a member that fails in iteration 2 stops the loop and fails the run`() {
+    // Given a member that fails after the loop has entered its second iteration.
     LoopRunHarness(evaluator = ScriptedLoopConditionEvaluator(decide = { _, _ -> LoopConditionOutcome.True })).use { harness ->
       harness.fakeNodeActivity.errorOnInvocation["parse"] = 2
 
+      // When the member failure becomes the loop's terminal outcome.
       val result = harness.run(workflow = LoopFixtures.pagingWorkflow())
 
-      assertTrue(!result.succeeded)
-      assertEquals(2, harness.fakeNodeActivity.invocationCount.getValue("fetch").get())
-      assertNull(harness.fakeNodeActivity.invocationCount["append"]?.get()?.takeIf { count -> count > 1 })
-      assertEquals(NodeStatus.FAILED, harness.lastPublished(nodeId = "L").data.status)
-      assertEquals(NodeStatus.SKIPPED, harness.lastPublished(nodeId = "write").data.status)
-      assertTrue(harness.lastError(nodeId = "L")!!.contains("iteration 2"))
-      assertEquals("FAILED", harness.events.last().data.status)
+      // Then the failure snapshot retains the last entered count and effective limit.
+      assertTrue(actual = !result.succeeded)
+      assertEquals(expected = 2, actual = harness.fakeNodeActivity.invocationCount.getValue("fetch").get())
+      assertNull(actual = harness.fakeNodeActivity.invocationCount["append"]?.get()?.takeIf { count -> count > 1 })
+      assertEquals(expected = NodeStatus.FAILED, actual = harness.lastPublished(nodeId = "L").data.status)
+      assertEquals(expected = 2, actual = harness.lastPublished(nodeId = "L").data.iterationCount)
+      assertEquals(expected = 50, actual = harness.lastPublished(nodeId = "L").data.maxIterations)
+      assertEquals(expected = NodeStatus.SKIPPED, actual = harness.lastPublished(nodeId = "write").data.status)
+      assertTrue(actual = harness.lastError(nodeId = "L")!!.contains("iteration 2"))
+      assertEquals(expected = "FAILED", actual = harness.events.last().data.status)
     }
   }
 
@@ -153,8 +234,10 @@ class ContinuumWorkflowLoopTest {
     }
   }
 
+  /** Verifies that each enclosing-loop restart starts nested runtime counts from the beginning. */
   @Test
   fun `nested loops run the inner members outer times inner iterations`() {
+    // Given two outer iterations, each of which runs an inner loop through three iterations.
     val workflow = LoopFixtures.withLoopProperties(
       workflow = LoopFixtures.withLoopProperties(
         workflow = LoopWorkflowBuilder()
@@ -176,12 +259,14 @@ class ContinuumWorkflowLoopTest {
     )
     val evaluator = ScriptedLoopConditionEvaluator(decide = { _, _ -> LoopConditionOutcome.True })
     LoopRunHarness(evaluator = evaluator).use { harness ->
+      // When both loops finish their configured stop-with-warning limits.
       val result = harness.run(workflow = workflow)
 
-      assertTrue(result.succeeded, "run failed: ${result.failure}")
-      assertEquals(2, harness.fakeNodeActivity.invocationCount.getValue("a").get())
-      assertEquals(6, harness.fakeNodeActivity.invocationCount.getValue("b").get())
-      assertEquals(1, harness.fakeNodeActivity.invocationCount.getValue("after").get())
+      // Then the live inner count restarts at one and its terminal value describes only the second nested run.
+      assertTrue(actual = result.succeeded, message = "run failed: ${result.failure}")
+      assertEquals(expected = 2, actual = harness.fakeNodeActivity.invocationCount.getValue("a").get())
+      assertEquals(expected = 6, actual = harness.fakeNodeActivity.invocationCount.getValue("b").get())
+      assertEquals(expected = 1, actual = harness.fakeNodeActivity.invocationCount.getValue("after").get())
       assertEquals(
         expected = 2,
         actual = evaluator.compiledTexts.size,
@@ -192,7 +277,27 @@ class ContinuumWorkflowLoopTest {
         actual = sideEffectMarkers(harness = harness, workflowId = result.workflowId),
         message = "each loop start is recorded once"
       )
+      assertNestedLoopRuntimeCountsRestart(harness = harness)
     }
+  }
+
+  /** Verifies that captured updates restart inner counts and leave the final snapshot at the last inner run. */
+  private fun assertNestedLoopRuntimeCountsRestart(harness: LoopRunHarness) {
+    // Given updates from a workflow whose inner loop ran three times inside each of two outer iterations.
+    val innerBusyIterations = harness.events.mapNotNull { event ->
+      val outer = event.data.workflow.nodes.single { node -> node.id == "O" }
+      val inner = event.data.workflow.nodes.single { node -> node.id == "I" }
+      if (inner.data.status == NodeStatus.BUSY) outer.data.iterationCount to inner.data.iterationCount else null
+    }.distinct()
+
+    // Then the second nested execution starts from one and the stored terminal data describes that execution only.
+    assertEquals(
+      expected = listOf(1 to 1, 1 to 2, 1 to 3, 2 to 1, 2 to 2, 2 to 3),
+      actual = innerBusyIterations
+    )
+    val terminalInnerLoop = harness.lastPublished(nodeId = "I")
+    assertEquals(expected = 3, actual = terminalInnerLoop.data.iterationCount)
+    assertEquals(expected = 3, actual = terminalInnerLoop.data.maxIterations)
   }
 
   @Test
@@ -514,45 +619,59 @@ class ContinuumWorkflowLoopTest {
     }
   }
 
+  /** Verifies that a history-guard rejection does not count the prospective iteration. */
   @Test
   fun `the history guard fails the loop even with stop-with-warning`() {
+    // Given a small deterministic history limit that lets iteration one enter but rejects iteration two.
     val previousFactory = WorkflowLoopsFactory.current
     WorkflowLoopsFactory.current = WorkflowLoopsFactory(historyGuard = {
       LoopHistoryGuard(history = RunHistory.TEMPORAL, maxHistoryEvents = 30)
     })
     try {
       LoopRunHarness(evaluator = ScriptedLoopConditionEvaluator(decide = { _, _ -> LoopConditionOutcome.True })).use { harness ->
+        // When the second prospective iteration exceeds the history budget.
         val result = harness.run(
           workflow = LoopFixtures.pagingWorkflow(loopProperties = mapOf("onLimit" to "stop-with-warning", "maxIterations" to 50))
         )
 
-        assertTrue(!result.succeeded)
-        val error = assertNotNull(harness.lastError(nodeId = "L"))
-        assertTrue(error.startsWith("Loop 'L' stopped before iteration"), error)
-        assertTrue(error.contains("would reach Temporal's limit"), error)
+        // Then the terminal count remains at one instead of including the rejected second iteration.
+        assertTrue(actual = !result.succeeded)
+        val error = assertNotNull(actual = harness.lastError(nodeId = "L"))
+        assertTrue(actual = error.startsWith("Loop 'L' stopped before iteration 2"), message = error)
+        assertTrue(actual = error.contains("would reach Temporal's limit"), message = error)
+        // The rejected prospective second iteration is not counted, but settings already established the maximum.
+        assertEquals(expected = 1, actual = harness.lastPublished(nodeId = "L").data.iterationCount)
+        assertEquals(expected = 50, actual = harness.lastPublished(nodeId = "L").data.maxIterations)
       }
     } finally {
       WorkflowLoopsFactory.current = previousFactory
     }
   }
 
+  /** Verifies that invalid settings publish no fabricated effective maximum. */
   @Test
   fun `an invalid condition or setting started directly through Temporal fails at loop start without a task retry loop`() {
+    // Given invalid condition or setting values that bypassed the public workflow validator.
     listOf(
       mapOf("condition" to "now() > 1") to "does not type-check",
-      mapOf("onNonBooleanResult" to "maybe") to "onNonBooleanResult 'maybe'"
+      mapOf("onNonBooleanResult" to "maybe") to "onNonBooleanResult 'maybe'",
+      mapOf("maxIterations" to 0) to "maxIterations must be a whole number"
     ).forEach { (properties, expectedReason) ->
       LoopRunHarness(evaluator = ScriptedLoopConditionEvaluator()).use { harness ->
+        // When the orchestration service performs its own loop-start validation.
         val result = harness.run(workflow = LoopFixtures.pagingWorkflow(loopProperties = properties))
 
-        assertTrue(!result.succeeded)
-        val error = assertNotNull(harness.lastError(nodeId = "L"))
-        assertTrue(error.startsWith("Loop 'L' cannot start:") && error.contains(expectedReason), error)
-        members.forEach { member -> assertNull(harness.fakeNodeActivity.invocationCount[member], member) }
+        // Then the loop reports zero entered iterations and no unvalidated effective maximum.
+        assertTrue(actual = !result.succeeded)
+        assertEquals(expected = 0, actual = harness.lastPublished(nodeId = "L").data.iterationCount)
+        assertNull(actual = harness.lastPublished(nodeId = "L").data.maxIterations)
+        val error = assertNotNull(actual = harness.lastError(nodeId = "L"))
+        assertTrue(actual = error.startsWith("Loop 'L' cannot start:") && error.contains(expectedReason), message = error)
+        members.forEach { member -> assertNull(actual = harness.fakeNodeActivity.invocationCount[member], message = member) }
         val failedTasks = harness.history(workflowId = result.workflowId).eventsList.count { event ->
           event.eventType == EventType.EVENT_TYPE_WORKFLOW_TASK_FAILED
         }
-        assertEquals(0, failedTasks)
+        assertEquals(expected = 0, actual = failedTasks)
       }
     }
   }

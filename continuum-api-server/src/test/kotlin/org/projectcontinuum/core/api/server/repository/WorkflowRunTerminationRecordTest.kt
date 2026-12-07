@@ -41,7 +41,7 @@ class WorkflowRunTerminationRecordTest : FullContextWithoutExternalSystems() {
   private lateinit var jdbcTemplate: JdbcTemplate
 
   private val lastEventAt: Instant = Instant.parse("2026-11-26T06:41:05Z")
-  private val snapshot = """{"workflowSnapshot":{"id":"wf","name":"loops.cwf"},"nodeToOutputMap":{"L1":{}}}"""
+  private val snapshot = """{"workflowSnapshot":{"version":1,"name":"loops.cwf"},"nodeToOutputMap":{"L1":{}}}"""
 
   @BeforeEach
   fun createTable() {
