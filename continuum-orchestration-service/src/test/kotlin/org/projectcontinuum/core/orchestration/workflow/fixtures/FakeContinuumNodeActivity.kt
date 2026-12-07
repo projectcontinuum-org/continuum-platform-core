@@ -10,6 +10,8 @@ import org.projectcontinuum.core.commons.utils.DefaultFlowVariables
 import org.projectcontinuum.core.commons.utils.FlowVariables
 import org.projectcontinuum.core.commons.utils.ValidationHelper
 import io.temporal.activity.Activity
+import io.temporal.api.enums.v1.EventType
+import io.temporal.client.WorkflowClient
 import org.projectcontinuum.core.commons.protocol.progress.ContinuumNodeActivitySignal
 import org.projectcontinuum.core.commons.protocol.progress.NodeProgress
 import org.projectcontinuum.core.commons.workflow.IContinuumWorkflow
@@ -97,6 +99,26 @@ class FakeContinuumNodeActivity : IContinuumNodeActivity {
   /** Rows per output port reported in `outputCount` when [emitDefaultFlowVariables] is on; unset ports report 0. */
   val outputRowCounts: MutableMap<String, Map<String, Long>> = ConcurrentHashMap()
 
+  /**
+   * When true, a run returns only after the workflow has processed its BUSY progress signal (a workflow task completed
+   * after the signal event). Without it, the signal and the activity's completion share one workflow task or get one
+   * each depending on timing, which changes the history size by 3 events. Tests that count history events turn it on.
+   */
+  @Volatile
+  var awaitProgressSignalProcessed: Boolean = false
+
+  private fun awaitLastSignalProcessed(workflowClient: WorkflowClient, workflowId: String) {
+    val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10)
+    while (true) {
+      val events = workflowClient.fetchHistory(workflowId).history.eventsList
+      val lastSignal = events.indexOfLast { event -> event.eventType == EventType.EVENT_TYPE_WORKFLOW_EXECUTION_SIGNALED }
+      val processed = events.drop(lastSignal + 1).any { event -> event.eventType == EventType.EVENT_TYPE_WORKFLOW_TASK_COMPLETED }
+      check(System.nanoTime() < deadline) { "progress signal of $workflowId was not processed in time" }
+      if (processed) return
+      Thread.sleep(5)
+    }
+  }
+
   override fun run(
     node: ContinuumWorkflowModel.Node,
     inputs: Map<String, PortData>
@@ -148,11 +170,10 @@ class FakeContinuumNodeActivity : IContinuumNodeActivity {
     receivedNodes[node.id] = node
     receivedInputs[node.id] = inputs
     // Mirror the real worker: report BUSY as soon as the activity starts
-    Activity.getExecutionContext().workflowClient
-      .newWorkflowStub(
-        IContinuumWorkflow::class.java,
-        Activity.getExecutionContext().info.workflowId
-      )
+    val workflowClient = Activity.getExecutionContext().workflowClient
+    val workflowId = requireNotNull(Activity.getExecutionContext().info.workflowId)
+    workflowClient
+      .newWorkflowStub(IContinuumWorkflow::class.java, workflowId)
       .updateNodeProgressSignal(
         ContinuumNodeActivitySignal(
           nodeId = node.id,
@@ -160,6 +181,9 @@ class FakeContinuumNodeActivity : IContinuumNodeActivity {
           nodeStatus = ContinuumWorkflowModel.NodeStatus.BUSY
         )
       )
+    if (awaitProgressSignalProcessed) {
+      awaitLastSignalProcessed(workflowClient = workflowClient, workflowId = workflowId)
+    }
     attemptCount.computeIfAbsent(node.id) { AtomicInteger(0) }.incrementAndGet()
 
     registeredSchemas[node.data.nodeModel]?.let { schema ->
