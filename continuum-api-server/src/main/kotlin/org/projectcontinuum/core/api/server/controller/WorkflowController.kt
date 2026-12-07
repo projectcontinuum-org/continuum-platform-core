@@ -153,12 +153,14 @@ sent. Repeating it on a running workflow signals again; on a finished one it is 
     operationId = "terminateWorkflow",
     summary = "Terminate a running workflow immediately",
     description = """
-Stops one of the caller's runs without waiting for its nodes. The run is signalled at once (it reports `TERMINATED`),
-and 5 seconds later Temporal terminates it with `reason` (default "Terminated via API"); no code of the run executes
-after that. Once Temporal has terminated it, the run record says `TERMINATED`, with `updatedAt` as the end time, also
-for a stuck run that could not handle the signal. The first final status wins: a run that ended on its own within the
-5 seconds keeps its status, and a run that was cancelled before stays `CANCELLED` in its record although Temporal
-terminates it. Prefer `cancel` unless the run is stuck. On a finished run it is a 404."""
+Stops one of the caller's runs without waiting for its nodes. The run is signalled at once; when it handles the signal
+(normally within a fraction of a second) it reports `TERMINATED`, and everything it publishes afterwards says
+`TERMINATED` too, even if its nodes would have finished within the 5 seconds. 5 seconds after the signal Temporal
+terminates the run with `reason` (default "Terminated via API"); no code of the run executes after that. Once Temporal
+has terminated it, the run record says `TERMINATED`, with `updatedAt` as the end time, also for a stuck run that could
+not handle the signal. The first final status wins: a run that had already ended when the signal arrived keeps its
+status, and a run that was cancelled before stays `CANCELLED` in its record although Temporal terminates it. Prefer
+`cancel` unless the run is stuck. On a finished run it is a 404."""
   )
   @ApiResponse(responseCode = "204", description = "Termination requested.")
   @ApiResponse(

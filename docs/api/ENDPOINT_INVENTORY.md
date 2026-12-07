@@ -198,8 +198,10 @@ is not part of the OpenAPI spec.
   only when the row is still `PENDING`, `STARTED` or `RUNNING`). The rule is **first final status wins**: a row that
   already has a final status (`FINISHED`, `FAILED`, `CANCELLED`, `TERMINATED`) keeps it. A run stuck retrying a
   workflow task never runs its signal handler, so without this write its record stayed `RUNNING`. A healthy run has
-  normally already stored its own `TERMINATED` event, so the row is not written again. A run that ended on its own
-  within the 5 s grace period keeps `FINISHED`, `FAILED` or `CANCELLED`, and if Temporal reports the run already
+  normally already stored its own `TERMINATED` event, so the row is not written again: once a run has handled the
+  `notifyTerminating` signal, every status it publishes is pinned to `TERMINATED`, even if its nodes would have finished
+  within the 5 s grace period. A run that had already ended when the signal arrived keeps `FINISHED`, `FAILED` or
+  `CANCELLED`, and if Temporal reports the run already
   ended, the row is not touched at all. **A run that was cancelled and is then terminated stays `CANCELLED`** in
   `workflow_runs`, with the data from the cancellation, even though Temporal shows it as terminated. The
   message-bridge follows the same rule: its upsert never changes a final status and accepts a later event only when
@@ -209,7 +211,8 @@ is not part of the OpenAPI spec.
 - **404** unknown, unowned, or already finished (Temporal not-found on the signal).
 - **Idempotency.** Repeating on a running workflow re-signals; on a finished one it is a 404. Final run status
   `CANCELLED` / `TERMINATED` arrives over MQTT and in `workflow_runs`. A terminate recorded by the api-server sends
-  no MQTT event (the workbench sets the viewer to `TERMINATED` itself after the 204).
+  no MQTT event (the workbench viewer shows the status of the live update, and falls back to reading the run record
+  with `GET /api/v1/workflow-runs/{workflowId}` until it has a final status; it never assumes one).
 - **TODO:** a failure of the delayed hard stop is only logged; the caller already got 204.
 
 ### GET /api/v1/workflow-runs — page of run summaries from the database
