@@ -53,10 +53,10 @@ This monorepo contains the **core backend infrastructure** for Project Continuum
 
 | Module | Purpose |
 |--------|---------|
-| `continuum-commons` | Shared library — node model base classes, workflow/runtime data types, Parquet/S3 utilities, node registration timing and heartbeat |
+| `continuum-commons` | Shared library — node model base classes, workflow/runtime data types, partial-run validation and planning, Parquet/S3 utilities, node registration timing and heartbeat |
 | `continuum-worker-springboot-starter` | Spring Boot starter for building workers — auto-registers nodes with Temporal |
-| `continuum-api-server` | REST API server — manages workflows, node registry (the node explorer lists only nodes whose registration has not expired), executions |
-| `continuum-orchestration-service` | Temporal workflow engine — runs workflow DAGs and registers the built-in nodes (the Loop) at start-up |
+| `continuum-api-server` | REST API server — manages workflows, node registry (the node explorer lists only nodes whose registration has not expired), executions, and tenant-scoped node-output previews |
+| `continuum-orchestration-service` | Temporal workflow engine — runs full workflows and strict partial runs that reuse cached ancestors (started through `POST /api/v1/workflow/partial`), and registers the built-in nodes (the Loop) at start-up |
 | `continuum-message-bridge` | Kafka-to-MQTT bridge — streams execution events to the browser and stores node registrations (with their expiry) in the node registry |
 | `continuum-avro-schemas` | Shared Avro schemas for Kafka messages (the node registration message carries an optional time to live) |
 | `continuum-loop-condition` | Loop condition validator and evaluator (full CEL, Google cel-java), used by the API server and the orchestration service only ([README](continuum-loop-condition/README.md)) |

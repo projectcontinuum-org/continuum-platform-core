@@ -1,6 +1,6 @@
-package org.projectcontinuum.core.orchestration.workflow.loop
+package org.projectcontinuum.core.commons.workflow.loop
 
-import org.projectcontinuum.core.orchestration.workflow.fixtures.LoopWorkflowBuilder
+import org.projectcontinuum.core.commons.workflow.fixtures.LoopWorkflowBuilder
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse

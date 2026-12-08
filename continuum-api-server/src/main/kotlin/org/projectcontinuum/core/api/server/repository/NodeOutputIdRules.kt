@@ -40,6 +40,14 @@ object NodeOutputIdRules {
   }
 
   /**
+   * True when [value] is an allowed workflow id: the same rule as [validateWorkflowId], for callers that must refuse
+   * a value without turning it into a 400 (a workflow id read out of a cached output location in a request body).
+   *
+   * @param value the workflow id to check
+   */
+  fun isValidWorkflowId(value: String): Boolean = isAllowed(value = value, pattern = WORKFLOW_ID_PATTERN)
+
+  /**
    * Throws [InvalidRequestException] (HTTP 400) unless [value] is an allowed node or output id.
    *
    * @param name the parameter name used in the error message (`nodeId` or `outputId`)

@@ -3,10 +3,10 @@ package org.projectcontinuum.core.orchestration.workflow
 import org.projectcontinuum.core.commons.model.ContinuumWorkflowModel
 import org.projectcontinuum.core.commons.model.PortData
 import org.projectcontinuum.core.commons.model.PortDataStatus
-import org.projectcontinuum.core.orchestration.workflow.fixtures.LoopWorkflowBuilder
+import org.projectcontinuum.core.commons.workflow.fixtures.LoopWorkflowBuilder
 import org.projectcontinuum.core.orchestration.workflow.fixtures.WorkflowFixtures
 import org.projectcontinuum.core.orchestration.workflow.loop.LoopReadinessGate
-import org.projectcontinuum.core.orchestration.workflow.loop.LoopTopology
+import org.projectcontinuum.core.commons.workflow.loop.LoopTopology
 import org.projectcontinuum.core.orchestration.workflow.loop.NodeDispatchPayload
 import kotlin.test.Test
 import kotlin.test.assertEquals

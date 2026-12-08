@@ -25,13 +25,15 @@ class NodeOutputReferenceResolverTest {
     nodeToOutputMap: Map<String, Any>,
     requestedWorkflowId: String = workflowId,
     nodeId: String = "normalize",
-    outputId: String = "data"
+    outputId: String = "data",
+    allowCrossRunReference: Boolean = false
   ) = NodeOutputReferenceResolver.resolve(
     workflowId = requestedWorkflowId,
     nodeId = nodeId,
     outputId = outputId,
     fileExtension = "parquet",
-    nodeToOutputMap = nodeToOutputMap
+    nodeToOutputMap = nodeToOutputMap,
+    allowCrossRunReference = allowCrossRunReference
   )
 
   @Test
@@ -40,7 +42,10 @@ class NodeOutputReferenceResolverTest {
     val outputs = outputsWith(reference = "{remote}$workflowId/normalize/$executionFolder/output.data.parquet")
 
     // Then the output is located in that execution folder
-    assertEquals(expected = StoredOutputLocation(executionFolder = executionFolder), actual = resolve(nodeToOutputMap = outputs))
+    assertEquals(
+      expected = StoredOutputLocation(producerWorkflowId = workflowId, executionFolder = executionFolder),
+      actual = resolve(nodeToOutputMap = outputs)
+    )
   }
 
   @Test
@@ -51,7 +56,7 @@ class NodeOutputReferenceResolverTest {
 
     // Then the reference is accepted for that run
     assertEquals(
-      expected = StoredOutputLocation(executionFolder = executionFolder),
+      expected = StoredOutputLocation(producerWorkflowId = scheduledWorkflowId, executionFolder = executionFolder),
       actual = resolve(nodeToOutputMap = outputs, requestedWorkflowId = scheduledWorkflowId)
     )
   }
@@ -66,8 +71,21 @@ class NodeOutputReferenceResolverTest {
 
     // Then the file name output.<port>.<ext> still matches
     assertEquals(
-      expected = StoredOutputLocation(executionFolder = executionFolder),
+      expected = StoredOutputLocation(producerWorkflowId = workflowId, executionFolder = executionFolder),
       actual = resolve(nodeToOutputMap = outputs, outputId = "result.v2")
+    )
+  }
+
+  @Test
+  fun `a partial run can resolve a different producer workflow id`() {
+    val producerWorkflowId = "run-that-produced-the-output"
+    val outputs = outputsWith(
+      reference = "{remote}$producerWorkflowId/normalize/$executionFolder/output.data.parquet"
+    )
+
+    assertEquals(
+      expected = StoredOutputLocation(producerWorkflowId = producerWorkflowId, executionFolder = executionFolder),
+      actual = resolve(nodeToOutputMap = outputs, allowCrossRunReference = true)
     )
   }
 
@@ -80,6 +98,7 @@ class NodeOutputReferenceResolverTest {
     assertNull(resolve(nodeToOutputMap = outputs, nodeId = "other"))
     assertNull(resolve(nodeToOutputMap = outputs, outputId = "other"))
     assertNull(resolve(nodeToOutputMap = emptyMap()))
+    assertNull(resolve(nodeToOutputMap = outputs, allowCrossRunReference = true, nodeId = "other"))
   }
 
   @Test

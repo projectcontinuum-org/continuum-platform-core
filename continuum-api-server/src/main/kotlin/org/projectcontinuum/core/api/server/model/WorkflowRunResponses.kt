@@ -30,7 +30,7 @@ object WorkflowRunStatusValues {
 data class WorkflowRunSummary(
   @field:Schema(description = "Workflow id returned by `POST /api/v1/workflow` (the Temporal workflow id).", example = "6b1f0e4e-8f4a-4d8c-9d61-3c2b7f1a9e10")
   val workflowId: String,
-  @field:Schema(description = "Temporal workflow type. Always `IContinuumWorkflow` today.", example = "IContinuumWorkflow")
+  @field:Schema(description = "Temporal workflow type: `IContinuumWorkflow` for a run started by `POST /api/v1/workflow` or by a schedule, `PartialWorkflow` for a run started by `POST /api/v1/workflow/partial`.", example = "IContinuumWorkflow")
   val workflowType: String,
   @field:Schema(description = "Owner of the run (the `x-continuum-user-id` of the caller that started it).", example = "alice")
   val ownedBy: String,
@@ -69,7 +69,7 @@ data class WorkflowRunSummary(
 data class WorkflowRunResponse(
   @field:Schema(description = "Workflow id returned by `POST /api/v1/workflow` (the Temporal workflow id).", example = "6b1f0e4e-8f4a-4d8c-9d61-3c2b7f1a9e10")
   val workflowId: String,
-  @field:Schema(description = "Temporal workflow type. Always `IContinuumWorkflow` today.", example = "IContinuumWorkflow")
+  @field:Schema(description = "Temporal workflow type: `IContinuumWorkflow` for a run started by `POST /api/v1/workflow` or by a schedule, `PartialWorkflow` for a run started by `POST /api/v1/workflow/partial`.", example = "IContinuumWorkflow")
   val workflowType: String,
   @field:Schema(description = "Owner of the run.", example = "alice")
   val ownedBy: String,
@@ -119,8 +119,10 @@ data class WorkflowRunDataResponse(
    */
   @field:Schema(
     description = "Outputs per node: node id → port id → output. A port produced by the node points to its Parquet " +
-      "file (`{remote}<workflowId>/<nodeId>/<executionFolder>/output.<port>.parquet`, under the run's `workflowId`, in the " +
-      "execution folder of the attempt that produced it); a node that failed has the port `\$error` with the message.",
+      "file (`{remote}<workflowId>/<nodeId>/<executionFolder>/output.<port>.parquet`, under the `workflowId` of the run " +
+      "that produced it, in the execution folder of the attempt that produced it). A node that a partial run reused " +
+      "keeps the file of the earlier run, so its `<workflowId>` is that run's id and not the id of this run. A node that " +
+      "failed has the port `\$error` with the message.",
     implementation = NodeToOutputMapSchema::class,
     example = """{"normalize":{"data":{"status":"SUCCESS","contentType":"application/parquet","tableSpec":[{"name":"clean","contentType":"text/plain"}],"data":"{remote}6b1f0e4e-8f4a-4d8c-9d61-3c2b7f1a9e10/normalize/20261203T142501123Z-6f1c2a3b-4d5e-4f60-8a7b-9c0d1e2f3a4b/output.data.parquet"}}}"""
   )

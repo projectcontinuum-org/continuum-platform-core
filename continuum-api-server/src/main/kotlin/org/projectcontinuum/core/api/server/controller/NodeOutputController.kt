@@ -39,9 +39,9 @@ class NodeOutputController(
   }
 
   /**
-   * Serves one page of a node output. `workflowId` is the id `POST /api/v1/workflow` returned for the run (also
-   * `workflowId` of the run record); node outputs are stored under it (`{remote}<workflowId>/<nodeId>/...`), and the
-   * output is located through the reference the run record stores for that node and port.
+   * Serves one page of a node output. `workflowId` is the id of the run record; the output is located through the
+   * reference the run record stores for that node and port. A partial run may reference an output produced by a
+   * different run, which is followed only after checking that the caller owns both runs.
    */
   @GetMapping("{workflowId}/nodes/{nodeId}/outputs/{outputId}")
   @Operation(
@@ -49,10 +49,11 @@ class NodeOutputController(
     summary = "Read one page of a node output table",
     description = """
 Returns one page of rows of a table a node produced, for previews in the workbench. The ids come from the output's
-location in the run (`{remote}<workflowId>/<nodeId>/<executionFolder>/output.<outputId>.parquet`, see
-`data.nodeToOutputMap` of `GET /api/v1/workflow-runs/{workflowId}`). `workflowId` is the id `POST /api/v1/workflow`
-returned for the run. The execution folder is not part of the URL: the server reads it from the location the run
-stores for that node and port.
+location in the run (`{remote}<producerWorkflowId>/<nodeId>/<executionFolder>/output.<outputId>.parquet`, see
+`data.nodeToOutputMap` of `GET /api/v1/workflow-runs/{workflowId}`). `workflowId` is the id of the run record being read.
+For a `PartialWorkflow` run, a reused output may name a different producer workflow id; the server follows that
+reference only after confirming the caller owns the producing run. The execution folder is not part of the URL: the
+server reads it from the stored location.
 
 The caller must own the run. On first access the Parquet file is downloaded from object storage into the server's
 cache; the page is then read from it. Read-only."""
@@ -81,8 +82,8 @@ cache; the page is then read from it. Read-only."""
   )
   @ApiResponse(
     responseCode = "404",
-    description = "No run with this workflow id is owned by the caller (unknown and other tenants' runs are indistinguishable), " +
-      "or the run has no stored output for this node and port.",
+    description = "The requested run is unknown or not owned by the caller, or has no stored output for this node and port. " +
+      "For a partial run, a missing or unowned producing run is indistinguishable from a missing output.",
     content = [
       Content(
         mediaType = OpenApiConfig.PROBLEM_JSON,
@@ -96,7 +97,8 @@ cache; the page is then read from it. Read-only."""
     @RequestHeader("x-continuum-user-id", required = false, defaultValue = "anonymous") ownedBy: String,
     @Parameter(
       description = "Workflow id of the run (returned by `POST /api/v1/workflow`, also `workflowId` of " +
-        "`GET /api/v1/workflow-runs/{workflowId}` and the first segment of the output location). $WORKFLOW_ID_RULE",
+        "`GET /api/v1/workflow-runs/{workflowId}`). A partial run may reference an output whose first location segment " +
+        "is a different, same-owner producing run. $WORKFLOW_ID_RULE",
       example = ApiExamples.WORKFLOW_ID
     )
     @PathVariable

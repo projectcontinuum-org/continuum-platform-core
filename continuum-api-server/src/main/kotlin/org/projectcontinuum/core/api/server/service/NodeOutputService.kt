@@ -28,9 +28,10 @@ class NodeOutputService(
    * [ResourceNotFoundException] with the same message.
    *
    * The output is then located through the reference the worker stored in that row
-   * (`{remote}<workflowId>/<nodeId>/<executionFolder>/output.<port>.parquet`), because every attempt of a node writes
-   * into its own execution folder and only the record knows which one the run kept. A missing or unusable reference
-   * is the same 404 "Node output not found" as a missing object, without any storage call.
+   * (`{remote}<producerWorkflowId>/<nodeId>/<executionFolder>/output.<port>.parquet`), because every attempt of a node
+   * writes into its own execution folder and only the record knows which one the run kept. Only a partial run may refer
+   * to another run; its producing run must also be owned by [ownedBy]. A missing or unusable reference, or a producer
+   * the caller does not own, is the same 404 "Node output not found" as a missing object, without any storage call.
    *
    * @param ownedBy the caller (`x-continuum-user-id`)
    * @param workflowId the workflow id of the run whose output is read
@@ -63,18 +64,28 @@ class NodeOutputService(
       nodeId = nodeId,
       outputId = outputId,
       fileExtension = nodeOutputRepository.dataFileExtension,
-      nodeToOutputMap = run.data.nodeToOutputMap
+      nodeToOutputMap = run.data.nodeToOutputMap,
+      allowCrossRunReference = run.workflowType == WorkflowService.PARTIAL_WORKFLOW_TYPE
     ) ?: throw ResourceNotFoundException(message = "Node output not found")
+
+    val producingRun = if (location.producerWorkflowId == workflowId) {
+      run
+    } else {
+      workflowRunRepository.findByWorkflowIdAndOwnedBy(
+        workflowId = location.producerWorkflowId,
+        ownedBy = ownedBy
+      ) ?: throw ResourceNotFoundException(message = "Node output not found")
+    }
 
     // Read it. Only a final run is served from the shared cache: the cache file is never revalidated, and a run that
     // is still going may yet store a newer reference, so its output is read fresh (a conservative rule)
     return nodeOutputRepository.getOutput(
-      workflowId = workflowId,
+      workflowId = location.producerWorkflowId,
       nodeId = nodeId,
       outputId = outputId,
       page = page,
       pageSize = pageSize,
-      cacheable = run.status in WorkflowRunStatuses.TERMINAL,
+      cacheable = producingRun.status in WorkflowRunStatuses.TERMINAL,
       executionFolder = location.executionFolder
     )
   }

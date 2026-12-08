@@ -288,6 +288,7 @@ data class ContinuumWorkflowModel @JsonCreator constructor(
     description = "Runtime status of a node. `SCHEDULED`: dispatched to its worker. `BUSY`: the worker started it. " +
       "`PRE_PROCESSING` / `POST_PROCESSING`: downloading inputs / uploading outputs. `SUCCESS`, `FAILED`, `CANCELLED`: " +
       "finished. `WARNING`: finished with warnings. `SKIPPED`: can never run (an input will never get data). " +
+      "`NOT_REQUESTED`: not part of this partial run; never scheduled. " +
       "`ACTIVE` / `CONFIGURED`: editor states."
   )
   enum class NodeStatus {
@@ -301,6 +302,7 @@ data class ContinuumWorkflowModel @JsonCreator constructor(
     WARNING,
     PRE_PROCESSING,
     POST_PROCESSING,
-    SKIPPED
+    SKIPPED,
+    NOT_REQUESTED
   }
 }

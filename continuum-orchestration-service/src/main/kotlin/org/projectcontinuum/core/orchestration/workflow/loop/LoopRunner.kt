@@ -100,11 +100,16 @@ class LoopRunner(
   private fun step(loopId: String): Boolean {
     val state = stateOf(loopId = loopId)
     return when (state.phase) {
-      LoopPhase.NOT_STARTED -> tryStart(state = state)
+      // A loop the run does not want (a partial run leaves it out) never starts, whatever its inputs deliver
+      LoopPhase.NOT_STARTED -> !isNotRequested(loopId = loopId) && tryStart(state = state)
       LoopPhase.ITERATING -> tryEndIteration(state = state)
       LoopPhase.FINISHED -> false
     }
   }
+
+  /** True for a loop the run was told not to execute; its members carry the same status, so nothing of it runs. */
+  private fun isNotRequested(loopId: String): Boolean =
+    context.node(nodeId = loopId).data.status == NodeStatus.NOT_REQUESTED
 
   private fun tryStart(state: LoopRunState): Boolean {
     // Wait until every incoming edge is ready, or skip the loop when an incoming path is permanently broken.

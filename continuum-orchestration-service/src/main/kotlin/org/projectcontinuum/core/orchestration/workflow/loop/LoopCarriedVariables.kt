@@ -2,6 +2,7 @@ package org.projectcontinuum.core.orchestration.workflow.loop
 
 import org.projectcontinuum.core.commons.model.PortData
 import org.projectcontinuum.core.commons.utils.FlowVariables
+import org.projectcontinuum.core.commons.workflow.loop.LoopTopology
 
 /**
  * The variables a loop carries from one iteration into the next. Pure; the loop runner keeps the result per loop and

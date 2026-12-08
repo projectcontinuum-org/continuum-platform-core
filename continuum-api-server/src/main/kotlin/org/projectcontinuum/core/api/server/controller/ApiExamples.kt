@@ -257,4 +257,49 @@ object ApiExamples {
 
   const val SCHEDULE_NOT_FOUND_PROBLEM =
     """{"type":"about:blank","title":"Not Found","status":404,"detail":"Schedule not found","instance":"/api/v1/workflow/schedule/$SCHEDULE_ID"}"""
+
+  /** Run only `normalize`, reusing the stored output of `create` from an earlier run of the caller. */
+  const val PARTIAL_START_REQUEST = """{
+  "workflow": $TWO_NODE_WORKFLOW,
+  "targetNodeId": "normalize",
+  "nodeToOutputsMap": {
+    "create": {
+      "data": {
+        "status": "SUCCESS",
+        "contentType": "application/parquet",
+        "tableSpec": [{ "name": "name", "contentType": "string" }],
+        "data": "{remote}$WORKFLOW_ID/create/20261203T142501123Z-6f1c2a3b-4d5e-4f60-8a7b-9c0d1e2f3a4b/output.data.parquet"
+      }
+    }
+  }
+}"""
+
+  /** A partial start rejected by the shared partial rules: the target already has an output. */
+  const val PARTIAL_RULE_PROBLEM = """{
+  "type": "about:blank",
+  "title": "Invalid workflow",
+  "status": 400,
+  "detail": "Invalid workflow: 1 error(s). Target 'normalize' cannot run: it already has an output",
+  "instance": "/api/v1/workflow/partial",
+  "errors": [
+    { "message": "Target 'normalize' cannot run: it already has an output" }
+  ],
+  "warnings": []
+}"""
+
+  /** A partial start rejected because a cached location is not one of the caller's runs (or does not exist). */
+  const val PARTIAL_LOCATION_PROBLEM = """{
+  "type": "about:blank",
+  "title": "Invalid workflow",
+  "status": 400,
+  "detail": "Invalid workflow: 1 error(s). Cached output 'data' of node 'create' does not point to an output of one of your runs.",
+  "instance": "/api/v1/workflow/partial",
+  "errors": [
+    {
+      "message": "Cached output 'data' of node 'create' does not point to an output of one of your runs.",
+      "node": "create"
+    }
+  ],
+  "warnings": []
+}"""
 }

@@ -9,7 +9,8 @@ import org.projectcontinuum.core.commons.utils.FlowVariables
 import org.projectcontinuum.core.commons.validation.loop.LoopConditionOutcome
 import org.projectcontinuum.core.loopcondition.LoopConditionValidators
 import org.projectcontinuum.core.orchestration.workflow.fixtures.LoopFixtures
-import org.projectcontinuum.core.orchestration.workflow.fixtures.LoopWorkflowBuilder
+import org.projectcontinuum.core.commons.workflow.fixtures.LoopWorkflowBuilder
+import org.projectcontinuum.core.commons.workflow.loop.LoopTopology
 import org.projectcontinuum.core.orchestration.workflow.fixtures.ScriptedLoopConditionEvaluator
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse

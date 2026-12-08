@@ -49,20 +49,22 @@ paths:
       description: |2-
 
         Returns one page of rows of a table a node produced, for previews in the workbench. The ids come from the output's
-        location in the run (`{remote}<workflowId>/<nodeId>/<executionFolder>/output.<outputId>.parquet`, see
-        `data.nodeToOutputMap` of `GET /api/v1/workflow-runs/{workflowId}`). `workflowId` is the id `POST /api/v1/workflow`
-        returned for the run. The execution folder is not part of the URL: the server reads it from the location the run
-        stores for that node and port.
+        location in the run (`{remote}<producerWorkflowId>/<nodeId>/<executionFolder>/output.<outputId>.parquet`, see
+        `data.nodeToOutputMap` of `GET /api/v1/workflow-runs/{workflowId}`). `workflowId` is the id of the run record being read.
+        For a `PartialWorkflow` run, a reused output may name a different producer workflow id; the server follows that
+        reference only after confirming the caller owns the producing run. The execution folder is not part of the URL: the
+        server reads it from the stored location.
 
         The caller must own the run. On first access the Parquet file is downloaded from object storage into the server's
         cache; the page is then read from it. Read-only.
       operationId: getNodeOutputPage
       parameters:
       - description: "Workflow id of the run (returned by `POST /api/v1/workflow`,\
-          \ also `workflowId` of `GET /api/v1/workflow-runs/{workflowId}` and the\
-          \ first segment of the output location). Must match `^[A-Za-z0-9._:-]{1,255}$`,\
-          \ must not be `.` and must not contain `..`. The `:` is allowed because\
-          \ runs started by a schedule have ids that end in a time (`<scheduleId>-2026-11-22T01:00:00Z`)."
+          \ also `workflowId` of `GET /api/v1/workflow-runs/{workflowId}`). A partial\
+          \ run may reference an output whose first location segment is a different,\
+          \ same-owner producing run. Must match `^[A-Za-z0-9._:-]{1,255}$`, must\
+          \ not be `.` and must not contain `..`. The `:` is allowed because runs\
+          \ started by a schedule have ids that end in a time (`<scheduleId>-2026-11-22T01:00:00Z`)."
         example: 6b1f0e4e-8f4a-4d8c-9d61-3c2b7f1a9e10
         in: path
         name: workflowId
@@ -151,9 +153,9 @@ paths:
                 instance: /api/v1/data/6b1f0e4e-8f4a-4d8c-9d61-3c2b7f1a9e10/nodes/normalize/outputs/data
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
-          description: "No run with this workflow id is owned by the caller (unknown\
-            \ and other tenants' runs are indistinguishable), or the run has no stored\
-            \ output for this node and port."
+          description: "The requested run is unknown or not owned by the caller, or\
+            \ has no stored output for this node and port. For a partial run, a missing\
+            \ or unowned producing run is indistinguishable from a missing output."
         "406":
           content:
             application/problem+json:
@@ -1090,6 +1092,260 @@ paths:
       summary: Get one workflow run with its snapshot and node outputs
       tags:
       - Workflow runs
+  /api/v1/workflow/partial:
+    post:
+      description: |2-
+
+        Starts one run of a workflow that executes only the **target** node and any required ancestor loops. Every ancestor
+        unit must already have a reusable cached result, and every cached source port needed to feed the target must be present;
+        missing ancestors are rejected instead of run. Ancestor loops run again as a whole. Every other node ends
+        `NOT_REQUESTED` (never scheduled, counted as done). It is meant for the workbench editor, to run the part of the workflow
+        in front of the node the user is looking at.
+
+        The request is checked completely **before** a run row or a Temporal workflow exists; a rejected request stores and
+        starts nothing. In order, the first failing stage answers with every problem of that stage:
+        1. The whole `workflow` is checked exactly like `POST /api/v1/workflow` (same errors, same limits).
+        2. The partial rules: `targetNodeId` is a node of the workflow; every key of `nodeToOutputsMap` is a node of the
+           workflow; every ancestor unit has a reusable cached result and each required source port is cached; the target has no
+           output (a target inside a loop makes the whole loop the target); nothing downstream of the target has an output; and
+           cached outputs are upstream-closed (a node with a cached output has every ancestor cached; a loop counts as cached
+           when it or any member is). Each message names the nodes concerned.
+        3. The cached outputs: every table output must be a location `{remote}<workflowId>/<nodeId>/<executionFolder>/output.<port>.parquet`
+           of the node and port it is sent for, under a run **owned by the caller**. A location under another tenant's run
+           and one under a run that does not exist give the identical message, so run ids cannot be probed. Flow variables go
+           on the `$variable` port as an object; a failed result (`$error`, or status `FAILED`) is not accepted.
+
+        An empty or omitted `nodeToOutputsMap` is valid only when the target has no required ancestor units outside its
+        enclosing loop. A body with a NUL character is rejected like on `POST /api/v1/workflow`.
+
+        On success the run is recorded (`PENDING`, `workflowType` `PartialWorkflow`, the cached outputs already on its
+        `nodeToOutputMap`) and started; the response returns its workflow id. Status, cancel and terminate work as for any run.
+
+        The output preview (`GET /api/v1/data/{workflowId}/nodes/{nodeId}/outputs/{outputId}`) of a partial run follows a reused
+        output's stored producer reference after checking that the caller owns the producing run. The same applies to unrelated
+        nodes that keep cached outputs.
+
+        Not idempotent: every call starts a new run.
+      operationId: startPartialWorkflow
+      requestBody:
+        content:
+          application/json:
+            examples:
+              reuseCreate:
+                description: reuseCreate
+                summary: "Run Text Normalizer, reuse Create Table"
+                value:
+                  workflow:
+                    version: 1
+                    name: examples/text-cleanup.cwf
+                    active: false
+                    nodes:
+                    - id: create
+                      type: BaseNode
+                      position:
+                        x: 0
+                        "y": 0
+                      width: 250
+                      height: 120
+                      selected: false
+                      data:
+                        id: org.projectcontinuum.feature.base.analytics.node.CreateTableNodeModel
+                        title: Create Table
+                        description: Creates a structured table from FreeMarker template
+                          configuration
+                        nodeModel: org.projectcontinuum.feature.base.analytics.node.CreateTableNodeModel
+                        outputs:
+                          data:
+                            name: output table
+                            contentType: text/plain
+                        properties:
+                          jsonArrayString: "[{\"name\": \"  Alice \"}, {\"name\":\
+                            \ \"BOB!\"}]"
+                    - id: normalize
+                      type: BaseNode
+                      position:
+                        x: 330
+                        "y": 0
+                      width: 250
+                      height: 120
+                      selected: false
+                      data:
+                        id: org.projectcontinuum.feature.base.analytics.node.TextNormalizerNodeModel
+                        title: Text Normalizer
+                        description: "Normalizes text by trimming, lowercasing, and\
+                          \ removing non-alphanumeric characters"
+                        nodeModel: org.projectcontinuum.feature.base.analytics.node.TextNormalizerNodeModel
+                        inputs:
+                          data:
+                            name: input table
+                            contentType: text/plain
+                        outputs:
+                          data:
+                            name: output table
+                            contentType: text/plain
+                        properties:
+                          inputCol: name
+                          outputCol: clean_name
+                    edges:
+                    - id: reactflow__edge-createdata-normalizedata
+                      type: BaseEdge
+                      source: create
+                      sourceHandle: data
+                      target: normalize
+                      targetHandle: data
+                  targetNodeId: normalize
+                  nodeToOutputsMap:
+                    create:
+                      data:
+                        status: SUCCESS
+                        contentType: application/parquet
+                        tableSpec:
+                        - name: name
+                          contentType: string
+                        data: "{remote}6b1f0e4e-8f4a-4d8c-9d61-3c2b7f1a9e10/create/20261203T142501123Z-6f1c2a3b-4d5e-4f60-8a7b-9c0d1e2f3a4b/output.data.parquet"
+            schema:
+              $ref: "#/components/schemas/StartPartialWorkflowRequest"
+        description: "The workflow, the target node and the cached outputs."
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              example:
+                workflowId: 6b1f0e4e-8f4a-4d8c-9d61-3c2b7f1a9e10
+                warnings: []
+              schema:
+                $ref: "#/components/schemas/StartWorkflowResponse"
+          description: Run started. `warnings` lists findings of the workflow check
+            that did not block it.
+        "400":
+          content:
+            application/problem+json:
+              examples:
+                cachedLocation:
+                  description: cachedLocation
+                  summary: A cached location is not one of the caller's runs
+                  value:
+                    type: about:blank
+                    title: Invalid workflow
+                    status: 400
+                    detail: "Invalid workflow: 1 error(s). Cached output 'data' of\
+                      \ node 'create' does not point to an output of one of your runs."
+                    instance: /api/v1/workflow/partial
+                    errors:
+                    - message: Cached output 'data' of node 'create' does not point
+                        to an output of one of your runs.
+                      node: create
+                    warnings: []
+                invalidProperties:
+                  description: invalidProperties
+                  summary: The workflow itself is invalid
+                  value:
+                    type: about:blank
+                    title: Invalid workflow
+                    status: 400
+                    detail: "Invalid workflow: 1 error(s). Node 'normalize' (org.projectcontinuum.feature.base.analytics.node.TextNormalizerNodeModel):\
+                      \ property 'outputCol' is required."
+                    instance: /api/v1/workflow
+                    errors:
+                    - message: "Node 'normalize' (org.projectcontinuum.feature.base.analytics.node.TextNormalizerNodeModel):\
+                        \ property 'outputCol' is required."
+                      node: normalize
+                      property: outputCol
+                    warnings: []
+                nulCharacter:
+                  description: nulCharacter
+                  summary: A string or key in the body contains NUL
+                  value:
+                    type: about:blank
+                    title: Invalid request body
+                    status: 400
+                    detail: The request body contains a NUL character (\u0000) at
+                      '/nodes/1/data/properties/text'. NUL cannot be stored; remove
+                      it from every string value and object key.
+                    instance: /api/v1/workflow
+                    pointer: /nodes/1/data/properties/text
+                    errors:
+                    - message: The request body contains a NUL character (\u0000)
+                        at '/nodes/1/data/properties/text'. NUL cannot be stored;
+                        remove it from every string value and object key.
+                    warnings: []
+                partialRule:
+                  description: partialRule
+                  summary: The target already has an output
+                  value:
+                    type: about:blank
+                    title: Invalid workflow
+                    status: 400
+                    detail: "Invalid workflow: 1 error(s). Target 'normalize' cannot\
+                      \ run: it already has an output"
+                    instance: /api/v1/workflow/partial
+                    errors:
+                    - message: "Target 'normalize' cannot run: it already has an output"
+                    warnings: []
+                undecodableBody:
+                  description: undecodableBody
+                  summary: The body is not valid text in its declared charset
+                  value:
+                    type: about:blank
+                    title: Invalid request body
+                    status: 400
+                    detail: "The request body is not valid text in its declared charset\
+                      \ 'windows-1252'. Send the body in the charset named in Content-Type,\
+                      \ preferably UTF-8."
+                    instance: /api/v1/workflow
+                    errors:
+                    - message: "The request body is not valid text in its declared\
+                        \ charset 'windows-1252'. Send the body in the charset named\
+                        \ in Content-Type, preferably UTF-8."
+                    warnings: []
+              schema:
+                $ref: "#/components/schemas/WorkflowValidationProblem"
+          description: "The workflow is invalid (as on start), or the partial rules\
+            \ are broken (unknown target or cached node, missing cached ancestor result\
+            \ or required source port, the target or a node downstream of it has an\
+            \ output, loop rules, cached outputs not upstream-closed), or a cached\
+            \ output is not acceptable (location of a run the caller does not own\
+            \ or that does not exist, malformed location, failed result); `errors`\
+            \ lists every problem of the first failing stage. Also: a NUL character\
+            \ in the body (title `Invalid request body`), an undecodable body, or\
+            \ a malformed body such as a missing `workflow` or `targetNodeId` (title\
+            \ `Bad Request`, detail `Failed to read request`)."
+        "406":
+          content:
+            application/problem+json:
+              examples:
+                error:
+                  value:
+                    detail: "Acceptable representations: [application/json]."
+                    instance: /api/v1/workflow-runs
+                    status: 406
+                    title: Not Acceptable
+                    type: about:blank
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The `Accept` header asks for a media type this operation does
+            not produce.
+        "500":
+          content:
+            application/problem+json:
+              examples:
+                error:
+                  value:
+                    detail: Internal server error
+                    instance: /api/v1/workflow-runs
+                    status: 500
+                    title: Internal Server Error
+                    type: about:blank
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "Unexpected server error, or a dependency (PostgreSQL, Temporal,\
+            \ S3) failed."
+      security:
+      - continuumUserId: []
+      summary: Start a partial workflow run
+      tags:
+      - Workflows
   /api/v1/workflow/schedule:
     get:
       description: |2-
@@ -2436,6 +2692,7 @@ components:
           - PRE_PROCESSING
           - POST_PROCESSING
           - SKIPPED
+          - NOT_REQUESTED
           example: SUCCESS
         subTitle:
           type:
@@ -2775,6 +3032,44 @@ components:
       - status
       - title
       - type
+    StartPartialWorkflowRequest:
+      type: object
+      description: "A workflow, the node whose result is wanted, and the outputs earlier\
+        \ runs already produced."
+      properties:
+        nodeToOutputsMap:
+          type: object
+          additionalProperties:
+            type: object
+            additionalProperties:
+              $ref: "#/components/schemas/PortData"
+          description: "Outputs of earlier runs to reuse instead of re-running, keyed\
+            \ by node id and then by output port id (the `nodeToOutputMap` of `GET\
+            \ /api/v1/workflow-runs/{workflowId}`). Empty or omitted is accepted only\
+            \ when the target has no required ancestor units outside its enclosing\
+            \ loop. Every ancestor unit must have a reusable cached result, and every\
+            \ source port required to feed the target must be present. Every table\
+            \ output must carry its location `{remote}<workflowId>/<nodeId>/<executionFolder>/output.<port>.parquet`\
+            \ with a `<workflowId>` of one of the caller's own runs, a `<nodeId>`\
+            \ equal to the key it is sent under and a `<port>` equal to its port id;\
+            \ flow variables go on the `$variable` port as an object; failed results\
+            \ (`$error` or status `FAILED`) are not accepted. The target and everything\
+            \ downstream of it must have no output, and a node with a cached output\
+            \ needs every ancestor cached too."
+        targetNodeId:
+          type: string
+          description: Id of the node whose result is wanted. Every ancestor unit
+            must already have a reusable cached result; missing ancestors are rejected
+            instead of run. An ancestor loop runs again as a whole. Every other node
+            ends `NOT_REQUESTED`. A node inside a loop makes the whole loop the target.
+          example: normalize
+        workflow:
+          $ref: "#/components/schemas/ContinuumWorkflowModel"
+          description: The whole workflow (the content of a `.cwf` file). Validated
+            exactly like `POST /api/v1/workflow`.
+      required:
+      - targetNodeId
+      - workflow
     StartWorkflowResponse:
       type: object
       description: The started run.
@@ -3034,7 +3329,9 @@ components:
           example: 6b1f0e4e-8f4a-4d8c-9d61-3c2b7f1a9e10
         workflowType:
           type: string
-          description: Temporal workflow type. Always `IContinuumWorkflow` today.
+          description: "Temporal workflow type: `IContinuumWorkflow` for a run started\
+            \ by `POST /api/v1/workflow` or by a schedule, `PartialWorkflow` for a\
+            \ run started by `POST /api/v1/workflow/partial`."
           example: IContinuumWorkflow
         workflowUri:
           type: string
@@ -3064,9 +3361,11 @@ components:
             description: "Outputs per node: node id → port id → output."
           description: "Outputs per node: node id → port id → output. A port produced\
             \ by the node points to its Parquet file (`{remote}<workflowId>/<nodeId>/<executionFolder>/output.<port>.parquet`,\
-            \ under the run's `workflowId`, in the execution folder of the attempt\
-            \ that produced it); a node that failed has the port `$error` with the\
-            \ message."
+            \ under the `workflowId` of the run that produced it, in the execution\
+            \ folder of the attempt that produced it). A node that a partial run reused\
+            \ keeps the file of the earlier run, so its `<workflowId>` is that run's\
+            \ id and not the id of this run. A node that failed has the port `$error`\
+            \ with the message."
           example:
             normalize:
               data:
@@ -3142,7 +3441,9 @@ components:
           example: 6b1f0e4e-8f4a-4d8c-9d61-3c2b7f1a9e10
         workflowType:
           type: string
-          description: Temporal workflow type. Always `IContinuumWorkflow` today.
+          description: "Temporal workflow type: `IContinuumWorkflow` for a run started\
+            \ by `POST /api/v1/workflow` or by a schedule, `PartialWorkflow` for a\
+            \ run started by `POST /api/v1/workflow/partial`."
           example: IContinuumWorkflow
         workflowUri:
           type: string

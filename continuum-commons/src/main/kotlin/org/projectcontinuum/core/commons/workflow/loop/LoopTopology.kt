@@ -1,4 +1,4 @@
-package org.projectcontinuum.core.orchestration.workflow.loop
+package org.projectcontinuum.core.commons.workflow.loop
 
 import org.projectcontinuum.core.commons.model.ContinuumWorkflowModel
 import org.projectcontinuum.core.commons.model.LoopNode

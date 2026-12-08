@@ -3,7 +3,7 @@ package org.projectcontinuum.core.orchestration.workflow
 import org.projectcontinuum.core.commons.model.ContinuumWorkflowModel
 import org.projectcontinuum.core.commons.model.PortData
 import org.projectcontinuum.core.commons.utils.FlowVariables
-import org.projectcontinuum.core.orchestration.workflow.loop.LoopTopology
+import org.projectcontinuum.core.commons.workflow.loop.LoopTopology
 
 /**
  * Collects the flow variables a node inherits from all of its ancestors, for [WorkflowDagExecutor].

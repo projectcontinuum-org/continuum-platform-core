@@ -5,7 +5,7 @@ import org.projectcontinuum.core.commons.validation.loop.LoopBudget
 import org.projectcontinuum.core.loopcondition.CelLoopConditionEvaluator
 import org.projectcontinuum.core.orchestration.workflow.fixtures.LoopFixtures
 import org.projectcontinuum.core.orchestration.workflow.fixtures.LoopRunHarness
-import org.projectcontinuum.core.orchestration.workflow.fixtures.LoopWorkflowBuilder
+import org.projectcontinuum.core.commons.workflow.fixtures.LoopWorkflowBuilder
 import org.projectcontinuum.core.orchestration.workflow.loop.LoopHistoryGuard
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue

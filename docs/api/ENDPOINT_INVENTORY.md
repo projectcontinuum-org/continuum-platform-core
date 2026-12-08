@@ -34,7 +34,7 @@ Conventions for the spec itself are in [CONVENTIONS.md](CONVENTIONS.md).
   run that executed to its end is `FINISHED` when no node or loop failed and `FAILED` when one did (Temporal fails
   such a run too); a workflow-level error (for example task-queue resolution) is also `FAILED`.
 - **Node status** (`ContinuumWorkflowModel.NodeStatus`): ACTIVE, CONFIGURED, SCHEDULED, BUSY, SUCCESS, FAILED,
-  CANCELLED, WARNING, PRE_PROCESSING, POST_PROCESSING, SKIPPED. **Edge status**: DELIVERED, BROKEN (null = source not
+  CANCELLED, WARNING, PRE_PROCESSING, POST_PROCESSING, SKIPPED, NOT_REQUESTED (not part of a partial run; never scheduled). **Edge status**: DELIVERED, BROKEN (null = source not
   finished). **Port data status**: SUCCESS, FAILED, WARNING.
 - **Workflow nodes and loops** (`WorkflowNode`, `NodeData`). `type` is the React Flow node type: `BaseNode` for
   registered nodes, `Loop` for a loop box, whose `data.nodeModel` is `org.projectcontinuum.core.builtin.Loop`. A node
@@ -76,10 +76,10 @@ is not part of the OpenAPI spec.
   NUL), `errors` (one issue with that message) and empty `warnings`, so it fits the `WorkflowValidationProblem` shape
   of the workflow endpoints. Nothing is bound, saved or sent to Temporal. Why: PostgreSQL `jsonb` (`workflow_runs.data`,
   `workflow_schedules.workflow`) rejects `\u0000` (SQLState 22P05), which used to surface as a 500. Bodies affected:
-  `POST /api/v1/workflow`, `/workflow/validate`, `/workflow/schedule` and `POST /api/v1/node-explorer/nodes/task-queues`
-  (not stored, refused for consistency). Other control characters (tab, line breaks) are accepted. Query parameters
-  (e.g. the cancel/terminate `reason`) are not stored and are not checked. The MCP tools at `/mcp` do not use
-  `@RequestBody` and store nothing.
+  `POST /api/v1/workflow`, `/workflow/validate`, `/workflow/partial`, `/workflow/schedule` and
+  `POST /api/v1/node-explorer/nodes/task-queues` (not stored, refused for consistency). Other control characters (tab,
+  line breaks) are accepted. Query parameters (e.g. the cancel/terminate `reason`) are not stored and are not checked.
+  The MCP tools at `/mcp` do not use `@RequestBody` and store nothing.
 - **Body charset.** The check reads the body the way Spring's Jackson converter binds it (`util.JsonBodyCharsets`):
   without a `charset` parameter, or with UTF-8/16/32 or US-ASCII, from the raw bytes; with any other declared charset
   (e.g. `ISO-8859-1`), decoded with that charset first, so a Latin-1 body cannot carry a NUL past the check. A body
@@ -87,15 +87,15 @@ is not part of the OpenAPI spec.
   that names no known charset on a JSON media type (Spring's 415 "Could not parse Content-Type" is turned into this
   400) get the same 400 "Invalid request body" with one `errors` entry, empty `warnings` and no `pointer`. Neither
   echoes body content nor the client's charset name. A non-JSON media type with a bad charset (e.g.
-  `text/plain;charset=klingon`) keeps its 415, like any media type the endpoint does not consume. All four body
-  endpoints document this 400 with `WorkflowValidationProblem` (it declares `pointer`; `ProblemDetail` declares it
-  too).
+  `text/plain;charset=klingon`) keeps its 415, like any media type the endpoint does not consume. Every endpoint that
+  takes a JSON body documents this 400 with `WorkflowValidationProblem` (it declares `pointer`; `ProblemDetail` declares
+  it too).
 - **Malformed body.** A body Spring cannot read as the expected JSON (invalid JSON, wrong shape, missing body) keeps
   Spring's 400 (title "Bad Request", fixed detail "Failed to read request", never any body content) and gets one
   `errors` entry with that detail and an empty `warnings` (`ApiExceptionHandler.handleHttpMessageNotReadable`), so
-  every refused body on the four body endpoints has the documented `WorkflowValidationProblem` shape. One malformed
-  body gets a more specific detail: a workflow whose `version` is not a JSON integer (`1.9`, `1.0`, `1e0`, `"1"`,
-  `true`, `null`, an array, an object, or an integer outside the 32-bit range). Its detail is the fixed text of
+  every refused body on an endpoint that takes a JSON body has the documented `WorkflowValidationProblem` shape. One
+  malformed body gets a more specific detail: a workflow whose `version` is not a JSON integer (`1.9`, `1.0`, `1e0`,
+  `"1"`, `true`, `null`, an array, an object, or an integer outside the 32-bit range). Its detail is the fixed text of
   `WorkflowVersionNotIntegerException` ("The workflow "version" must be a JSON integer ..."), which names `version`
   and repeats nothing the client sent; `errors` carries the same text. A missing `version` keeps the generic detail.
 
@@ -161,6 +161,30 @@ is not part of the OpenAPI spec.
 - **Side effects.** Inserts a `workflow_runs` row (`PENDING`, `data.workflowSnapshot` = body) **after** validation,
   starts Temporal workflow `IContinuumWorkflow` on `WORKFLOW_TASK_QUEUE` with a random UUID workflow id and the owner in
   the Temporal header. Nothing else is written to the row (the message bridge stores every run event). A failed start deletes the row. Then Kafka/MQTT/S3 via the run itself.
+- **Idempotency.** Not idempotent: every call starts a new run.
+
+### POST /api/v1/workflow/partial — start a run of only what one node needs
+
+- **Purpose.** Runs the target node and any required ancestor loops; every other node ends `NOT_REQUESTED`. Every
+  ancestor unit must already have a reusable cached result, and every required source port must be present. Missing
+  ancestors are rejected instead of run. For the workbench editor's inline run.
+- **Identity.** User-scoped (`x-continuum-user-id`): the caller owns the run, and cached output locations must belong to
+  the caller's own runs.
+- **Body.** `StartPartialWorkflowRequest {workflow, targetNodeId, nodeToOutputsMap?}`; `nodeToOutputsMap` is node id ->
+  port id -> `PortData`. Empty or absent is accepted only when the target has no required ancestor units outside its
+  enclosing loop.
+- **200** `StartWorkflowResponse {workflowId, warnings[]}`.
+- **400** `WorkflowValidationProblem`, checked in this order, first failing stage wins: the workflow itself (as on start);
+  the shared partial rules (unknown target or cached node, missing cached ancestor result or required source port, target
+  or downstream has an output, loop rules, cached set not upstream-closed); the cached outputs (location not of the
+  caller's runs, a nonexistent run gives the identical message, malformed location, failed result). Also a malformed
+  body (missing `workflow` or `targetNodeId`), a NUL character, an undecodable body.
+- **Side effects.** After all checks: inserts a `workflow_runs` row (`PENDING`, `workflowType` `PartialWorkflow`,
+  `data.nodeToOutputMap` = the cached outputs) and starts Temporal workflow `PartialWorkflow`. A rejected request writes and
+  starts nothing; a failed start deletes the row.
+- **Reading outputs.** The output preview (`GET /api/v1/data/{workflowId}/nodes/{nodeId}/outputs/{outputId}`) follows a
+  reused or unrelated cached output's stored producer reference for a `PartialWorkflow` run, after checking that the
+  caller owns both runs. Ordinary runs still accept only references under their own workflow id.
 - **Idempotency.** Not idempotent: every call starts a new run.
 
 ### POST /api/v1/workflow/validate — validate a workflow without running it
@@ -312,10 +336,13 @@ and any other Temporal failure to 500. A delete that fails in Temporal keeps the
 - **Identity.** User-scoped by `workflow_runs.workflow_id` (the primary key) and `owned_by`, checked before anything is
   located or read. Unowned and unknown runs are the same 404 `ProblemDetail` ("Workflow run not found").
 - **Location.** The output is located through the run record's stored reference (`data.nodeToOutputMap[nodeId][outputId].data`),
-  not recomputed from the URL: a `{remote}` string of 4 segments (`<workflowId>/<nodeId>/<executionFolder>/output.<outputId>.parquet`)
-  whose segments name exactly this run, node and port and whose execution folder passes the node id rule below. S3 key
+  not recomputed from the URL: a `{remote}` string of 4 segments
+  (`<producerWorkflowId>/<nodeId>/<executionFolder>/output.<outputId>.parquet`) whose segments name the node and port
+  and whose execution folder passes the node id rule below. For ordinary runs, the producer id must equal this run's id.
+  A `PartialWorkflow` may follow a different producer id only after a same-owner lookup of that run. S3 key
   `<bucket-base-path>/<that path>`, cache file `<cache-directory>/<that path>`.
-- **Path.** `workflowId` = the id `POST /api/v1/workflow` returned (first segment of `{remote}<workflowId>/...`). It must
+- **Path.** `workflowId` = the id of the run record being read; a `PartialWorkflow` may reference a different producer id
+  in the first segment of `{remote}<producerWorkflowId>/...`. It must
   match `^[A-Za-z0-9._:-]{1,255}$`: the `:` is allowed because a scheduled run's id ends in an RFC 3339 time
   (`<scheduleId>-2026-11-22T01:00:00Z`). `nodeId` and `outputId` must match `^[A-Za-z0-9._-]{1,255}$`. None may be `.`
   or contain `..` (400). Outputs stored by a worker built before platform 0.0.23 (under the Temporal execution id) are not found (404).
@@ -325,9 +352,10 @@ and any other Temporal failure to 500. A delete that fails in Temporal keeps the
 - **Side effects.** Downloads the Parquet file from S3 into the local cache directory on first access (never evicted
   here), then reads it with DuckDB. Read-only for clients.
 - **404** "Node output not found" also when the run record has no usable reference for this node and port (missing, not
-  a `{remote}` string, naming another run, node or port, or a malformed execution folder; no storage call is made), or
-  the object is missing (`NoSuchKey` or an S3 404). Other storage failures stay 500. The ownership 404 is checked first,
-  then the 400s for ids and paging.
+  a `{remote}` string, naming another node or port, or a malformed execution folder; no storage call is made), when a
+  partial run's producer is missing or not owned by the caller (indistinguishable), or when the object is missing
+  (`NoSuchKey` or an S3 404). Other storage failures stay 500. The requested-run ownership 404 is checked first, then
+  the 400s for ids and paging.
 
 ### GET /api/v1/node-explorer/children — one level of the node palette
 

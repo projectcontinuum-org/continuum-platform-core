@@ -1,6 +1,7 @@
 package org.projectcontinuum.core.orchestration.workflow.loop
 
 import org.projectcontinuum.core.commons.model.ContinuumWorkflowModel
+import org.projectcontinuum.core.commons.workflow.loop.LoopTopology
 
 /**
  * The loop part of the readiness decisions, used by

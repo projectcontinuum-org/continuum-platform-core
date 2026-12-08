@@ -8,7 +8,7 @@ import org.projectcontinuum.core.commons.validation.loop.LoopConditionIssueCode
 import org.projectcontinuum.core.commons.validation.loop.LoopConditionOutcome
 import org.projectcontinuum.core.orchestration.workflow.fixtures.LoopFixtures
 import org.projectcontinuum.core.orchestration.workflow.fixtures.LoopRunHarness
-import org.projectcontinuum.core.orchestration.workflow.fixtures.LoopWorkflowBuilder
+import org.projectcontinuum.core.commons.workflow.fixtures.LoopWorkflowBuilder
 import org.projectcontinuum.core.orchestration.workflow.fixtures.ScriptedLoopConditionEvaluator
 import org.projectcontinuum.core.orchestration.workflow.loop.LoopHistoryGuard
 import org.projectcontinuum.core.orchestration.workflow.loop.RunHistory
