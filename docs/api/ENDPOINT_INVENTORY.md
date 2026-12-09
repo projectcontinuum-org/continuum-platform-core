@@ -165,27 +165,52 @@ is not part of the OpenAPI spec.
 
 ### POST /api/v1/workflow/partial — start a run of only what one node needs
 
-- **Purpose.** Runs the target node and any required ancestor loops; every other node ends `NOT_REQUESTED`. Every
-  ancestor unit must already have a reusable cached result, and every required source port must be present. Missing
-  ancestors are rejected instead of run. For the workbench editor's inline run.
+- **Purpose.** Runs the target node and the ancestors it needs; every other node ends `NOT_REQUESTED`. An ancestor
+  with a reusable cached result (carrying the source ports a running node reads) is reused; one without runs in the same
+  run, in dependency order. An ancestor loop is reused as a whole when every node inside it is cached (an entry for the loop node itself is optional) and what it reads stays cached, otherwise it runs again as a whole. For the workbench editor's inline run.
 - **Identity.** User-scoped (`x-continuum-user-id`): the caller owns the run, and cached output locations must belong to
   the caller's own runs.
 - **Body.** `StartPartialWorkflowRequest {workflow, targetNodeId, nodeToOutputsMap?}`; `nodeToOutputsMap` is node id ->
-  port id -> `PortData`. Empty or absent is accepted only when the target has no required ancestor units outside its
-  enclosing loop.
+  port id -> `PortData`. Empty or absent is accepted: all ancestors then run with the target. A cached node must have its own upstream providers cached too, and they must not run again (a required loop that cannot be reused whole, or a node re-run for a port a running node reads).
 - **200** `StartWorkflowResponse {workflowId, warnings[]}`.
 - **400** `WorkflowValidationProblem`, checked in this order, first failing stage wins: the workflow itself (as on start);
-  the shared partial rules (unknown target or cached node, missing cached ancestor result or required source port, target
-  or downstream has an output, loop rules, cached set not upstream-closed); the cached outputs (location not of the
-  caller's runs, a nonexistent run gives the identical message, malformed location, failed result). Also a malformed
+  the shared partial rules (unknown target or cached node, cached entry without a reusable result, target
+  or downstream has an output, a cached node whose own upstream node is not cached with the port it reads or runs again
+  in the same request, loop rules; uncached ancestors with nothing cached below them are not an error); the cached
+  outputs (location not of the caller's runs, a nonexistent run gives the identical message, malformed location, failed result). Also a malformed
   body (missing `workflow` or `targetNodeId`), a NUL character, an undecodable body.
-- **Side effects.** After all checks: inserts a `workflow_runs` row (`PENDING`, `workflowType` `PartialWorkflow`,
-  `data.nodeToOutputMap` = the cached outputs) and starts Temporal workflow `PartialWorkflow`. A rejected request writes and
+- **Side effects.** After all checks: inserts a `workflow_runs` row (`PENDING`, `workflowType` `IPartialWorkflow`,
+  `data.nodeToOutputMap` = the cached outputs) and starts Temporal workflow `IPartialWorkflow`. A rejected request writes and
   starts nothing; a failed start deletes the row.
 - **Reading outputs.** The output preview (`GET /api/v1/data/{workflowId}/nodes/{nodeId}/outputs/{outputId}`) follows a
-  reused or unrelated cached output's stored producer reference for a `PartialWorkflow` run, after checking that the
+  reused or unrelated cached output's stored producer reference for an `IPartialWorkflow` run, after checking that the
   caller owns both runs. Ordinary runs still accept only references under their own workflow id.
 - **Idempotency.** Not idempotent: every call starts a new run.
+
+### POST /api/v1/workflow/flow-variables — preview the flow variables a node has
+
+- **Purpose.** Tells the workbench which flow variables a node has, and where each comes from, without a run: the
+  loop condition/property picker (what a node could read as input, before it has run) and the Node Outputs dialog's
+  Flow Variables tab (what a node has after it has run: its own values plus what it inherited, told apart) both call
+  this one endpoint, so neither keeps its own copy of the merge rule. Computes the answer purely from the request's
+  own workflow graph and cached outputs, using the same fan-in and loop-carry rule a real run applies.
+- **Identity.** Header accepted but unused: nothing is stored, started, fetched from object storage, or scoped to a
+  tenant. Everything the computation needs is in the request body.
+- **Body.** `FlowVariablesRequest {workflow, targetNodeId, nodeToOutputsMap?}`; `nodeToOutputsMap` is the same shape
+  as the partial-run request (node id -> port id -> `PortData`; only each entry's `$variable` port is read, everything
+  else ignored). The workflow is **not** checked against the live node registry, only its graph shape is used, so this
+  also answers for an invalid or mid-edit workflow. `targetNodeId` may be a loop node itself (answered from its own
+  end-of-iteration condition's point of view, since a loop box has no input ports).
+- **200** `FlowVariablesResponse {variables[], conflicts[], onlyBuiltIn, someAncestorNotRun}`. Each `FlowVariableInfo`
+  has `name`, `value`, `type` (JSON Schema type name), `sourceNodeId` (id of the node, or loop, a value ultimately
+  traces back to), `scope` (`upstream | loop-carried | builtin | own`) and `origin` (`set | inherited | overridden`,
+  with `inheritedValue` for `overridden`). `conflicts[]` lists every name two parents offered with different values
+  (`name`, `keptFromNodeId`, `ignoredFromNodeId`); `onlyBuiltIn` and `someAncestorNotRun` are hints a picker can show
+  when the list might be incomplete (an ancestor with no entry in `nodeToOutputsMap` at all).
+- **400** `WorkflowValidationProblem`: `targetNodeId` names no node of the workflow (same wording the partial-run
+  endpoint uses for its own unknown target), a malformed body, a NUL character, an undecodable body.
+- **Side effects.** None: read-only and idempotent, nothing is saved, started or changed.
+- **Idempotency.** Idempotent: the same body always answers the same result.
 
 ### POST /api/v1/workflow/validate — validate a workflow without running it
 
@@ -339,9 +364,9 @@ and any other Temporal failure to 500. A delete that fails in Temporal keeps the
   not recomputed from the URL: a `{remote}` string of 4 segments
   (`<producerWorkflowId>/<nodeId>/<executionFolder>/output.<outputId>.parquet`) whose segments name the node and port
   and whose execution folder passes the node id rule below. For ordinary runs, the producer id must equal this run's id.
-  A `PartialWorkflow` may follow a different producer id only after a same-owner lookup of that run. S3 key
+  An `IPartialWorkflow` run may follow a different producer id only after a same-owner lookup of that run. S3 key
   `<bucket-base-path>/<that path>`, cache file `<cache-directory>/<that path>`.
-- **Path.** `workflowId` = the id of the run record being read; a `PartialWorkflow` may reference a different producer id
+- **Path.** `workflowId` = the id of the run record being read; an `IPartialWorkflow` run may reference a different producer id
   in the first segment of `{remote}<producerWorkflowId>/...`. It must
   match `^[A-Za-z0-9._:-]{1,255}$`: the `:` is allowed because a scheduled run's id ends in an RFC 3339 time
   (`<scheduleId>-2026-11-22T01:00:00Z`). `nodeId` and `outputId` must match `^[A-Za-z0-9._-]{1,255}$`. None may be `.`
@@ -387,6 +412,30 @@ and any other Temporal failure to 500. A delete that fails in Temporal keeps the
   body before). Not user-scoped. Cached 30 s.
 - **Visibility.** Not affected by expiry: answers for a registered node that the palette and search do not list at the
   moment.
+
+### GET /api/v1/node-explorer/nodes/{nodeId} — registered node definition
+
+- **Callers.** Workbench definition refresh for an exact node model id.
+- **200** the complete registered `ContinuumWorkflowModel.NodeData`, including property defaults, `propertiesSchema`,
+  `propertiesUISchema`, input/output ports and display metadata. Not user-scoped; read-only.
+- **404** no definition is registered for the exact id (`ProblemDetail`).
+- **Visibility.** Uses `NodeExplorerService.getNodeMetadata` and the registry's exact-id lookup. Palette expiry does
+  not hide a retained row; only a missing registration returns 404. The shared node lookup cache can delay a changed
+  manifest until its short expiry.
+
+### POST /api/v1/node-explorer/nodes/availability — are these nodes live?
+
+- **Callers.** Workbench workflow editor (warning banner for nodes whose worker has stopped).
+- **Body.** `{"nodeIds": [...]}`: at most 500 ids, each non-blank and at most 500 characters; duplicates are answered
+  once; an empty list gives an empty answer. **200** `{"nodes": [{"nodeId", "status"}]}`, one entry per distinct id in
+  first-requested order. `status` is the enum `LIVE` (a registration exists and `expires_at` is in the future by the
+  database clock, the palette's rule `NodeTreeVisibility.LIVE_NODE`), `EXPIRED` (a registration exists but `expires_at`
+  is null or past) or `UNKNOWN` (no registration). Not user-scoped; read-only, idempotent, not cached.
+- **400** a body that is not an object with a string array (title "Bad Request"), a NUL in an id (title "Invalid request
+  body", `pointer` names the position), more than 500 ids, or a blank or over-long id (title
+  "Bad Request", `detail` names the index).
+- **Implementation.** `NodeAvailabilityService` runs one query for all ids (`findAvailabilityByNodeIdIn`), no per-id
+  lookups.
 
 ### POST /api/v1/node-explorer/nodes/task-queues — resolve node ids to worker task queues
 

@@ -93,6 +93,12 @@ class NodeExplorerService(
     return doc
   }
 
+  /**
+   * Looks up a registered definition by exact node id, including registrations hidden from live palette listings.
+   *
+   * @param nodeId exact id of the registered node model.
+   * @return the parsed registered definition, or null when no registry row exists.
+   */
   fun getNodeMetadata(nodeId: String): ContinuumWorkflowModel.NodeData? {
     val entity = repository.findByNodeId(nodeId) ?: return null
     return objectMapper.readValue(entity.nodeManifest!!, ContinuumWorkflowModel.NodeData::class.java)

@@ -32,8 +32,9 @@ import java.util.UUID
 import java.util.concurrent.CompletableFuture
 
 /**
- * A Temporal test environment with both workflow types ([ContinuumWorkflow] and [PartialWorkflow]) registered on the
- * workflow task queue of one worker, as in production, plus the fake node and initialize activities.
+ * A Temporal test environment with both workflow implementations ([ContinuumWorkflow] and [PartialWorkflow]) for
+ * `IContinuumWorkflow` and `IPartialWorkflow` registered on one worker's workflow task queue, as in production, plus
+ * the fake node and initialize activities.
  *
  * Use it from tests of the partial workflow and of the registration of the two types; [fakeNodeActivity] records
  * what was dispatched and with which inputs.

@@ -7,7 +7,8 @@ import org.projectcontinuum.core.commons.model.PortData
 
 /**
  * A run of one workflow that executes only what a chosen target node needs, reusing outputs that earlier runs already
- * produced. It is its own Temporal workflow type (`PartialWorkflow`) next to [IContinuumWorkflow], and shares its query
+ * produced. Its Temporal type uses the interface-derived name `IPartialWorkflow`, alongside the ordinary
+ * `IContinuumWorkflow` type, so the client stub, worker registration and stored run record agree. It shares its query
  * and signals through [IWorkflowRunControl].
  *
  * A request is rejected, before anything is dispatched, with a non-retryable failure of type
@@ -25,7 +26,7 @@ interface IPartialWorkflow : IWorkflowRunControl {
    * @param targetNodeId the node whose result is wanted
    * @return the cached outputs plus the outputs of every node that ran, keyed by node id
    */
-  @WorkflowMethod(name = "PartialWorkflow")
+  @WorkflowMethod
   fun runPartial(
     continuumWorkflow: ContinuumWorkflowModel,
     nodeToOutputsMap: Map<String, Map<String, PortData>>,

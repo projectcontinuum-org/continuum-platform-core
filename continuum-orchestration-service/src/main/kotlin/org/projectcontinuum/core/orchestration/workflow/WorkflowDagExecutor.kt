@@ -5,6 +5,7 @@ import org.projectcontinuum.core.commons.model.ContinuumWorkflowModel
 import org.projectcontinuum.core.commons.model.PortData
 import org.projectcontinuum.core.commons.model.PortDataStatus
 import org.projectcontinuum.core.commons.utils.FlowVariables
+import org.projectcontinuum.core.commons.workflow.flowvariable.FlowVariableMerger
 import org.projectcontinuum.core.orchestration.workflow.loop.NodeDispatchPayload
 import org.projectcontinuum.core.orchestration.workflow.loop.WorkflowLoops
 import org.projectcontinuum.core.orchestration.workflow.loop.WorkflowLoopsFactory

@@ -149,12 +149,13 @@ class WorkflowServicePartialTest {
 
     // Then the response carries the started id
     assertEquals(expected = "wf-partial", actual = response.workflowId)
-    // and one PENDING row owned by alice, typed PartialWorkflow, with the cached outputs on it, was saved
+    // and one PENDING row owned by alice, typed IPartialWorkflow, with the cached outputs on it, was saved
     val saved = argumentCaptor<WorkflowRunEntity>()
     verify(mock = workflowRunRepository).save(saved.capture())
     assertEquals(expected = "alice", actual = saved.firstValue.ownedBy)
     assertEquals(expected = "PENDING", actual = saved.firstValue.status)
-    assertEquals(expected = "PartialWorkflow", actual = saved.firstValue.workflowType)
+    assertEquals(expected = IPartialWorkflow::class.java.simpleName, actual = WorkflowService.PARTIAL_WORKFLOW_TYPE)
+    assertEquals(expected = WorkflowService.PARTIAL_WORKFLOW_TYPE, actual = saved.firstValue.workflowType)
     assertEquals(expected = cachedOutputs, actual = saved.firstValue.data.nodeToOutputMap)
     // and the owner context was set for the Temporal headers during the start, and cleared afterwards
     assertEquals(expected = "alice", actual = ownerWhileStarting)
@@ -162,12 +163,18 @@ class WorkflowServicePartialTest {
   }
 
   @Test
-  fun `an empty cache cannot run a target with ancestors`() {
-    val rejection = assertRejectedBeforeAnything(
-      request = StartPartialWorkflowRequest(workflow = chain, targetNodeId = "C")
-    )
+  fun `an empty cache is accepted for a target with ancestors because they run in the same run`() {
+    // Given no cached outputs at all and C (with ancestors A and B) as target
+    val response = withTemporalStart(onStart = { execution(workflowId = "wf-all") }) {
+      service.startPartialWorkflow(
+        request = StartPartialWorkflowRequest(workflow = chain, targetNodeId = "C"),
+        ownedBy = "alice"
+      )
+    }
 
-    assertTrue(actual = rejection.errors.any { "ancestor unit(s) [A, B]" in it.message })
+    // Then the run starts and a row is saved
+    assertEquals(expected = "wf-all", actual = response.workflowId)
+    verify(mock = workflowRunRepository).save(any<WorkflowRunEntity>())
   }
 
   @Test
@@ -242,10 +249,10 @@ class WorkflowServicePartialTest {
     val request = StartPartialWorkflowRequest(
       workflow = chain,
       targetNodeId = "C",
-      nodeToOutputsMap = mapOf("B" to cached(nodeId = "B", workflowId = "run-bob"))
+      nodeToOutputsMap = mapOf("C" to cached(nodeId = "C", workflowId = "run-bob"))
     )
 
-    // B cached without its ancestor A breaks the rules
+    // The target already having an output breaks the rules
     assertRejectedBeforeAnything(request = request)
 
     verify(mock = workflowRunRepository, mode = never()).existsByWorkflowIdAndOwnedBy(workflowId = any(), ownedBy = any())

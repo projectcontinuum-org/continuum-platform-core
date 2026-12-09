@@ -291,6 +291,42 @@ class OpenApiSpecTest : FullContextWithoutExternalSystems() {
   }
 
   @Test
+  fun `exact node definition operation documents the complete node schema and not-found response`() {
+    // Given the generated public contract for the exact-id node definition route.
+    val spec = fetchJson(path = "/v3/api-docs/public")
+    val operation = spec.path("paths").path("/api/v1/node-explorer/nodes/{nodeId}").path("get")
+
+    // When the operation response and shared NodeData schema are inspected.
+    assertFalse(operation.isMissingNode, "The exact node definition route must be public")
+    assertEquals(
+      "#/components/schemas/NodeData",
+      operation.path("responses").path("200").path("content").path("application/json")
+        .path("schema").path("\$ref").asString("")
+    )
+    assertTrue(operation.path("responses").has("404"), "An unregistered node id must be documented as 404")
+    assertEquals(
+      "#/components/schemas/ProblemDetail",
+      operation.path("responses").path("404").path("content").path("application/problem+json")
+        .path("schema").path("\$ref").asString("")
+    )
+
+    val nodeDataSchema = spec.path("components").path("schemas").path("NodeData")
+    val definitionFields = mutableSetOf<String>().apply(block = {
+      add(element = "properties")
+      add(element = "propertiesSchema")
+      add(element = "propertiesUISchema")
+      add(element = "inputs")
+      add(element = "outputs")
+    })
+    val missingFields = definitionFields.filter(predicate = { field ->
+      nodeDataSchema.path("properties").path(field).isMissingNode
+    })
+
+    // Then clients can generate types for authored defaults, both schemas and registered input/output ports.
+    assertTrue(missingFields.isEmpty(), "NodeData is missing definition fields: $missingFields")
+  }
+
+  @Test
   fun `the spec has real metadata`() {
     val info = fetchJson("/v3/api-docs/public").path("info")
     assertNotEquals("OpenAPI definition", info.path("title").asString(""))

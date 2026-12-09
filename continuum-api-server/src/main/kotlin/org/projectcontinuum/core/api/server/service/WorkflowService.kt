@@ -44,7 +44,7 @@ class WorkflowService(
     const val STOP_SIGNAL_GRACE_PERIOD_MS = 5000L
 
     /** The Temporal type name of a partial run, stored as the run row's `workflowType`. */
-    const val PARTIAL_WORKFLOW_TYPE = "PartialWorkflow"
+    const val PARTIAL_WORKFLOW_TYPE = "IPartialWorkflow"
   }
 
   fun startWorkflow(
@@ -81,9 +81,10 @@ class WorkflowService(
    *
    * Everything is checked before a run row or a Temporal call exists, in this order, and the first failing stage
    * answers with a 400 listing all its problems: (1) the whole workflow, exactly as a start checks it; (2) the shared
-   * partial-run rules (unknown target or cached id, target or downstream already has output, loop rules, cached set
-   * not upstream-closed); (3) the cached outputs themselves (the locations must be the caller's own runs). The
-   * orchestration worker repeats (2) as a second defence.
+   * partial-run rules (unknown target or cached id, cached entry without a reusable result, target or downstream
+   * already has output, a cached node whose upstream node is not cached or runs again, loop rules; ancestors without
+   * a cached result and nothing cached below them are not an error, they run); (3) the cached outputs themselves
+   * (the locations must be the caller's own runs). The orchestration worker repeats (2) as a second defence.
    *
    * @param request the workflow, the target and the cached outputs
    * @param ownedBy the caller; owns the run and decides which cached locations are acceptable

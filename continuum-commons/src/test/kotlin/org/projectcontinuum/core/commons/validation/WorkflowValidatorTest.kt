@@ -90,6 +90,24 @@ class WorkflowValidatorTest {
   }
 
   @Test
+  fun `an embedded schema whose numbers differ only in type is not a difference`() {
+    val registered = step.copy(
+      propertiesSchema = mapOf("type" to "object", "properties" to mapOf("z" to mapOf("type" to "number", "default" to 2.0, "maximum" to listOf(5.0))))
+    )
+    val roundTripped = registered.copy(
+      propertiesSchema = mapOf("type" to "object", "properties" to mapOf("z" to mapOf("type" to "number", "default" to 2, "maximum" to listOf(5))))
+    )
+
+    val result = WorkflowValidator { if (it == "org.test.Step") registered else null }.validate(
+      nodes = listOf(GraphNode(key = "a", nodeId = "org.test.Step", properties = emptyMap(), embedded = roundTripped)),
+      edges = emptyList(),
+      mode = ValidationMode.RUN
+    )
+
+    assertTrue(result.warnings.none { it.message.contains("differ") }, result.warnings.toString())
+  }
+
+  @Test
   fun `an unconnected input is only a warning`() {
     val result = validator.validate(nodes = listOf(node("a")), edges = emptyList(), mode = ValidationMode.RUN)
 

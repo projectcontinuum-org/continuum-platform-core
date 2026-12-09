@@ -4,7 +4,8 @@ import org.projectcontinuum.core.commons.model.ContinuumWorkflowModel.NodeStatus
 import org.projectcontinuum.core.commons.validation.loop.CompiledLoopCondition
 import org.projectcontinuum.core.commons.validation.loop.LoopConditionEvaluator
 import org.projectcontinuum.core.commons.utils.FlowVariables
-import org.projectcontinuum.core.orchestration.workflow.FlowVariableMerger
+import org.projectcontinuum.core.commons.workflow.flowvariable.FlowVariableMerger
+import org.projectcontinuum.core.commons.workflow.flowvariable.LoopCarriedVariables
 
 /**
  * Runs the loops of one workflow run. The DAG executor asks it on every pass ([advance]) and passes its [gate] to the
@@ -87,7 +88,10 @@ class LoopRunner(
   fun advance(): Boolean {
     var changedAtAll = false
     do {
-      val changed = context.topology.loopIds.any { loopId -> isReachable(loopId = loopId) && step(loopId = loopId) }
+      // A reused loop is settled wherever it sits (its nested loops are reused with it), so reachability is not asked
+      val changed = context.topology.loopIds.any { loopId ->
+        (isReachable(loopId = loopId) || isReused(loopId = loopId)) && step(loopId = loopId)
+      }
       changedAtAll = changedAtAll || changed
     } while (changed)
     return changedAtAll
@@ -101,10 +105,28 @@ class LoopRunner(
     val state = stateOf(loopId = loopId)
     return when (state.phase) {
       // A loop the run does not want (a partial run leaves it out) never starts, whatever its inputs deliver
-      LoopPhase.NOT_STARTED -> !isNotRequested(loopId = loopId) && tryStart(state = state)
+      LoopPhase.NOT_STARTED -> when {
+        // A loop whose cached result is reused is finished from the start: it never runs and its outputs are seeded
+        isReused(loopId = loopId) -> reuse(state = state)
+        else -> !isNotRequested(loopId = loopId) && tryStart(state = state)
+      }
       LoopPhase.ITERATING -> tryEndIteration(state = state)
       LoopPhase.FINISHED -> false
     }
+  }
+
+  /**
+   * True for a loop that has not started but already carries SUCCESS: a partial run reuses a fully cached loop and
+   * marks it, like its members, as done before the run starts. A running loop only gets SUCCESS when it finishes.
+   */
+  private fun isReused(loopId: String): Boolean =
+    stateOf(loopId = loopId).phase == LoopPhase.NOT_STARTED && context.node(nodeId = loopId).data.status == NodeStatus.SUCCESS
+
+  /** Settles a reused loop as finished with SUCCESS so edges that leave it are judged by their cached sources. */
+  private fun reuse(state: LoopRunState): Boolean {
+    state.phase = LoopPhase.FINISHED
+    state.finalStatus = NodeStatus.SUCCESS
+    return true
   }
 
   /** True for a loop the run was told not to execute; its members carry the same status, so nothing of it runs. */

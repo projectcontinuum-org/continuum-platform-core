@@ -10,7 +10,7 @@ import org.projectcontinuum.core.commons.workflow.partial.PartialRunRequestValid
  * What a partial run starts from, once its request has been accepted.
  *
  * @property seededOutputs the outputs that exist before the run starts: the reused ones of required nodes and the
- *   untouched ones of nodes that are not requested. Outputs of a required loop are not in it (the loop re-runs).
+ *   untouched ones of nodes that are not requested. Outputs of a required loop that runs are not in it (the loop re-runs); a reused loop keeps them.
  * @property executeNodeIds the nodes that will run; only these need an activity stub
  */
 internal data class PreparedPartialRun(
@@ -24,8 +24,9 @@ internal data class PreparedPartialRun(
  * trace beyond the failure itself.
  */
 internal class PartialRunPreparer(
-  private val validator: PartialRunRequestValidator = PartialRunRequestValidator(),
   private val planner: PartialRunPlanner = PartialRunPlanner(),
+  // Built from the same planner by default, so the plan the validator judged is the plan the run executes
+  private val validator: PartialRunRequestValidator = PartialRunRequestValidator(planner = planner),
   private val marker: PartialRunMarker = PartialRunMarker()
 ) {
 
@@ -48,11 +49,12 @@ internal class PartialRunPreparer(
     if (violations.isNotEmpty()) throw InvalidPartialRequest.failure(violations = violations)
 
     // Decide what runs, what is reused and what is left out, then write that onto the model
-    val plan = planner.plan(workflow = workflow, cachedNodeIds = cachedOutputs.keys, targetNodeId = targetNodeId)
+    val plan = planner.plan(workflow = workflow, cachedOutputs = cachedOutputs, targetNodeId = targetNodeId)
     marker.mark(workflow = workflow, plan = plan)
 
-    // Stale outputs of a required loop are dropped; all other cached outputs carry into the run (copied)
-    val droppedIds = plan.droppedLoopSeedIds.toSet()
+    // Stale outputs of a required loop (or of a node that runs again) are dropped;
+    // all other cached outputs carry into the run (copied)
+    val droppedIds = (plan.droppedLoopSeedIds + plan.droppedStaleOutputIds).toSet()
     val seededOutputs = cachedOutputs.filterKeys { nodeId -> nodeId !in droppedIds }
     return PreparedPartialRun(seededOutputs = seededOutputs, executeNodeIds = plan.executeNodeIds.toSet())
   }

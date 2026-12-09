@@ -110,7 +110,7 @@ internal class NodeChecks(private val descriptors: NodeDescriptorSource, private
     registered: ContinuumWorkflowModel.NodeData
   ): WorkflowIssue? {
     val differences = buildList {
-      if (embedded.propertiesSchema != registered.propertiesSchema) add("propertiesSchema")
+      if (!sameJson(embedded.propertiesSchema, registered.propertiesSchema)) add("propertiesSchema")
       if (embedded.inputs.orEmpty().keys != registered.inputs.orEmpty().keys) add("input ports")
       if (embedded.outputs.orEmpty().keys != registered.outputs.orEmpty().keys) add("output ports")
     }
@@ -120,5 +120,16 @@ internal class NodeChecks(private val descriptors: NodeDescriptorSource, private
         "The registered definition was used for validation; reopen the workflow to refresh the node.",
       node = key
     )
+  }
+
+  /**
+   * Structural equality that treats numbers by value: a JSON round trip in the editor turns `2.0` into `2`, which
+   * must not count as a difference.
+   */
+  private fun sameJson(a: Any?, b: Any?): Boolean = when {
+    a is Map<*, *> && b is Map<*, *> -> a.size == b.size && a.all { (k, v) -> b.containsKey(k) && sameJson(v, b[k]) }
+    a is List<*> && b is List<*> -> a.size == b.size && a.indices.all { sameJson(a[it], b[it]) }
+    a is Number && b is Number -> a.toDouble() == b.toDouble()
+    else -> a == b
   }
 }

@@ -131,12 +131,26 @@ class PartialWorkflowControllerValidationTest {
   }
 
   @Test
-  fun `an empty output map is rejected when the target has ancestors`() {
-    postPartial(content = body())
-      .andExpect(status().isBadRequest)
-      .andExpect(jsonPath("$.detail", containsString("ancestor unit(s) [A, B] have no cached result")))
+  fun `an empty output map is accepted when the target has ancestors`() {
+    whenever(methodCall = workflowClient.newWorkflowStub(eq(value = IPartialWorkflow::class.java), any<WorkflowOptions>()))
+      .thenReturn(mock<IPartialWorkflow>())
 
-    assertNothingStoredOrStarted()
+    Mockito.mockStatic(WorkflowClient::class.java).use { static ->
+      static.`when`<WorkflowExecution> {
+        WorkflowClient.start(
+          any<Functions.Func3<ContinuumWorkflowModel, Map<String, Map<String, PortData>>, String, Map<String, Map<String, PortData>>>>(),
+          any(), any(), any()
+        )
+      }.thenReturn(WorkflowExecution.newBuilder().setWorkflowId("wf-2").build())
+
+      // When no cached output is sent, then the ancestors run in the same run and the request is valid
+      mockMvc.perform(
+        post("/api/v1/workflow/partial").header("x-continuum-user-id", "alice")
+          .contentType(MediaType.APPLICATION_JSON).content(body())
+      )
+        .andExpect(status().isOk)
+        .andExpect(jsonPath("$.workflowId").value("wf-2"))
+    }
   }
 
   @Test

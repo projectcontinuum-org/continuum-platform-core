@@ -11,8 +11,12 @@ import io.swagger.v3.oas.annotations.tags.Tag
 import org.projectcontinuum.core.api.server.config.ApiTags
 import org.projectcontinuum.core.api.server.config.OpenApiConfig
 import org.projectcontinuum.core.api.server.exception.ResourceNotFoundException
+import org.projectcontinuum.core.api.server.model.NodeAvailabilityRequest
+import org.projectcontinuum.core.api.server.model.NodeAvailabilityResponse
 import org.projectcontinuum.core.api.server.model.NodeExplorerTreeItem
+import org.projectcontinuum.core.api.server.service.NodeAvailabilityService
 import org.projectcontinuum.core.api.server.service.NodeExplorerService
+import org.projectcontinuum.core.commons.model.ContinuumWorkflowModel
 import org.springframework.http.MediaType
 import org.springframework.web.bind.annotation.GetMapping
 import org.springframework.web.bind.annotation.PathVariable
@@ -28,7 +32,8 @@ import io.swagger.v3.oas.annotations.parameters.RequestBody as OpenApiRequestBod
 @RequestMapping("/api/v1/node-explorer", produces = ["application/json"])
 @Tag(name = ApiTags.NODE_EXPLORER)
 class NodeExplorerController(
-    private val nodeExplorerService: NodeExplorerService
+    private val nodeExplorerService: NodeExplorerService,
+    private val nodeAvailabilityService: NodeAvailabilityService
 ) {
 
     companion object {
@@ -36,6 +41,31 @@ class NodeExplorerController(
         private const val DOCUMENTATION_NOT_FOUND =
             """{"type":"about:blank","title":"Not Found","status":404,"detail":"No documentation for this node","instance":"/api/v1/node-explorer/nodes/org.example.UnknownNodeModel/documentation"}"""
         private const val DOCUMENTATION_EXAMPLE = "# Text Normalizer\n\nTrims, lowercases and removes non-alphanumeric characters from `inputCol` into `outputCol`."
+        private const val NODE_DEFINITION_EXAMPLE = """{
+  "title": "Text Normalizer",
+  "description": "Normalizes text by trimming, lowercasing, and removing non-alphanumeric characters",
+  "nodeModel": "org.projectcontinuum.feature.base.analytics.node.TextNormalizerNodeModel",
+  "properties": {"inputCol": "name", "outputCol": "clean_name"},
+  "propertiesSchema": {
+    "type": "object",
+    "properties": {
+      "inputCol": {"type": "string", "default": "text"},
+      "outputCol": {"type": "string", "default": "normalized"}
+    }
+  },
+  "propertiesUISchema": {"type": "VerticalLayout", "elements": []},
+  "inputs": {"input": {"name": "input table", "contentType": "application/parquet"}},
+  "outputs": {"output": {"name": "output table", "contentType": "application/parquet"}}
+}"""
+        private const val NODE_AVAILABILITY_EXAMPLE = """{
+  "nodes": [
+    {"nodeId": "org.projectcontinuum.feature.base.analytics.node.TextNormalizerNodeModel", "status": "LIVE"},
+    {"nodeId": "org.example.StoppedWorkerNodeModel", "status": "EXPIRED"},
+    {"nodeId": "org.example.UnknownNodeModel", "status": "UNKNOWN"}
+  ]
+}"""
+        private const val NODE_DEFINITION_NOT_FOUND =
+            """{"type":"about:blank","title":"Not Found","status":404,"detail":"No definition registered for this node","instance":"/api/v1/node-explorer/nodes/org.example.UnknownNodeModel"}"""
     }
 
     @GetMapping("/children")
@@ -94,6 +124,54 @@ $NOT_USER_SCOPED Read-only."""
         return nodeExplorerService.search(query)
     }
 
+    /**
+     * Reads the exact registered definition instead of filtering the live palette, so a temporary worker outage does
+     * not make an already-retained node definition unavailable to workflow editing.
+     *
+     * @param nodeId exact registered model id to retrieve.
+     * @return the complete registered node definition.
+     * @throws ResourceNotFoundException when no definition is registered for [nodeId].
+     */
+    @GetMapping("/nodes/{nodeId}")
+    @Operation(
+        operationId = "getNodeDefinition",
+        summary = "Get a registered node definition",
+        description = """
+Returns the complete definition registered for the exact node id, including its property defaults, JSON Schema,
+JSONForms UI schema, input and output ports, and display metadata. This lookup is not affected by palette expiry:
+registrations remain available by exact id while their rows are retained, even when a worker is restarting and the
+palette no longer lists its nodes. It is not user-scoped and has no side effects. A short registry cache may delay a
+new registration from appearing."""
+    )
+    @ApiResponse(
+        responseCode = "200",
+        description = "The registered node definition.",
+        content = [Content(
+            mediaType = "application/json",
+            schema = Schema(implementation = ContinuumWorkflowModel.NodeData::class),
+            examples = [ExampleObject(value = NODE_DEFINITION_EXAMPLE)]
+        )]
+    )
+    @ApiResponse(
+        responseCode = "404",
+        description = "No node definition is registered for this exact id.",
+        content = [Content(
+            mediaType = OpenApiConfig.PROBLEM_JSON,
+            schema = Schema(ref = OpenApiConfig.PROBLEM_DETAIL_SCHEMA),
+            examples = [ExampleObject(value = NODE_DEFINITION_NOT_FOUND)]
+        )]
+    )
+    fun getNodeDefinition(
+        @Parameter(
+            description = "Exact registered node model id.",
+            example = ApiExamples.TEXT_NORMALIZER_NODE
+        )
+        @PathVariable nodeId: String
+    ): ContinuumWorkflowModel.NodeData {
+        return nodeExplorerService.getNodeMetadata(nodeId = nodeId)
+            ?: throw ResourceNotFoundException(message = "No definition registered for this node")
+    }
+
     @GetMapping("/nodes/{nodeId}/documentation", produces = [MediaType.TEXT_MARKDOWN_VALUE])
     @Operation(
         operationId = "getNodeDocumentation",
@@ -120,6 +198,50 @@ $NOT_USER_SCOPED Read-only."""
     ): String {
         return nodeExplorerService.getDocumentation(nodeId)
             ?: throw ResourceNotFoundException("No documentation for this node")
+    }
+
+    /**
+     * Reports, for many node ids at once, whether each registration is live, expired or unknown, so an editor can warn
+     * about workflow nodes whose worker has stopped without one request per node.
+     *
+     * @param request the node ids to check; at most 500, duplicates answered once.
+     * @return one status per distinct id, in first-requested order.
+     */
+    @PostMapping("/nodes/availability", consumes = ["application/json"])
+    @Operation(
+        operationId = "getNodeAvailability",
+        summary = "Check whether registered nodes are live",
+        description = """
+Returns the availability of each requested node id in one call: `LIVE` when a registration exists and has not expired
+(the same rule that decides whether the node palette lists a node, judged by the database clock), `EXPIRED` when a
+registration exists but has expired or never reported an expiry (its worker has stopped or is restarting; the node is
+still resolved by id), and `UNKNOWN` when no registration exists for the id. Duplicate ids are answered once, in the
+order they first appear. At most 500 ids per request, each non-blank and at most 500 characters. $NOT_USER_SCOPED
+Read-only and idempotent; not cached, so a re-registered node is `LIVE` on the next call."""
+    )
+    @OpenApiRequestBody(
+        description = "Node ids to check.",
+        required = true,
+        content = [Content(mediaType = "application/json", schema = Schema(implementation = NodeAvailabilityRequest::class))]
+    )
+    @ApiResponse(
+        responseCode = "200",
+        description = "One status per distinct requested id.",
+        content = [Content(
+            mediaType = "application/json",
+            schema = Schema(implementation = NodeAvailabilityResponse::class),
+            examples = [ExampleObject(value = NODE_AVAILABILITY_EXAMPLE)]
+        )]
+    )
+    @ApiResponse(
+        responseCode = "400",
+        description = "The body is not a JSON object with a `nodeIds` array of strings (title `Bad Request`, detail `Failed to read request`), a node id contains a NUL character or the body cannot be decoded (title `Invalid request body`; the refused-body problem has the same shape on every api-server endpoint), or the list holds more than 500 ids or a blank or over-long id (title `Bad Request`, `detail` names the problem).",
+        content = [Content(mediaType = OpenApiConfig.PROBLEM_JSON, schema = Schema(ref = OpenApiConfig.WORKFLOW_VALIDATION_PROBLEM_SCHEMA))]
+    )
+    fun getNodeAvailability(
+        @RequestBody request: NodeAvailabilityRequest
+    ): NodeAvailabilityResponse {
+        return nodeAvailabilityService.getAvailability(nodeIds = request.nodeIds)
     }
 
     @PostMapping("/nodes/task-queues", consumes = ["application/json"])

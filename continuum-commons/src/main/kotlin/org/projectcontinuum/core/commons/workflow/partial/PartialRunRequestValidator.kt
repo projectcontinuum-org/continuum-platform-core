@@ -11,23 +11,28 @@ import org.projectcontinuum.core.commons.model.PortDataStatus
  * A request is invalid when:
  * - the target is not a node of the workflow;
  * - a cached output belongs to an id that is not a node of the workflow (rejecting is safer than silently dropping it);
- * - the cached outputs are not upstream-closed: a node with an output whose ancestor has none. Such a state could
- *   never have been produced by a run, so it cannot be trusted. Loops are collapsed first (see [PartialRunGraph]): a
- *   loop counts as having an output when the loop node or any of its members has one, and a loop with outputs needs
- *   every ancestor of the whole loop to have an output. The message names the cached node(s) and the ancestor(s)
- *   that are missing (a loop ancestor is named by its loop id);
- * - every ancestor unit of the target must have a reusable result, and every cached source port on the dependency
- *   paths to the target must be present. Loops that are ancestors re-run as a whole; their external inputs still need
- *   cached source outputs;
+ * - a cached entry has no reusable result at all (only failed ports or none): such an entry is malformed;
  * - the target already has an output. A node can only be a target when it never ran; for a target inside a loop the
  *   whole enclosing loop re-runs, so an output of any node of that loop counts;
  * - a node downstream of the target already has an output. A loop downstream counts as a whole: an output of the loop
- *   node or any of its members rejects the request.
+ *   node or any of its members rejects the request;
+ * - a cached node (other than the target's unit and downstream nodes, rejected above) reads from a provider that has no
+ *   reusable cached result on the port it reads, or that runs again in this request (it is part of a required
+ *   loop that runs, or it must re-run because a node that runs reads another port of it that is not
+ *   cached). Its cached output was computed from that upstream data, so reusing it while the upstream node runs
+ *   again would mix two inconsistent states. A loop is judged as a whole: a cached member requires the loop's
+ *   external inputs to be cached (see [CachedUpstreamClosureChecker]; "runs again" comes from [PartialRunPlanner], so
+ *   the rule exists once).
  *
- * A cached output inside a loop that is only an ancestor of the target is not a problem: that loop re-runs fully and
- * the stale outputs are replaced. Messages name the offending node ids.
+ * Ancestors without any cache entry are NOT a problem as long as nothing cached sits below them: they simply execute
+ * in the same run (see [PartialRunPlanner]), and an empty cache is always valid. A cached output inside a loop that
+ * is only an ancestor of the target is not a problem either: a loop that is not fully cached re-runs fully and the
+ * stale outputs are replaced, while a loop whose node and members are all cached is reused whole. Messages name the offending node ids.
  */
-class PartialRunRequestValidator {
+class PartialRunRequestValidator(
+  private val planner: PartialRunPlanner = PartialRunPlanner(),
+  private val closureChecker: CachedUpstreamClosureChecker = CachedUpstreamClosureChecker()
+) {
 
   /**
    * Validates the request.
@@ -71,34 +76,7 @@ class PartialRunRequestValidator {
       violations += "Cached output(s) of node(s) $cachedNodesWithoutResult contain no reusable result"
     }
 
-    // Every ancestor unit must already have a result; missing results cannot be recomputed in a strict partial run.
     val targetUnitId = graph.unitIdOf(nodeId = targetNodeId)
-    val requiredUnitIds = graph.unitWithAncestors(unitId = targetUnitId)
-    val cachedUnitIds = cachedResultNodeIds.map { nodeId -> graph.unitIdOf(nodeId = nodeId) }.toSet()
-    val targetAlreadyCached = graph.membersOf(unitId = targetUnitId).any { nodeId -> nodeId in cachedNodeIds }
-    if (!targetAlreadyCached) {
-      val missingTargetAncestors = (requiredUnitIds - targetUnitId)
-        .filterNot { unitId -> unitId in cachedUnitIds }
-        .sorted()
-      if (missingTargetAncestors.isNotEmpty()) {
-        violations += "Target '$targetNodeId' cannot run: ancestor unit(s) $missingTargetAncestors have no cached result"
-      }
-      violations += missingAncestorSourceOutputs(
-        workflow = workflow,
-        graph = graph,
-        requiredUnitIds = requiredUnitIds,
-        cachedUnitIds = cachedUnitIds,
-        nodeToOutputsMap = nodeToOutputsMap
-      )
-    }
-
-    // The cached outputs must form an upstream-closed set, otherwise the state is irreproducible. The target's own
-    // dependency closure is covered above with a more direct error, so avoid reporting the same missing units twice.
-    violations += upstreamClosureViolations(
-      graph = graph,
-      cachedNodeIds = cachedResultNodeIds,
-      ignoredUnitIds = requiredUnitIds
-    )
 
     // The target's unit (the node, or its whole enclosing loop) must not have run before
     val seededInTargetUnit = graph.membersOf(unitId = targetUnitId).filter { nodeId -> nodeId in cachedNodeIds }
@@ -118,70 +96,18 @@ class PartialRunRequestValidator {
       violations += "Target '$targetNodeId' cannot run: node(s) $seededDownstream downstream of it already have outputs"
     }
 
+    // A cached node can only be trusted when everything it reads from is cached too (target/downstream excluded:
+    // they are already rejected above)
+    violations += closureChecker.check(
+      workflow = workflow,
+      graph = graph,
+      cachedOutputs = nodeToOutputsMap,
+      plan = planner.plan(workflow = workflow, cachedOutputs = nodeToOutputsMap, targetNodeId = targetNodeId),
+      excludedNodeIds = (graph.membersOf(unitId = targetUnitId) + graph.nodeIdsOf(unitIds = downstreamUnitIds)).toSet()
+    )
+
     return violations
   }
-
-  /**
-   * Finds the cached units that have an ancestor unit without any output. Units are visited in `nodes` order so the
-   * messages are stable; one message per offending unit.
-   */
-  private fun upstreamClosureViolations(
-    graph: PartialRunGraph,
-    cachedNodeIds: Set<String>,
-    ignoredUnitIds: Set<String>
-  ): List<String> {
-    // A unit "has an output" when any of its nodes is cached (a loop re-runs as a whole)
-    val cachedUnitIds = cachedNodeIds
-      .filter { nodeId -> graph.isNode(nodeId = nodeId) }
-      .map { nodeId -> graph.unitIdOf(nodeId = nodeId) }
-      .toSet()
-
-    return graph.allUnitIds()
-      .filter { unitId -> unitId in cachedUnitIds && unitId !in ignoredUnitIds }
-      .mapNotNull { unitId ->
-        // Ancestors of the unit that have no output at all
-        val missingAncestors = (graph.unitWithAncestors(unitId = unitId) - unitId)
-          .filter { ancestorId -> ancestorId !in cachedUnitIds }
-          .sorted()
-        if (missingAncestors.isEmpty()) {
-          null
-        } else {
-          val cachedNodes = graph.membersOf(unitId = unitId).filter { nodeId -> nodeId in cachedNodeIds }
-          "Cached output(s) of $cachedNodes cannot be trusted: ancestor(s) $missingAncestors have no output"
-        }
-      }
-  }
-
-  /**
-   * Finds missing cached source ports on edges inside the target's dependency closure. An ancestor loop executes as
-   * one unit, so its outputs are produced again; every non-loop ancestor is reused and must already have each port.
-   */
-  private fun missingAncestorSourceOutputs(
-    workflow: ContinuumWorkflowModel,
-    graph: PartialRunGraph,
-    requiredUnitIds: Set<String>,
-    cachedUnitIds: Set<String>,
-    nodeToOutputsMap: Map<String, Map<String, PortData>>
-  ): List<String> =
-    workflow.edges
-      .filter { edge -> graph.isNode(nodeId = edge.source) && graph.isNode(nodeId = edge.target) }
-      .filter { edge ->
-        val sourceUnitId = graph.unitIdOf(nodeId = edge.source)
-        val targetUnitId = graph.unitIdOf(nodeId = edge.target)
-        sourceUnitId != targetUnitId &&
-          sourceUnitId in requiredUnitIds &&
-          targetUnitId in requiredUnitIds &&
-          sourceUnitId in cachedUnitIds &&
-          !graph.isLoopUnit(unitId = sourceUnitId)
-      }
-      .filter { edge ->
-        nodeToOutputsMap[edge.source]?.get(edge.sourceHandle)?.isReusableResult() != true
-      }
-      .distinctBy { edge -> "${edge.source}\u0000${edge.sourceHandle}\u0000${edge.target}" }
-      .sortedBy { edge -> "${edge.source}\u0000${edge.sourceHandle}\u0000${edge.target}" }
-      .map { edge ->
-        "Required cached output '${edge.sourceHandle}' of ancestor '${edge.source}' for node '${edge.target}' is missing"
-      }
 
   /** A failed or error port is not a reusable result. */
   private fun PortData.isReusableResult(): Boolean =

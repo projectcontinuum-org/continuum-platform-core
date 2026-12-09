@@ -20,7 +20,11 @@ object LoopNodeDescriptor {
   const val ON_NON_BOOLEAN_RESULT_PROPERTY = "onNonBooleanResult"
   const val CHECK_PROPERTY = "check"
 
-  const val DEFAULT_CONDITION = "vars[\"hasMore\"] == true"
+  // The default repeats while the built-in "iteration" counter is below a small, obviously-a-placeholder bound.
+  // That counter is always available (the orchestrator sets it on every node inside the loop, starting at 1), so a
+  // freshly dropped Loop node runs out of the box. A condition over a user-defined variable such as "hasMore" would
+  // fail the first time, because nothing sets that variable until the user adds a node that does.
+  const val DEFAULT_CONDITION = "vars[\"iteration\"] < 5"
   const val DEFAULT_MAX_ITERATIONS = 50
   const val MIN_MAX_ITERATIONS = 1
   const val MAX_MAX_ITERATIONS = 10_000
@@ -42,8 +46,9 @@ object LoopNodeDescriptor {
   val categories: List<String> = listOf(LoopNode.CATEGORY)
 
   /**
-   * Property defaults: repeat while `hasMore` is true, at most 50 times, fail at the limit, fail on a result that is not
-   * true or false, check after each iteration.
+   * Property defaults: repeat while the built-in iteration counter is below 5 (a small placeholder bound a user can
+   * run immediately and then tailor), at most 50 times, fail at the limit, fail on a result that is not true or
+   * false, check after each iteration.
    */
   val defaultProperties: Map<String, Any> = mapOf(
     CONDITION_PROPERTY to DEFAULT_CONDITION,

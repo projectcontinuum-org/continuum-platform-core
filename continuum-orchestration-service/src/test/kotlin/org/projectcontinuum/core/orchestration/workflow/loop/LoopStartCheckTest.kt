@@ -26,7 +26,7 @@ class LoopStartCheckTest {
 
     assertEquals(
       LoopSettings(
-        condition = "vars[\"hasMore\"] == true",
+        condition = "vars[\"iteration\"] < 5",
         maxIterations = 50,
         onLimit = LimitBehaviour.FAIL,
         onNonBooleanResult = NonBooleanResultStrategy.Fail,

@@ -51,7 +51,7 @@ class NodeOutputController(
 Returns one page of rows of a table a node produced, for previews in the workbench. The ids come from the output's
 location in the run (`{remote}<producerWorkflowId>/<nodeId>/<executionFolder>/output.<outputId>.parquet`, see
 `data.nodeToOutputMap` of `GET /api/v1/workflow-runs/{workflowId}`). `workflowId` is the id of the run record being read.
-For a `PartialWorkflow` run, a reused output may name a different producer workflow id; the server follows that
+For an `IPartialWorkflow` run, a reused output may name a different producer workflow id; the server follows that
 reference only after confirming the caller owns the producing run. The execution folder is not part of the URL: the
 server reads it from the stored location.
 

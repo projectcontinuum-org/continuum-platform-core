@@ -6,6 +6,7 @@ import org.projectcontinuum.core.commons.model.WORKFLOW_SUPPORTED_VERSION_MAX
 import org.projectcontinuum.core.commons.model.PortData
 import org.projectcontinuum.core.commons.model.PortDataStatus
 import org.projectcontinuum.core.commons.utils.FlowVariables
+import org.projectcontinuum.core.commons.workflow.flowvariable.FlowVariableMerger
 import kotlin.test.Test
 import kotlin.test.assertEquals
 

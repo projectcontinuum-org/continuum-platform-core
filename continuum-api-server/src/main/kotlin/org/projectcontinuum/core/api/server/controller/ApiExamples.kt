@@ -302,4 +302,42 @@ object ApiExamples {
   ],
   "warnings": []
 }"""
+
+  /** Ask what "normalize" can read, with "create"'s own cached flow variable already produced. */
+  const val FLOW_VARIABLES_REQUEST = """{
+  "workflow": $TWO_NODE_WORKFLOW,
+  "targetNodeId": "normalize",
+  "nodeToOutputsMap": {
+    "create": {
+      "${'$'}variable": {
+        "status": "SUCCESS",
+        "contentType": "application/json",
+        "data": { "rowCount": 2 }
+      }
+    }
+  }
+}"""
+
+  const val FLOW_VARIABLES_RESPONSE = """{
+  "variables": [
+    { "name": "rowCount", "value": 2, "type": "number", "sourceNodeId": "create", "scope": "upstream", "origin": "inherited" }
+  ],
+  "conflicts": [],
+  "onlyBuiltIn": false,
+  "someAncestorNotRun": false
+}"""
+
+  /** A flow-variables request naming a target that is not in the workflow. */
+  const val FLOW_VARIABLES_UNKNOWN_TARGET_PROBLEM = """{
+  "type": "about:blank",
+  "title": "Invalid workflow",
+  "status": 400,
+  "detail": "Invalid workflow: 1 error(s). Target 'nope' is not a node of the workflow",
+  "instance": "/api/v1/workflow/flow-variables",
+  "errors": [
+    { "message": "Target 'nope' is not a node of the workflow" }
+  ],
+  "warnings": []
+}"""
 }
+

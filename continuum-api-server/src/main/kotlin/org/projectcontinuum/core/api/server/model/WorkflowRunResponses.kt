@@ -30,7 +30,7 @@ object WorkflowRunStatusValues {
 data class WorkflowRunSummary(
   @field:Schema(description = "Workflow id returned by `POST /api/v1/workflow` (the Temporal workflow id).", example = "6b1f0e4e-8f4a-4d8c-9d61-3c2b7f1a9e10")
   val workflowId: String,
-  @field:Schema(description = "Temporal workflow type: `IContinuumWorkflow` for a run started by `POST /api/v1/workflow` or by a schedule, `PartialWorkflow` for a run started by `POST /api/v1/workflow/partial`.", example = "IContinuumWorkflow")
+  @field:Schema(description = "Temporal workflow type: `IContinuumWorkflow` for a run started by `POST /api/v1/workflow` or by a schedule, `IPartialWorkflow` for a run started by `POST /api/v1/workflow/partial`.", example = "IContinuumWorkflow")
   val workflowType: String,
   @field:Schema(description = "Owner of the run (the `x-continuum-user-id` of the caller that started it).", example = "alice")
   val ownedBy: String,
@@ -69,7 +69,7 @@ data class WorkflowRunSummary(
 data class WorkflowRunResponse(
   @field:Schema(description = "Workflow id returned by `POST /api/v1/workflow` (the Temporal workflow id).", example = "6b1f0e4e-8f4a-4d8c-9d61-3c2b7f1a9e10")
   val workflowId: String,
-  @field:Schema(description = "Temporal workflow type: `IContinuumWorkflow` for a run started by `POST /api/v1/workflow` or by a schedule, `PartialWorkflow` for a run started by `POST /api/v1/workflow/partial`.", example = "IContinuumWorkflow")
+  @field:Schema(description = "Temporal workflow type: `IContinuumWorkflow` for a run started by `POST /api/v1/workflow` or by a schedule, `IPartialWorkflow` for a run started by `POST /api/v1/workflow/partial`.", example = "IContinuumWorkflow")
   val workflowType: String,
   @field:Schema(description = "Owner of the run.", example = "alice")
   val ownedBy: String,

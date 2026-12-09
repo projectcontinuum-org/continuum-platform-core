@@ -9,6 +9,8 @@ import org.projectcontinuum.core.commons.model.ContinuumWorkflowModel.NodeStatus
 import org.projectcontinuum.core.commons.model.ExecutionStatus
 import org.projectcontinuum.core.commons.model.PortData
 import org.projectcontinuum.core.commons.model.PortDataStatus
+import org.projectcontinuum.core.commons.protocol.progress.NodeProgress
+import org.projectcontinuum.core.commons.protocol.progress.StageStatus
 import org.projectcontinuum.core.commons.utils.FlowVariables
 import org.projectcontinuum.core.commons.workflow.fixtures.LoopWorkflowBuilder
 import org.projectcontinuum.core.orchestration.workflow.fixtures.PartialWorkflowEnv
@@ -93,13 +95,16 @@ class PartialWorkflowTest {
   }
 
   @Test
-  fun `a target whose ancestors are not cached is rejected before anything is dispatched`() {
+  fun `a target whose ancestors are not cached runs them in order and leaves the other branch out`() {
     PartialWorkflowEnv.create().use { env ->
       // Given A→B→C and A→D with nothing cached, When the target is C
       val outcome = env.run(model = branching(), cachedOutputs = emptyMap(), target = "C")
 
-      // Then the request fails and no node is dispatched
-      assertRejected(env = env, outcome = outcome, namedNodes = arrayOf("A", "B"))
+      // Then A, B and C run in dependency order, D is never dispatched and stays NOT_REQUESTED
+      assertEquals(expected = null, actual = outcome.failure)
+      assertEquals(expected = listOf("A", "B", "C"), actual = env.fakeNodeActivity.invokedNodeIds)
+      assertEquals(expected = NodeStatus.NOT_REQUESTED, actual = env.lastStatuses()["D"])
+      assertEquals(expected = NodeStatus.SUCCESS, actual = env.lastStatuses()["C"])
     }
   }
 
@@ -128,11 +133,14 @@ class PartialWorkflowTest {
   }
 
   @Test
-  fun `a missing cached ancestor is rejected even when its parent is cached`() {
+  fun `a missing cached ancestor runs while its cached parent is reused`() {
     PartialWorkflowEnv.create().use { env ->
       val outcome = env.run(model = branching(), cachedOutputs = mapOf("A" to cached(value = "cached-A")), target = "C")
 
-      assertRejected(env = env, outcome = outcome, namedNodes = arrayOf("B"))
+      // Then B and C run, receiving A's cached data; A is not re-run
+      assertEquals(expected = null, actual = outcome.failure)
+      assertEquals(expected = listOf("B", "C"), actual = env.fakeNodeActivity.invokedNodeIds)
+      assertEquals(expected = data(value = "cached-A"), actual = env.fakeNodeActivity.receivedInputs.getValue(key = "B")["in"])
     }
   }
 
@@ -237,23 +245,75 @@ class PartialWorkflowTest {
   }
 
   @Test
-  fun `a cached node whose ancestor has no output is rejected naming both before anything is dispatched`() {
+  fun `a cached node whose own ancestor is not cached is rejected before anything runs`() {
     PartialWorkflowEnv.create().use { env ->
-      // Given A→B→C→D with only B cached (A, its ancestor, is not), When the target is D
+      // Given A→B→C→D with only B cached (its parent A is missing), When the target is D
       val outcome = env.run(model = chain(), cachedOutputs = mapOf("B" to cached(value = "b")), target = "D")
 
-      // Then the request is rejected naming the missing ancestors A and C
-      assertRejected(env = env, outcome = outcome, namedNodes = arrayOf("A", "C"))
+      // Then the inconsistent cache is rejected naming B and A, and nothing is dispatched
+      assertRejected(env = env, outcome = outcome, "B", "A")
     }
   }
 
   @Test
-  fun `a cached node in a loop whose outside ancestor has no output is rejected`() {
+  fun `cached nodes whose ancestors are cached are reused and only the rest runs`() {
+    PartialWorkflowEnv.create().use { env ->
+      val outcome = env.run(
+        model = chain(),
+        cachedOutputs = mapOf("A" to cached(value = "a"), "B" to cached(value = "b")),
+        target = "D"
+      )
+
+      assertEquals(expected = null, actual = outcome.failure)
+      assertEquals(expected = listOf("C", "D"), actual = env.fakeNodeActivity.invokedNodeIds)
+    }
+  }
+
+  @Test
+  fun `a cached ancestor without the needed source port runs again`() {
+    PartialWorkflowEnv.create().use { env ->
+      // Given A cached with only an unrelated port, When the target is B
+      val outcome = env.run(
+        model = chain(),
+        cachedOutputs = mapOf("A" to mapOf("other" to data(value = "stale"))),
+        target = "B"
+      )
+
+      // Then A runs again and its fresh output reaches B
+      assertEquals(expected = null, actual = outcome.failure)
+      assertEquals(expected = listOf("A", "B"), actual = env.fakeNodeActivity.invokedNodeIds)
+      assertEquals(expected = data(value = "A"), actual = outcome.outputs!!.getValue(key = "A")["out"])
+    }
+  }
+
+  @Test
+  fun `a cached loop member whose outside ancestor is not cached is rejected`() {
     PartialWorkflowEnv.create(loopEvaluator = ScriptedLoopConditionEvaluator()).use { env ->
-      // Given a loop member cached while A, which feeds the loop, is not, When the target is Z
       val outcome = env.run(model = loopChain(), cachedOutputs = mapOf("m1" to cached(value = "old-m1")), target = "Z")
 
-      assertRejected(env = env, outcome = outcome, namedNodes = arrayOf("A"))
+      // Then the loop's missing outside ancestor A is named and nothing runs
+      assertRejected(env = env, outcome = outcome, "m1", "A")
+    }
+  }
+
+  @Test
+  fun `a cached node below a required loop is rejected because the loop runs again`() {
+    PartialWorkflowEnv.create(loopEvaluator = ScriptedLoopConditionEvaluator()).use { env ->
+      // Given A → loop L { m1 → m2 } → N → Z with A, m2 and N cached, and Z as target (so L is required and re-runs)
+      val model = LoopWorkflowBuilder()
+        .source(id = "A").loop(id = "L").step(id = "m1", parent = "L").step(id = "m2", parent = "L")
+        .step(id = "N").step(id = "Z")
+        .edge(from = "A", to = "m1").edge(from = "m1", to = "m2").edge(from = "m2", to = "N").edge(from = "N", to = "Z")
+        .build()
+      val outcome = env.run(
+        model = model,
+        cachedOutputs = mapOf("A" to cached(value = "a"), "m2" to cached(value = "m2"), "N" to cached(value = "n")),
+        target = "Z"
+      )
+
+      // Then the run ends INVALID_PARTIAL_REQUEST naming N and the loop, and nothing is dispatched
+      assertRejected(env = env, outcome = outcome, "N", "L")
+      assertTrue(actual = outcome.failure!!.originalMessage.contains(other = "run again"))
     }
   }
 
@@ -385,6 +445,156 @@ class PartialWorkflowTest {
       assertEquals(expected = listOf("B"), actual = env.fakeNodeActivity.invokedNodeIds)
       assertEquals(expected = NodeStatus.NOT_REQUESTED, actual = env.lastStatuses()["L"])
       assertEquals(expected = NodeStatus.NOT_REQUESTED, actual = env.lastStatuses()["m1"])
+    }
+  }
+
+  @Test
+  fun `a fully cached required loop is reused so only the node after it runs and receives its cached data`() {
+    val evaluator = ScriptedLoopConditionEvaluator()
+    PartialWorkflowEnv.create(loopEvaluator = evaluator).use { env ->
+      // Given A and both members cached (no entry for the loop node, as the editor sends it), target Z after the loop
+      val outcome = env.run(
+        model = loopChain(),
+        cachedOutputs = mapOf(
+          "A" to cached(value = "cached-A"),
+          "m1" to cached(value = "cached-m1"),
+          "m2" to cached(value = "cached-m2")
+        ),
+        target = "Z"
+      )
+
+      // Then only Z was dispatched, with the cached output of the last loop member
+      assertEquals(expected = null, actual = outcome.failure)
+      assertEquals(expected = listOf("Z"), actual = env.fakeNodeActivity.invokedNodeIds)
+      assertEquals(expected = data(value = "cached-m2"), actual = env.fakeNodeActivity.receivedInputs.getValue(key = "Z")["in"])
+      // And the loop and its members show SUCCESS with the cached outputs kept
+      listOf("L", "m1", "m2").forEach { nodeId ->
+        assertEquals(expected = NodeStatus.SUCCESS, actual = env.lastStatuses()[nodeId])
+      }
+      assertEquals(expected = data(value = "cached-m1"), actual = outcome.outputs!!.getValue(key = "m1")["out"])
+      // And the loop never started: its condition was never even compiled, so it ran no iteration
+      assertEquals(expected = emptyList(), actual = evaluator.compiledTexts)
+    }
+  }
+
+  @Test
+  fun `a fully cached nested loop is reused with its inner loop and feeds the node after it`() {
+    val evaluator = ScriptedLoopConditionEvaluator()
+    PartialWorkflowEnv.create(loopEvaluator = evaluator).use { env ->
+      // Given A → L { m1, N { n1 } } → Z with A and the two work members cached, no loop node entries
+      val model = LoopWorkflowBuilder()
+        .source(id = "A").loop(id = "L").step(id = "m1", parent = "L").loop(id = "N", parent = "L")
+        .step(id = "n1", parent = "N").step(id = "Z")
+        .edge(from = "A", to = "m1").edge(from = "m1", to = "n1").edge(from = "n1", to = "Z")
+        .build()
+      val cachedOutputs = listOf("A", "m1", "n1").associateWith { nodeId -> cached(value = "cached-$nodeId") }
+      val outcome = env.run(model = model, cachedOutputs = cachedOutputs, target = "Z")
+
+      // Then only Z ran, fed by the inner loop's cached member
+      assertEquals(expected = null, actual = outcome.failure)
+      assertEquals(expected = listOf("Z"), actual = env.fakeNodeActivity.invokedNodeIds)
+      assertEquals(expected = data(value = "cached-n1"), actual = env.fakeNodeActivity.receivedInputs.getValue(key = "Z")["in"])
+      assertEquals(expected = emptyList(), actual = evaluator.compiledTexts)
+    }
+  }
+
+  @Test
+  fun `a required loop with a member that is not cached runs fully and drops the cached members`() {
+    PartialWorkflowEnv.create(loopEvaluator = ScriptedLoopConditionEvaluator()).use { env ->
+      // Given A and only the member m1 cached
+      val outcome = env.run(
+        model = loopChain(),
+        cachedOutputs = mapOf("A" to cached(value = "cached-A"), "m1" to cached(value = "stale-m1")),
+        target = "Z"
+      )
+
+      // Then the loop runs again with fresh outputs
+      assertEquals(expected = null, actual = outcome.failure)
+      assertEquals(expected = listOf("m1", "m2", "Z"), actual = env.fakeNodeActivity.invokedNodeIds)
+      assertEquals(expected = data(value = "m2"), actual = outcome.outputs!!.getValue(key = "m2")["out"])
+    }
+  }
+
+  @Test
+  fun `a fully cached loop whose provider lacks the needed port is rejected before anything runs`() {
+    PartialWorkflowEnv.create(loopEvaluator = ScriptedLoopConditionEvaluator()).use { env ->
+      // Given the loop fully cached but A cached under an unrelated port only
+      val outcome = env.run(
+        model = loopChain(),
+        cachedOutputs = mapOf(
+          "A" to mapOf("other" to data(value = "cached-A")),
+          "L" to cached(value = "cached-L"),
+          "m1" to cached(value = "stale-m1"),
+          "m2" to cached(value = "stale-m2")
+        ),
+        target = "Z"
+      )
+
+      // Then the cached loop nodes read data that is no longer cached, so the request is rejected and nothing runs
+      assertRejected(env = env, outcome = outcome, "L", "m1", "m2", "A")
+    }
+  }
+
+  /** The multi-stage progress a node reported when it originally ran, as the editor keeps it on the node. */
+  private fun finishedProgress(message: String) = NodeProgress(
+    progressPercentage = 100,
+    message = message,
+    stageStatus = mapOf("Download inputs" to StageStatus.COMPLETED, "Execute" to StageStatus.COMPLETED),
+    totalDurationMs = 4100
+  )
+
+  @Test
+  fun `a reused node and an unrelated cached node keep the progress they were submitted with`() {
+    PartialWorkflowEnv.create().use { env ->
+      // Given A→B→C and A→D where A and B are reused, D is cached but unrelated, and each carries its old progress
+      val model = branching()
+      listOf("A", "B", "D").forEach { id ->
+        model.nodes.first { node -> node.id == id }.data.nodeProgress = finishedProgress(message = "was $id")
+      }
+      val outcome = env.run(
+        model = model,
+        cachedOutputs = mapOf(
+          "A" to cached(value = "cached-A"),
+          "B" to cached(value = "cached-B"),
+          "D" to cached(value = "cached-D")
+        ),
+        target = "C"
+      )
+
+      // Then the first and the last published state both show the stages and messages the nodes had
+      assertEquals(expected = null, actual = outcome.failure)
+      listOf(env.events.first(), env.events.last()).forEach { event ->
+        val nodes = event.data.workflow.nodes.associateBy { node -> node.id }
+        listOf("A", "B", "D").forEach { id ->
+          assertEquals(expected = finishedProgress(message = "was $id"), actual = nodes.getValue(key = id).data.nodeProgress)
+        }
+      }
+    }
+  }
+
+  @Test
+  fun `a submitted progress is dropped for a node that runs and for a node that never ran`() {
+    PartialWorkflowEnv.create().use { env ->
+      // Given C (the target, runs) and D (not requested, no cached output) arrive with a finished progress each
+      val model = branching()
+      listOf("C", "D").forEach { id ->
+        model.nodes.first { node -> node.id == id }.data.nodeProgress = finishedProgress(message = "forged $id")
+      }
+      val outcome = env.run(
+        model = model,
+        cachedOutputs = mapOf("A" to cached(value = "cached-A"), "B" to cached(value = "cached-B")),
+        target = "C"
+      )
+
+      // Then the very first published state carries no progress for either, and D never gets one
+      assertEquals(expected = null, actual = outcome.failure)
+      val first = env.events.first().data.workflow.nodes.associateBy { node -> node.id }
+      assertEquals(expected = null, actual = first.getValue(key = "C").data.nodeProgress)
+      assertEquals(expected = null, actual = first.getValue(key = "D").data.nodeProgress)
+      val last = env.events.last().data.workflow.nodes.associateBy { node -> node.id }
+      assertEquals(expected = null, actual = last.getValue(key = "D").data.nodeProgress)
+      // And C ends with what it reported itself, not the forged value
+      assertTrue(actual = last.getValue(key = "C").data.nodeProgress?.message != "forged C")
     }
   }
 }

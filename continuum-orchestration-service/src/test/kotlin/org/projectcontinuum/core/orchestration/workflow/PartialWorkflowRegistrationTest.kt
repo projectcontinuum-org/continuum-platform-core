@@ -1,5 +1,6 @@
 package org.projectcontinuum.core.orchestration.workflow
 
+import io.temporal.api.enums.v1.EventType
 import org.junit.jupiter.api.Test
 import org.projectcontinuum.core.commons.model.ContinuumWorkflowModel
 import org.projectcontinuum.core.commons.model.PortData
@@ -16,8 +17,8 @@ import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 /**
- * The full-run and the partial-run workflow types must live side by side on one worker, and the query and signals
- * the API server and the workers use must work against a partial run by workflow id.
+ * The ordinary and partial workflow interfaces must register under their own interface names on one worker, while the
+ * shared query and signals continue to work against a partial run addressed by workflow id.
  */
 class PartialWorkflowRegistrationTest {
 
@@ -32,9 +33,21 @@ class PartialWorkflowRegistrationTest {
     }
   }
 
+  /**
+   * Reads the workflow type Temporal recorded when this run started.
+   *
+   * @param env the running test environment that owns the workflow history
+   * @param workflowId the id of the execution whose registered type is being checked
+   * @return the interface-derived Temporal workflow type name
+   */
+  private fun temporalWorkflowType(env: PartialWorkflowEnv, workflowId: String): String =
+    env.client.fetchHistory(workflowId).history.eventsList
+      .first(predicate = { event -> event.eventType == EventType.EVENT_TYPE_WORKFLOW_EXECUTION_STARTED })
+      .workflowExecutionStartedEventAttributes.workflowType.name
+
   @Test
-  fun `both workflow types register on one worker and each runs to completion`() {
-    // Given: both types on the same worker (creating the environment fails on a type-name collision)
+  fun `both interface-named workflow types register on one worker and each runs to completion`() {
+    // Given: one worker registers both implementations, so a naming collision fails when the environment starts
     PartialWorkflowEnv.create().use { env ->
       listOf("A", "B", "C").forEach { id ->
         env.fakeNodeActivity.successOutputs[id] = mapOf("out-1" to samplePortData(value = id))
@@ -52,9 +65,11 @@ class PartialWorkflowRegistrationTest {
         targetNodeId = "C"
       )
 
-      // Then: both finish with the outputs of all three nodes
+      // Then: both runs complete with every node output and Temporal records each interface's simple name
       assertEquals(expected = setOf("A", "B", "C"), actual = full.result.get(10, TimeUnit.SECONDS).keys)
       assertEquals(expected = setOf("A", "B", "C"), actual = partial.result.get(10, TimeUnit.SECONDS).keys)
+      assertEquals(expected = "IContinuumWorkflow", actual = temporalWorkflowType(env = env, workflowId = full.workflowId))
+      assertEquals(expected = "IPartialWorkflow", actual = temporalWorkflowType(env = env, workflowId = partial.workflowId))
     }
   }
 

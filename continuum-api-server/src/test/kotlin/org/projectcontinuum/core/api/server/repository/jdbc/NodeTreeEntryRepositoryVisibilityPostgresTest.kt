@@ -31,6 +31,25 @@ class NodeTreeEntryRepositoryVisibilityPostgresTest {
     fixture.resetTable()
   }
 
+  // --- availability --------------------------------------------------------------------------------------------
+
+  @Test
+  fun `availability flags live, expired and expiry-less rows and omits unknown ids in one query`() {
+    // Given a live node, an expired node and a node without expiry (the last two under a category)
+    val category = fixture.insertCategory(name = "Analytics")
+    fixture.insertNode(nodeId = "node.live", parentId = category, expiresAt = future)
+    fixture.insertNode(nodeId = "node.expired", parentId = category, expiresAt = past)
+    fixture.insertNode(nodeId = "node.legacy", parentId = null, expiresAt = null)
+
+    // When availability is read for those ids plus an unregistered one
+    val rows = fixture.repository.findAvailabilityByNodeIdIn(
+      nodeIds = listOf("node.live", "node.expired", "node.legacy", "node.unknown")
+    ).associate { it.nodeId to it.live }
+
+    // Then only the live row is live, and the unknown id has no row
+    assertEquals(expected = mapOf("node.live" to true, "node.expired" to false, "node.legacy" to false), actual = rows)
+  }
+
   // --- listing -------------------------------------------------------------------------------------------------
 
   @Test
