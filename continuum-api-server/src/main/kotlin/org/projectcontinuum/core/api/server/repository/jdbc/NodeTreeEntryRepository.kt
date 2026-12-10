@@ -94,4 +94,17 @@ interface NodeTreeEntryRepository : CrudRepository<NodeTreeEntryEntity, Long> {
     WHERE type = 'CONTINUUM_NODE' AND node_id IN (:nodeIds)
   """)
   fun findByNodeIdIn(nodeIds: List<String>): List<NodeTreeEntryEntity>
+
+  /**
+   * Reads, for several node ids in one query, whether each registered node is live. It applies the same rule as the
+   * palette ([NodeTreeVisibility.LIVE_NODE], database clock) but returns expired and expiry-less rows too, flagged
+   * `live = false`, so the caller can tell "expired" from "never registered" (absent from the result).
+   * Not cached: availability must reflect the current clock, not a 30 s old lookup.
+   */
+  @Query("""
+    SELECT node_id AS node_id, (${NodeTreeVisibility.LIVE_NODE}) AS live
+    FROM node_tree_entries
+    WHERE type = 'CONTINUUM_NODE' AND node_id IN (:nodeIds)
+  """)
+  fun findAvailabilityByNodeIdIn(nodeIds: List<String>): List<NodeAvailabilityRow>
 }

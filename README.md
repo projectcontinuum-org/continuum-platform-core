@@ -53,10 +53,10 @@ This monorepo contains the **core backend infrastructure** for Project Continuum
 
 | Module | Purpose |
 |--------|---------|
-| `continuum-commons` | Shared library — node model base classes, workflow/runtime data types, Parquet/S3 utilities, node registration timing and heartbeat |
+| `continuum-commons` | Shared library — node model base classes, workflow/runtime data types, partial-run validation and planning, Parquet/S3 utilities, node registration timing and heartbeat |
 | `continuum-worker-springboot-starter` | Spring Boot starter for building workers — auto-registers nodes with Temporal |
-| `continuum-api-server` | REST API server — manages workflows, node registry (the node explorer lists only nodes whose registration has not expired), executions |
-| `continuum-orchestration-service` | Temporal workflow engine — runs workflow DAGs and registers the built-in nodes (the Loop) at start-up |
+| `continuum-api-server` | REST API server — manages workflows, node registry (the palette lists live registrations; exact-id node definitions remain available while their rows are retained), executions, and tenant-scoped node-output previews |
+| `continuum-orchestration-service` | Temporal workflow engine — runs `IContinuumWorkflow` full runs and `IPartialWorkflow` partial runs (implemented by `ContinuumWorkflow` and `PartialWorkflow`) that reuse cached ancestors (a fully cached loop too) and run the uncached ones, rejecting a cached node whose own ancestors are not cached or run again (partial runs start through `POST /api/v1/workflow/partial`); registers the built-in Loop at start-up |
 | `continuum-message-bridge` | Kafka-to-MQTT bridge — streams execution events to the browser and stores node registrations (with their expiry) in the node registry |
 | `continuum-avro-schemas` | Shared Avro schemas for Kafka messages (the node registration message carries an optional time to live) |
 | `continuum-loop-condition` | Loop condition validator and evaluator (full CEL, Google cel-java), used by the API server and the orchestration service only ([README](continuum-loop-condition/README.md)) |
@@ -271,6 +271,10 @@ when it announces again. Nothing is deleted: runs, validation, documentation and
 working for a node that is not listed. The orchestration service does the same for the built-in Loop. A worker built
 against a platform version without a time to live is announced without an expiry and is **not listed**, so rebuild
 feature workers against 0.0.23.
+
+To check many nodes at once (for example the nodes of an open workflow), `POST /api/v1/node-explorer/nodes/availability`
+takes up to 500 node ids and answers each with `LIVE` (registered, not expired), `EXPIRED` (registered, expired or
+without expiry) or `UNKNOWN` (never registered), using the same rule as the palette.
 
 | Setting (environment variable) | Used by | Default | Rule |
 |--------------------------------|---------|---------|------|

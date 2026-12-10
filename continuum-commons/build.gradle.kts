@@ -70,7 +70,22 @@ dependencies {
 
     // Test dependencies
     testImplementation("org.junit.jupiter:junit-jupiter")
+    testImplementation("org.jetbrains.kotlin:kotlin-test-junit5")
     testRuntimeOnly("org.junit.platform:junit-platform-launcher")
+}
+
+// Test-only builders (e.g. LoopWorkflowBuilder) are shared with other modules' tests through this jar. It is a
+// plain consumable configuration, so it is NOT part of the published library.
+val testClassesJar by tasks.registering(Jar::class) {
+    archiveClassifier.set("test-classes")
+    from(sourceSets.test.get().output)
+}
+val testClassesElements by configurations.creating {
+    isCanBeConsumed = true
+    isCanBeResolved = false
+}
+artifacts {
+    add("testClassesElements", testClassesJar)
 }
 
 dependencyManagement {

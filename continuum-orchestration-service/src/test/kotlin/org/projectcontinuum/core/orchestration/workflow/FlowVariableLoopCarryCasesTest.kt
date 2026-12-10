@@ -12,8 +12,9 @@ import org.projectcontinuum.core.commons.model.PortDataStatus
 import org.projectcontinuum.core.commons.node.builtin.LoopNodeDescriptor
 import org.projectcontinuum.core.commons.utils.FlowVariables
 import org.projectcontinuum.core.orchestration.workflow.fixtures.WorkflowFixtures
-import org.projectcontinuum.core.orchestration.workflow.loop.LoopCarriedVariables
-import org.projectcontinuum.core.orchestration.workflow.loop.LoopTopology
+import org.projectcontinuum.core.commons.workflow.flowvariable.FlowVariableMerger
+import org.projectcontinuum.core.commons.workflow.flowvariable.LoopCarriedVariables
+import org.projectcontinuum.core.commons.workflow.loop.LoopTopology
 import java.security.MessageDigest
 import kotlin.test.Test
 import kotlin.test.assertEquals

@@ -66,7 +66,9 @@ A member of the loop must set the variables the condition reads.
 
 ## Settings
 
-- **Condition** — default `vars["hasMore"] == true`.
+- **Condition** — default `vars["iteration"] < 5`, so a freshly dropped loop repeats 5 times out of the box over the
+  built-in `iteration` counter (see "Flow variables in a loop" below); tailor it to a flow variable such as `hasMore`
+  once a member sets one.
 - **Check the condition** — `after` (default): the members run at least once and the condition is checked after each
   iteration. `before`: checked before each iteration, so the loop may run zero times; then the members and the nodes
   that need their outputs are skipped.

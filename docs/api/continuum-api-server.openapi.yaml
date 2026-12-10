@@ -49,20 +49,22 @@ paths:
       description: |2-
 
         Returns one page of rows of a table a node produced, for previews in the workbench. The ids come from the output's
-        location in the run (`{remote}<workflowId>/<nodeId>/<executionFolder>/output.<outputId>.parquet`, see
-        `data.nodeToOutputMap` of `GET /api/v1/workflow-runs/{workflowId}`). `workflowId` is the id `POST /api/v1/workflow`
-        returned for the run. The execution folder is not part of the URL: the server reads it from the location the run
-        stores for that node and port.
+        location in the run (`{remote}<producerWorkflowId>/<nodeId>/<executionFolder>/output.<outputId>.parquet`, see
+        `data.nodeToOutputMap` of `GET /api/v1/workflow-runs/{workflowId}`). `workflowId` is the id of the run record being read.
+        For an `IPartialWorkflow` run, a reused output may name a different producer workflow id; the server follows that
+        reference only after confirming the caller owns the producing run. The execution folder is not part of the URL: the
+        server reads it from the stored location.
 
         The caller must own the run. On first access the Parquet file is downloaded from object storage into the server's
         cache; the page is then read from it. Read-only.
       operationId: getNodeOutputPage
       parameters:
       - description: "Workflow id of the run (returned by `POST /api/v1/workflow`,\
-          \ also `workflowId` of `GET /api/v1/workflow-runs/{workflowId}` and the\
-          \ first segment of the output location). Must match `^[A-Za-z0-9._:-]{1,255}$`,\
-          \ must not be `.` and must not contain `..`. The `:` is allowed because\
-          \ runs started by a schedule have ids that end in a time (`<scheduleId>-2026-11-22T01:00:00Z`)."
+          \ also `workflowId` of `GET /api/v1/workflow-runs/{workflowId}`). A partial\
+          \ run may reference an output whose first location segment is a different,\
+          \ same-owner producing run. Must match `^[A-Za-z0-9._:-]{1,255}$`, must\
+          \ not be `.` and must not contain `..`. The `:` is allowed because runs\
+          \ started by a schedule have ids that end in a time (`<scheduleId>-2026-11-22T01:00:00Z`)."
         example: 6b1f0e4e-8f4a-4d8c-9d61-3c2b7f1a9e10
         in: path
         name: workflowId
@@ -151,9 +153,9 @@ paths:
                 instance: /api/v1/data/6b1f0e4e-8f4a-4d8c-9d61-3c2b7f1a9e10/nodes/normalize/outputs/data
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
-          description: "No run with this workflow id is owned by the caller (unknown\
-            \ and other tenants' runs are indistinguishable), or the run has no stored\
-            \ output for this node and port."
+          description: "The requested run is unknown or not owned by the caller, or\
+            \ has no stored output for this node and port. For a partial run, a missing\
+            \ or unowned producing run is indistinguishable from a missing output."
         "406":
           content:
             application/problem+json:
@@ -271,6 +273,102 @@ paths:
       summary: List one level of the node palette
       tags:
       - Node explorer
+  /api/v1/node-explorer/nodes/availability:
+    post:
+      description: |2-
+
+        Returns the availability of each requested node id in one call: `LIVE` when a registration exists and has not expired
+        (the same rule that decides whether the node palette lists a node, judged by the database clock), `EXPIRED` when a
+        registration exists but has expired or never reported an expiry (its worker has stopped or is restarting; the node is
+        still resolved by id), and `UNKNOWN` when no registration exists for the id. Duplicate ids are answered once, in the
+        order they first appear. At most 500 ids per request, each non-blank and at most 500 characters. Not user-scoped: every caller sees the same registry.
+        Read-only and idempotent; not cached, so a re-registered node is `LIVE` on the next call.
+      operationId: getNodeAvailability
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/NodeAvailabilityRequest"
+        description: Node ids to check.
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              example:
+                nodes:
+                - nodeId: org.projectcontinuum.feature.base.analytics.node.TextNormalizerNodeModel
+                  status: LIVE
+                - nodeId: org.example.StoppedWorkerNodeModel
+                  status: EXPIRED
+                - nodeId: org.example.UnknownNodeModel
+                  status: UNKNOWN
+              schema:
+                $ref: "#/components/schemas/NodeAvailabilityResponse"
+          description: One status per distinct requested id.
+        "400":
+          content:
+            application/problem+json:
+              examples:
+                blankNodeId:
+                  description: blankNodeId
+                  summary: A node id in the list is blank
+                  value:
+                    type: about:blank
+                    title: Bad Request
+                    status: 400
+                    detail: Node id at index 1 must not be blank
+                    instance: /api/v1/node-explorer/nodes/availability
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "The request is refused, with one of two body shapes. A plain\
+            \ problem (`ProblemDetail`: title `Bad Request`, no `errors` or `warnings`;\
+            \ `detail` names the problem and the index of the offending id) answers\
+            \ a list of more than 500 ids (counted before duplicates are removed),\
+            \ a blank id, or an id longer than 500 characters. A refused-body problem\
+            \ (the `WorkflowValidationProblem` shape: the same fields plus `errors`\
+            \ with one entry holding the text of `detail`, and an empty `warnings`;\
+            \ it is the same on every api-server endpoint that takes a body) answers\
+            \ a body that is not a JSON object with a `nodeIds` array of strings (title\
+            \ `Bad Request`, detail `Failed to read request`), a node id that contains\
+            \ a NUL character (title `Invalid request body`, `pointer` names the id,\
+            \ for example `/nodeIds/0`), and a body that cannot be decoded with the\
+            \ charset its `Content-Type` declares or whose `Content-Type` names an\
+            \ unknown charset (title `Invalid request body`, no `pointer`). Both shapes\
+            \ are valid `ProblemDetail` bodies, the schema documented here."
+        "406":
+          content:
+            application/problem+json:
+              examples:
+                error:
+                  value:
+                    detail: "Acceptable representations: [application/json]."
+                    instance: /api/v1/workflow-runs
+                    status: 406
+                    title: Not Acceptable
+                    type: about:blank
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The `Accept` header asks for a media type this operation does
+            not produce.
+        "500":
+          content:
+            application/problem+json:
+              examples:
+                error:
+                  value:
+                    detail: Internal server error
+                    instance: /api/v1/workflow-runs
+                    status: 500
+                    title: Internal Server Error
+                    type: about:blank
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "Unexpected server error, or a dependency (PostgreSQL, Temporal,\
+            \ S3) failed."
+      summary: Check whether registered nodes are live
+      tags:
+      - Node explorer
   /api/v1/node-explorer/nodes/task-queues:
     post:
       description: |2-
@@ -367,6 +465,120 @@ paths:
           description: "Unexpected server error, or a dependency (PostgreSQL, Temporal,\
             \ S3) failed."
       summary: Resolve node ids to the task queues of their workers
+      tags:
+      - Node explorer
+  /api/v1/node-explorer/nodes/{nodeId}:
+    get:
+      description: |2-
+
+        Returns the complete definition registered for the exact node id, including its property defaults, JSON Schema,
+        JSONForms UI schema, input and output ports, and display metadata. This lookup is not affected by palette expiry:
+        registrations remain available by exact id while their rows are retained, even when a worker is restarting and the
+        palette no longer lists its nodes. It is not user-scoped and has no side effects. A short registry cache may delay a
+        changed definition of an already-registered node from appearing; a node registered for the first time is found at once.
+      operationId: getNodeDefinition
+      parameters:
+      - description: Exact registered node model id.
+        example: org.projectcontinuum.feature.base.analytics.node.TextNormalizerNodeModel
+        in: path
+        name: nodeId
+        required: true
+        schema:
+          type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              example:
+                title: Text Normalizer
+                description: "Normalizes text by trimming, lowercasing, and removing\
+                  \ non-alphanumeric characters"
+                nodeModel: org.projectcontinuum.feature.base.analytics.node.TextNormalizerNodeModel
+                properties:
+                  inputCol: name
+                  outputCol: clean_name
+                propertiesSchema:
+                  type: object
+                  properties:
+                    inputCol:
+                      type: string
+                      default: text
+                    outputCol:
+                      type: string
+                      default: normalized
+                propertiesUISchema:
+                  type: VerticalLayout
+                  elements: []
+                inputs:
+                  input:
+                    name: input table
+                    contentType: application/parquet
+                outputs:
+                  output:
+                    name: output table
+                    contentType: application/parquet
+              schema:
+                $ref: "#/components/schemas/NodeData"
+          description: The registered node definition.
+        "400":
+          content:
+            application/problem+json:
+              examples:
+                error:
+                  value:
+                    detail: Required request parameter 'baseDir' for method parameter
+                      type String is not present
+                    instance: /api/v1/workflow-runs
+                    status: 400
+                    title: Bad Request
+                    type: about:blank
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "Malformed request: a missing or unparsable parameter, or a\
+            \ body that is not valid JSON for this operation."
+        "404":
+          content:
+            application/problem+json:
+              example:
+                type: about:blank
+                title: Not Found
+                status: 404
+                detail: No definition registered for this node
+                instance: /api/v1/node-explorer/nodes/org.example.UnknownNodeModel
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: No node definition is registered for this exact id.
+        "406":
+          content:
+            application/problem+json:
+              examples:
+                error:
+                  value:
+                    detail: "Acceptable representations: [application/json]."
+                    instance: /api/v1/workflow-runs
+                    status: 406
+                    title: Not Acceptable
+                    type: about:blank
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The `Accept` header asks for a media type this operation does
+            not produce.
+        "500":
+          content:
+            application/problem+json:
+              examples:
+                error:
+                  value:
+                    detail: Internal server error
+                    instance: /api/v1/workflow-runs
+                    status: 500
+                    title: Internal Server Error
+                    type: about:blank
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "Unexpected server error, or a dependency (PostgreSQL, Temporal,\
+            \ S3) failed."
+      summary: Get a registered node definition
       tags:
       - Node explorer
   /api/v1/node-explorer/nodes/{nodeId}/documentation:
@@ -1090,6 +1302,494 @@ paths:
       summary: Get one workflow run with its snapshot and node outputs
       tags:
       - Workflow runs
+  /api/v1/workflow/flow-variables:
+    post:
+      description: |2-
+
+        Computes the flow variables `targetNodeId` has, using the same fan-in and loop-carry rule a real run applies
+        (`FlowVariableMerger`/`LoopCarriedVariables`): a node's own variables plus everything its ancestors set,
+        nearest-declared-input-port wins on a name clash, and a loop's entry members see what the loop's members carried out
+        of an earlier iteration instead of what is fanned in from outside.
+
+        Two different workbench views call this, which is why the response tells `origin` and `scope` apart for every
+        variable:
+        - the CEL condition/property picker asks before a node has run, so it only cares what the node could read as input
+          (every variable comes back `origin: inherited`, since the target itself has not set anything yet); it is meant to
+          offer autocompletion and explain where a name comes from while the user is still writing an expression.
+        - the Node Outputs dialog's Flow Variables tab asks after a node has run: the same inherited set, folded with
+          whatever the node's own cached output (`nodeToOutputsMap[targetNodeId]`) shows it set itself, labelling each
+          variable `set` (only the node set it), `inherited` (only inherited) or `overridden` (the node replaced what it
+          would otherwise have inherited; `inheritedValue` keeps the replaced value for a tooltip like the tab used to render
+          on its own).
+
+        Nothing is fetched from storage and no run is required: `nodeToOutputsMap` carries whichever node outputs the editor
+        already has cached (the same shape as `POST /api/v1/workflow/partial`'s request, or a finished run's
+        `nodeToOutputMap`), and a node missing from it simply contributes no variables of its own; `someAncestorNotRun` says
+        whether that happened anywhere upstream of the target, so a picker can warn its list may be incomplete, and
+        `onlyBuiltIn` says whether nothing but the built-in `iteration` counter is known at all. `conflicts` lists every name
+        that reached the target through two parents with different values, so a UI can explain a choice the same way the Node
+        Outputs tab used to (an info note next to the value that was kept).
+
+        The workflow itself is **not** validated against the live node registry (only its graph shape is used), so this also
+        works while the workflow is still invalid or mid-edit; a cyclic graph (never produced by a saved workflow, but
+        possible mid-edit) answers as if the nodes on the cycle had produced nothing, rather than failing.
+
+        `targetNodeId` may be a loop node itself, answering from the loop's own condition's point of view (its
+        end-of-iteration variables) rather than a regular node's inherited ones, since a loop box has no input ports in the
+        workflow model. A loop's carried variables prefer ground truth: when `nodeToOutputsMap` already holds the loop node's
+        own output (a finished run stores the loop's real carried set there, for display), that is used as is; only when it
+        is missing is the carried set approximated from the single cached snapshot, as if it were the result of exactly one
+        iteration starting with nothing carried (accurate for zero or one iterations, a reasonable preview beyond that, but
+        not a replay of a many-iteration run). The built-in `iteration` counter is always offered (its real, already-run
+        value when the target's own cached output has one, otherwise a representative `1`) whenever the target is a loop node
+        or sits inside one, and never otherwise.
+
+        Read-only and idempotent: nothing is stored, started or changed.
+      operationId: getFlowVariables
+      requestBody:
+        content:
+          application/json:
+            examples:
+              upstreamVariable:
+                description: upstreamVariable
+                summary: What Text Normalizer can read after Create Table set one
+                  variable
+                value:
+                  workflow:
+                    version: 1
+                    name: examples/text-cleanup.cwf
+                    active: false
+                    nodes:
+                    - id: create
+                      type: BaseNode
+                      position:
+                        x: 0
+                        "y": 0
+                      width: 250
+                      height: 120
+                      selected: false
+                      data:
+                        id: org.projectcontinuum.feature.base.analytics.node.CreateTableNodeModel
+                        title: Create Table
+                        description: Creates a structured table from FreeMarker template
+                          configuration
+                        nodeModel: org.projectcontinuum.feature.base.analytics.node.CreateTableNodeModel
+                        outputs:
+                          data:
+                            name: output table
+                            contentType: text/plain
+                        properties:
+                          jsonArrayString: "[{\"name\": \"  Alice \"}, {\"name\":\
+                            \ \"BOB!\"}]"
+                    - id: normalize
+                      type: BaseNode
+                      position:
+                        x: 330
+                        "y": 0
+                      width: 250
+                      height: 120
+                      selected: false
+                      data:
+                        id: org.projectcontinuum.feature.base.analytics.node.TextNormalizerNodeModel
+                        title: Text Normalizer
+                        description: "Normalizes text by trimming, lowercasing, and\
+                          \ removing non-alphanumeric characters"
+                        nodeModel: org.projectcontinuum.feature.base.analytics.node.TextNormalizerNodeModel
+                        inputs:
+                          data:
+                            name: input table
+                            contentType: text/plain
+                        outputs:
+                          data:
+                            name: output table
+                            contentType: text/plain
+                        properties:
+                          inputCol: name
+                          outputCol: clean_name
+                    edges:
+                    - id: reactflow__edge-createdata-normalizedata
+                      type: BaseEdge
+                      source: create
+                      sourceHandle: data
+                      target: normalize
+                      targetHandle: data
+                  targetNodeId: normalize
+                  nodeToOutputsMap:
+                    create:
+                      $variable:
+                        status: SUCCESS
+                        contentType: application/json
+                        data:
+                          rowCount: 2
+            schema:
+              $ref: "#/components/schemas/FlowVariablesRequest"
+        description: "The workflow, the target node and whichever node outputs are\
+          \ already cached."
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              example:
+                variables:
+                - name: rowCount
+                  value: 2
+                  type: number
+                  sourceNodeId: create
+                  scope: upstream
+                  origin: inherited
+                conflicts: []
+                onlyBuiltIn: false
+                someAncestorNotRun: false
+              schema:
+                $ref: "#/components/schemas/FlowVariablesResponse"
+          description: The variables readable at the target node.
+        "400":
+          content:
+            application/problem+json:
+              examples:
+                nulCharacter:
+                  description: nulCharacter
+                  summary: A string or key in the body contains NUL
+                  value:
+                    type: about:blank
+                    title: Invalid request body
+                    status: 400
+                    detail: The request body contains a NUL character (\u0000) at
+                      '/nodes/1/data/properties/text'. NUL cannot be stored; remove
+                      it from every string value and object key.
+                    instance: /api/v1/workflow
+                    pointer: /nodes/1/data/properties/text
+                    errors:
+                    - message: The request body contains a NUL character (\u0000)
+                        at '/nodes/1/data/properties/text'. NUL cannot be stored;
+                        remove it from every string value and object key.
+                    warnings: []
+                undecodableBody:
+                  description: undecodableBody
+                  summary: The body is not valid text in its declared charset
+                  value:
+                    type: about:blank
+                    title: Invalid request body
+                    status: 400
+                    detail: "The request body is not valid text in its declared charset\
+                      \ 'windows-1252'. Send the body in the charset named in Content-Type,\
+                      \ preferably UTF-8."
+                    instance: /api/v1/workflow
+                    errors:
+                    - message: "The request body is not valid text in its declared\
+                        \ charset 'windows-1252'. Send the body in the charset named\
+                        \ in Content-Type, preferably UTF-8."
+                    warnings: []
+                unknownTarget:
+                  description: unknownTarget
+                  summary: The target is not a node of the workflow
+                  value:
+                    type: about:blank
+                    title: Invalid workflow
+                    status: 400
+                    detail: "Invalid workflow: 1 error(s). Target 'nope' is not a\
+                      \ node of the workflow"
+                    instance: /api/v1/workflow/flow-variables
+                    errors:
+                    - message: Target 'nope' is not a node of the workflow
+                    warnings: []
+              schema:
+                $ref: "#/components/schemas/WorkflowValidationProblem"
+          description: "`targetNodeId` is not a node of the workflow (same wording\
+            \ as `POST /api/v1/workflow/partial`'s unknown-target error), the body\
+            \ is malformed, or it contains a NUL character."
+        "406":
+          content:
+            application/problem+json:
+              examples:
+                error:
+                  value:
+                    detail: "Acceptable representations: [application/json]."
+                    instance: /api/v1/workflow-runs
+                    status: 406
+                    title: Not Acceptable
+                    type: about:blank
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The `Accept` header asks for a media type this operation does
+            not produce.
+        "500":
+          content:
+            application/problem+json:
+              examples:
+                error:
+                  value:
+                    detail: Internal server error
+                    instance: /api/v1/workflow-runs
+                    status: 500
+                    title: Internal Server Error
+                    type: about:blank
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "Unexpected server error, or a dependency (PostgreSQL, Temporal,\
+            \ S3) failed."
+      security:
+      - continuumUserId: []
+      summary: "Get the flow variables a node has, and where each comes from"
+      tags:
+      - Workflows
+  /api/v1/workflow/partial:
+    post:
+      description: |2-
+
+        Starts one run of a workflow that executes the **target** node and the ancestors it needs. Every ancestor with a
+        reusable cached result (carrying the source ports a running node reads) is reused and not re-run; every ancestor
+        without one runs in the same run, in dependency order, so the target can always run. Ancestor loops run again as a
+        whole. Every other node ends
+        `NOT_REQUESTED` (never scheduled, counted as done). It is meant for the workbench editor, to run the part of the workflow
+        in front of the node the user is looking at.
+
+        The request is checked completely **before** a run row or a Temporal workflow exists; a rejected request stores and
+        starts nothing. In order, the first failing stage answers with every problem of that stage:
+        1. The whole `workflow` is checked exactly like `POST /api/v1/workflow` (same errors, same limits).
+        2. The partial rules: `targetNodeId` is a node of the workflow; every key of `nodeToOutputsMap` is a node of the
+           workflow; every cached entry holds a reusable result; the target has no output (a target inside a loop makes the whole
+           loop the target); nothing downstream of the target has an output; and every cached node has all of its own upstream
+           providers cached too and not running again (a cached node is only reusable when the nodes it reads from are cached
+           with the port it reads and do not run: a loop the target needs re-runs fully unless all its members are cached (the loop node's own entry is optional), and a node re-runs when a
+           running node reads a port of it that is not cached; a loop counts as a whole through its external inputs). Ancestors with no cache entry are fine as long as
+           nothing cached sits below them: they simply run, and an empty map is valid. Each message names the nodes concerned.
+        3. The cached outputs: every table output must be a location `{remote}<workflowId>/<nodeId>/<executionFolder>/output.<port>.parquet`
+           of the node and port it is sent for, under a run **owned by the caller**. A location under another tenant's run
+           and one under a run that does not exist give the identical message, so run ids cannot be probed. Flow variables go
+           on the `$variable` port as an object; a failed result (`$error`, or status `FAILED`) is not accepted.
+
+        An empty or omitted `nodeToOutputsMap` is valid: every ancestor then runs together with the target. A body with a NUL character is rejected like on `POST /api/v1/workflow`.
+
+        On success the run is recorded (`PENDING`, `workflowType` `IPartialWorkflow`, the cached outputs already on its
+        `nodeToOutputMap`) and started; the response returns its workflow id. Status, cancel and terminate work as for any run.
+
+        The output preview (`GET /api/v1/data/{workflowId}/nodes/{nodeId}/outputs/{outputId}`) of a partial run follows a reused
+        output's stored producer reference after checking that the caller owns the producing run. The same applies to unrelated
+        nodes that keep cached outputs.
+
+        Not idempotent: every call starts a new run.
+      operationId: startPartialWorkflow
+      requestBody:
+        content:
+          application/json:
+            examples:
+              reuseCreate:
+                description: reuseCreate
+                summary: "Run Text Normalizer, reuse Create Table"
+                value:
+                  workflow:
+                    version: 1
+                    name: examples/text-cleanup.cwf
+                    active: false
+                    nodes:
+                    - id: create
+                      type: BaseNode
+                      position:
+                        x: 0
+                        "y": 0
+                      width: 250
+                      height: 120
+                      selected: false
+                      data:
+                        id: org.projectcontinuum.feature.base.analytics.node.CreateTableNodeModel
+                        title: Create Table
+                        description: Creates a structured table from FreeMarker template
+                          configuration
+                        nodeModel: org.projectcontinuum.feature.base.analytics.node.CreateTableNodeModel
+                        outputs:
+                          data:
+                            name: output table
+                            contentType: text/plain
+                        properties:
+                          jsonArrayString: "[{\"name\": \"  Alice \"}, {\"name\":\
+                            \ \"BOB!\"}]"
+                    - id: normalize
+                      type: BaseNode
+                      position:
+                        x: 330
+                        "y": 0
+                      width: 250
+                      height: 120
+                      selected: false
+                      data:
+                        id: org.projectcontinuum.feature.base.analytics.node.TextNormalizerNodeModel
+                        title: Text Normalizer
+                        description: "Normalizes text by trimming, lowercasing, and\
+                          \ removing non-alphanumeric characters"
+                        nodeModel: org.projectcontinuum.feature.base.analytics.node.TextNormalizerNodeModel
+                        inputs:
+                          data:
+                            name: input table
+                            contentType: text/plain
+                        outputs:
+                          data:
+                            name: output table
+                            contentType: text/plain
+                        properties:
+                          inputCol: name
+                          outputCol: clean_name
+                    edges:
+                    - id: reactflow__edge-createdata-normalizedata
+                      type: BaseEdge
+                      source: create
+                      sourceHandle: data
+                      target: normalize
+                      targetHandle: data
+                  targetNodeId: normalize
+                  nodeToOutputsMap:
+                    create:
+                      data:
+                        status: SUCCESS
+                        contentType: application/parquet
+                        tableSpec:
+                        - name: name
+                          contentType: string
+                        data: "{remote}6b1f0e4e-8f4a-4d8c-9d61-3c2b7f1a9e10/create/20261203T142501123Z-6f1c2a3b-4d5e-4f60-8a7b-9c0d1e2f3a4b/output.data.parquet"
+            schema:
+              $ref: "#/components/schemas/StartPartialWorkflowRequest"
+        description: "The workflow, the target node and the cached outputs."
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              example:
+                workflowId: 6b1f0e4e-8f4a-4d8c-9d61-3c2b7f1a9e10
+                warnings: []
+              schema:
+                $ref: "#/components/schemas/StartWorkflowResponse"
+          description: Run started. `warnings` lists findings of the workflow check
+            that did not block it.
+        "400":
+          content:
+            application/problem+json:
+              examples:
+                cachedLocation:
+                  description: cachedLocation
+                  summary: A cached location is not one of the caller's runs
+                  value:
+                    type: about:blank
+                    title: Invalid workflow
+                    status: 400
+                    detail: "Invalid workflow: 1 error(s). Cached output 'data' of\
+                      \ node 'create' does not point to an output of one of your runs."
+                    instance: /api/v1/workflow/partial
+                    errors:
+                    - message: Cached output 'data' of node 'create' does not point
+                        to an output of one of your runs.
+                      node: create
+                    warnings: []
+                invalidProperties:
+                  description: invalidProperties
+                  summary: The workflow itself is invalid
+                  value:
+                    type: about:blank
+                    title: Invalid workflow
+                    status: 400
+                    detail: "Invalid workflow: 1 error(s). Node 'normalize' (org.projectcontinuum.feature.base.analytics.node.TextNormalizerNodeModel):\
+                      \ property 'outputCol' is required."
+                    instance: /api/v1/workflow
+                    errors:
+                    - message: "Node 'normalize' (org.projectcontinuum.feature.base.analytics.node.TextNormalizerNodeModel):\
+                        \ property 'outputCol' is required."
+                      node: normalize
+                      property: outputCol
+                    warnings: []
+                nulCharacter:
+                  description: nulCharacter
+                  summary: A string or key in the body contains NUL
+                  value:
+                    type: about:blank
+                    title: Invalid request body
+                    status: 400
+                    detail: The request body contains a NUL character (\u0000) at
+                      '/nodes/1/data/properties/text'. NUL cannot be stored; remove
+                      it from every string value and object key.
+                    instance: /api/v1/workflow
+                    pointer: /nodes/1/data/properties/text
+                    errors:
+                    - message: The request body contains a NUL character (\u0000)
+                        at '/nodes/1/data/properties/text'. NUL cannot be stored;
+                        remove it from every string value and object key.
+                    warnings: []
+                partialRule:
+                  description: partialRule
+                  summary: The target already has an output
+                  value:
+                    type: about:blank
+                    title: Invalid workflow
+                    status: 400
+                    detail: "Invalid workflow: 1 error(s). Target 'normalize' cannot\
+                      \ run: it already has an output"
+                    instance: /api/v1/workflow/partial
+                    errors:
+                    - message: "Target 'normalize' cannot run: it already has an output"
+                    warnings: []
+                undecodableBody:
+                  description: undecodableBody
+                  summary: The body is not valid text in its declared charset
+                  value:
+                    type: about:blank
+                    title: Invalid request body
+                    status: 400
+                    detail: "The request body is not valid text in its declared charset\
+                      \ 'windows-1252'. Send the body in the charset named in Content-Type,\
+                      \ preferably UTF-8."
+                    instance: /api/v1/workflow
+                    errors:
+                    - message: "The request body is not valid text in its declared\
+                        \ charset 'windows-1252'. Send the body in the charset named\
+                        \ in Content-Type, preferably UTF-8."
+                    warnings: []
+              schema:
+                $ref: "#/components/schemas/WorkflowValidationProblem"
+          description: "The workflow is invalid (as on start), or the partial rules\
+            \ are broken (unknown target or cached node, cached entry without a reusable\
+            \ result, the target or a node downstream of it has an output, a cached\
+            \ node whose own upstream node is not cached or runs again in the same\
+            \ request, loop rules), or a cached output is not acceptable (location\
+            \ of a run the caller does not own or that does not exist, malformed location,\
+            \ failed result); `errors` lists every problem of the first failing stage.\
+            \ Also: a NUL character in the body (title `Invalid request body`), an\
+            \ undecodable body, or a malformed body such as a missing `workflow` or\
+            \ `targetNodeId` (title `Bad Request`, detail `Failed to read request`)."
+        "406":
+          content:
+            application/problem+json:
+              examples:
+                error:
+                  value:
+                    detail: "Acceptable representations: [application/json]."
+                    instance: /api/v1/workflow-runs
+                    status: 406
+                    title: Not Acceptable
+                    type: about:blank
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The `Accept` header asks for a media type this operation does
+            not produce.
+        "500":
+          content:
+            application/problem+json:
+              examples:
+                error:
+                  value:
+                    detail: Internal server error
+                    instance: /api/v1/workflow-runs
+                    status: 500
+                    title: Internal Server Error
+                    type: about:blank
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "Unexpected server error, or a dependency (PostgreSQL, Temporal,\
+            \ S3) failed."
+      security:
+      - continuumUserId: []
+      summary: Start a partial workflow run
+      tags:
+      - Workflows
   /api/v1/workflow/schedule:
     get:
       description: |2-
@@ -2313,6 +3013,204 @@ components:
       - continuumWorkflowModel
       - cronExpression
       - name
+    FlowVariableConflictInfo:
+      type: object
+      description: A name two parents of the target offered with different values.
+      properties:
+        ignoredFromNodeId:
+          type: string
+          description: Id of the parent whose value was ignored.
+          example: normalize
+        keptFromNodeId:
+          type: string
+          description: "Id of the parent whose value was kept (it feeds the lower-indexed,\
+            \ or otherwise earlier, input port)."
+          example: create
+        name:
+          type: string
+          description: The conflicting variable's name.
+          example: k
+      required:
+      - ignoredFromNodeId
+      - keptFromNodeId
+      - name
+    FlowVariableInfo:
+      type: object
+      description: "One flow variable the target node has, and where it comes from."
+      properties:
+        inheritedValue:
+          type: "null"
+          description: "Only present for `origin: overridden`: the value the target\
+            \ would have inherited had it not set its own."
+        name:
+          type: string
+          description: The variable's name.
+          example: total
+        origin:
+          type: string
+          description: "Whether the target set this value itself, only inherited it,\
+            \ or did both: `set` (only the target set it, nothing with this name was\
+            \ inherited), `inherited` (the target did not set a value under this name\
+            \ itself) or `overridden` (the target set its own value, replacing a different\
+            \ one it would otherwise have inherited; see `inheritedValue`)."
+          enum:
+          - set
+          - inherited
+          - overridden
+          example: inherited
+        scope:
+          type: string
+          description: "How the value reached the target: `upstream` (set by an ancestor\
+            \ node and fanned in unchanged), `loop-carried` (overridden by what an\
+            \ enclosing loop's members carried out of a previous iteration, because\
+            \ the target is one of the loop's entry members), `builtin` (the orchestrator's\
+            \ own `iteration` counter, always offered inside a loop), or `own` (the\
+            \ target node set this value itself, in its own cached output)."
+          enum:
+          - upstream
+          - loop-carried
+          - builtin
+          - own
+          example: upstream
+        sourceNodeId:
+          type: string
+          description: "Id of the node (or, for a loop-carried or builtin variable,\
+            \ the loop) this variable ultimately comes from."
+          example: fetch
+        type:
+          type: string
+          description: JSON Schema type name of `value`.
+          enum:
+          - string
+          - number
+          - boolean
+          - object
+          - array
+          - "null"
+          example: number
+        value:
+          description: "The variable's current value, as a JSON literal."
+          example: 5
+      required:
+      - name
+      - origin
+      - scope
+      - sourceNodeId
+      - type
+      - value
+    FlowVariablesRequest:
+      type: object
+      description: "A workflow, the node whose readable flow variables are wanted,\
+        \ and whichever node outputs the editor already has cached."
+      properties:
+        nodeToOutputsMap:
+          type: object
+          additionalProperties:
+            type: object
+            additionalProperties:
+              $ref: "#/components/schemas/PortData"
+          description: "Each node's own (not yet merged) flow-variable output, keyed\
+            \ by node id, in the same shape as `GET /api/v1/workflow-runs/{workflowId}`'s\
+            \ `nodeToOutputMap` or `POST /api/v1/workflow/partial`'s request. Only\
+            \ the `$variable` port of each entry is read; every other port (table\
+            \ outputs, etc.) is ignored. Nothing is fetched from storage for this\
+            \ endpoint: a node missing from this map, or with no `$variable` port,\
+            \ simply contributes no variables of its own."
+        targetNodeId:
+          type: string
+          description: Id of the node whose readable flow variables are wanted. May
+            be a loop node itself (its own condition's point of view) or any other
+            node of the workflow.
+          example: normalize
+        workflow:
+          $ref: "#/components/schemas/ContinuumWorkflowModel"
+          description: "The whole workflow (the content of a `.cwf` file). Not validated\
+            \ against the live node registry: this endpoint only reads the graph shape\
+            \ (nodes, edges, each node's declared input ports) to compute the merge,\
+            \ so it works even while the workflow is still invalid or mid-edit."
+      required:
+      - targetNodeId
+      - workflow
+    FlowVariablesResponse:
+      type: object
+      description: "The flow variables the target node has, and two hints for a picker\
+        \ UI."
+      properties:
+        conflicts:
+          type: array
+          description: "Fan-in conflicts found while merging the target's parents\
+            \ (or, for a loop node target, its external parents); a UI may explain\
+            \ these next to the chosen values above."
+          items:
+            $ref: "#/components/schemas/FlowVariableConflictInfo"
+        onlyBuiltIn:
+          type: boolean
+          description: "True when nothing but the built-in `iteration` is known: every\
+            \ ancestor is either uncached or set nothing."
+          example: false
+        someAncestorNotRun:
+          type: boolean
+          description: "True when a direct or transitive ancestor of the target has\
+            \ no entry at all in `nodeToOutputsMap`, so the variables it may set are\
+            \ unknown and this list could be incomplete."
+          example: false
+        variables:
+          type: array
+          description: "Every variable the target node has, in no particular order."
+          items:
+            $ref: "#/components/schemas/FlowVariableInfo"
+      required:
+      - conflicts
+      - onlyBuiltIn
+      - someAncestorNotRun
+      - variables
+    NodeAvailabilityItem:
+      type: object
+      description: The availability of one node id.
+      properties:
+        nodeId:
+          type: string
+          description: The requested node id.
+          example: org.projectcontinuum.feature.base.analytics.node.TextNormalizerNodeModel
+        status:
+          type: string
+          description: Whether the node is currently available.
+          enum:
+          - LIVE
+          - EXPIRED
+          - UNKNOWN
+      required:
+      - nodeId
+      - status
+    NodeAvailabilityRequest:
+      type: object
+      description: The node ids whose availability is asked for. Duplicates are answered
+        once.
+      properties:
+        nodeIds:
+          type: array
+          description: "Exact node model ids. At most 500 entries; none may be blank,\
+            \ longer than 500 characters, or contain a NUL character. An empty list\
+            \ is allowed and gives an empty answer."
+          items:
+            type: string
+            example: org.projectcontinuum.feature.base.analytics.node.TextNormalizerNodeModel
+            maxLength: 500
+          maxItems: 500
+      required:
+      - nodeIds
+    NodeAvailabilityResponse:
+      type: object
+      description: "The availability of each requested node id, once per distinct\
+        \ id, in the order first requested."
+      properties:
+        nodes:
+          type: array
+          description: One entry per distinct requested id.
+          items:
+            $ref: "#/components/schemas/NodeAvailabilityItem"
+      required:
+      - nodes
     NodeData:
       type: object
       description: "A node type's definition (as registered by its feature worker)\
@@ -2436,6 +3334,7 @@ components:
           - PRE_PROCESSING
           - POST_PROCESSING
           - SKIPPED
+          - NOT_REQUESTED
           example: SUCCESS
         subTitle:
           type:
@@ -2775,6 +3674,49 @@ components:
       - status
       - title
       - type
+    StartPartialWorkflowRequest:
+      type: object
+      description: "A workflow, the node whose result is wanted, and the outputs earlier\
+        \ runs already produced."
+      properties:
+        nodeToOutputsMap:
+          type: object
+          additionalProperties:
+            type: object
+            additionalProperties:
+              $ref: "#/components/schemas/PortData"
+          description: "Outputs of earlier runs to reuse instead of re-running, keyed\
+            \ by node id and then by output port id (the `nodeToOutputMap` of `GET\
+            \ /api/v1/workflow-runs/{workflowId}`). Empty or omitted is accepted:\
+            \ all ancestors then run with the target. A cached node is only accepted\
+            \ when every node it reads from is cached too, with a reusable result\
+            \ on the port it reads and none of them runs again in the same request,\
+            \ e.g. a loop the target needs that cannot be reused whole or a node a\
+            \ running node needs another port of (otherwise the request is rejected\
+            \ with 400); ancestors with no entry at all run. Every table output must\
+            \ carry its location `{remote}<workflowId>/<nodeId>/<executionFolder>/output.<port>.parquet`\
+            \ with a `<workflowId>` of one of the caller's own runs, a `<nodeId>`\
+            \ equal to the key it is sent under and a `<port>` equal to its port id;\
+            \ flow variables go on the `$variable` port as an object; failed results\
+            \ (`$error` or status `FAILED`) are not accepted. The target and everything\
+            \ downstream of it must have no output."
+        targetNodeId:
+          type: string
+          description: "Id of the node whose result is wanted. Ancestors with a reusable\
+            \ cached result (and the source ports needed) are reused; ancestors without\
+            \ one run in the same run, in dependency order. An ancestor loop is reused\
+            \ as a whole when every node inside it is cached (an entry for the loop\
+            \ node itself is optional) (and what it reads stays cached), otherwise\
+            \ it runs again as a whole. Every other node ends `NOT_REQUESTED`. A node\
+            \ inside a loop makes the whole loop the target."
+          example: normalize
+        workflow:
+          $ref: "#/components/schemas/ContinuumWorkflowModel"
+          description: The whole workflow (the content of a `.cwf` file). Validated
+            exactly like `POST /api/v1/workflow`.
+      required:
+      - targetNodeId
+      - workflow
     StartWorkflowResponse:
       type: object
       description: The started run.
@@ -3034,7 +3976,9 @@ components:
           example: 6b1f0e4e-8f4a-4d8c-9d61-3c2b7f1a9e10
         workflowType:
           type: string
-          description: Temporal workflow type. Always `IContinuumWorkflow` today.
+          description: "Temporal workflow type: `IContinuumWorkflow` for a run started\
+            \ by `POST /api/v1/workflow` or by a schedule, `IPartialWorkflow` for\
+            \ a run started by `POST /api/v1/workflow/partial`."
           example: IContinuumWorkflow
         workflowUri:
           type: string
@@ -3064,9 +4008,11 @@ components:
             description: "Outputs per node: node id → port id → output."
           description: "Outputs per node: node id → port id → output. A port produced\
             \ by the node points to its Parquet file (`{remote}<workflowId>/<nodeId>/<executionFolder>/output.<port>.parquet`,\
-            \ under the run's `workflowId`, in the execution folder of the attempt\
-            \ that produced it); a node that failed has the port `$error` with the\
-            \ message."
+            \ under the `workflowId` of the run that produced it, in the execution\
+            \ folder of the attempt that produced it). A node that a partial run reused\
+            \ keeps the file of the earlier run, so its `<workflowId>` is that run's\
+            \ id and not the id of this run. A node that failed has the port `$error`\
+            \ with the message."
           example:
             normalize:
               data:
@@ -3142,7 +4088,9 @@ components:
           example: 6b1f0e4e-8f4a-4d8c-9d61-3c2b7f1a9e10
         workflowType:
           type: string
-          description: Temporal workflow type. Always `IContinuumWorkflow` today.
+          description: "Temporal workflow type: `IContinuumWorkflow` for a run started\
+            \ by `POST /api/v1/workflow` or by a schedule, `IPartialWorkflow` for\
+            \ a run started by `POST /api/v1/workflow/partial`."
           example: IContinuumWorkflow
         workflowUri:
           type: string

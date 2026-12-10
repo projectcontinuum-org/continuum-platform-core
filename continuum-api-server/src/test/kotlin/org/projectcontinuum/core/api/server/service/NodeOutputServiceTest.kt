@@ -54,13 +54,17 @@ class NodeOutputServiceTest {
   )
 
   /** The reference a current worker stores for `node-1` / `output` of the test run. */
-  private val currentReference = "{remote}$workflowId/node-1/$executionFolder/output.output.parquet"
-
-  /** A run owned by [ownedBy] in [status] whose record stores [reference] for `node-1` / `output`. */
-  private fun run(ownedBy: String = "alice", status: String = "FINISHED", reference: Any? = currentReference) =
+  /** A run row whose record stores [reference] for `node-1` / `output`. */
+  private fun run(
+    workflowId: String = this.workflowId,
+    workflowType: String = "IContinuumWorkflow",
+    ownedBy: String = "alice",
+    status: String = "FINISHED",
+    reference: Any? = "{remote}$workflowId/node-1/$executionFolder/output.output.parquet"
+  ) =
     WorkflowRunEntity(
       workflowId = workflowId,
-      workflowType = "ContinuumWorkflow",
+      workflowType = workflowType,
       ownedBy = ownedBy,
       workflowUri = URI.create("file:///workflows/test.cwf"),
       status = status,
@@ -72,7 +76,9 @@ class NodeOutputServiceTest {
 
   /** Makes [run] the row the owner lookup returns for alice. */
   private fun givenAliceOwns(run: WorkflowRunEntity) {
-    whenever(methodCall = workflowRunRepository.findByWorkflowIdAndOwnedBy(workflowId = workflowId, ownedBy = "alice")).thenReturn(run)
+    whenever(
+      methodCall = workflowRunRepository.findByWorkflowIdAndOwnedBy(workflowId = workflowId, ownedBy = "alice")
+    ).thenReturn(run)
   }
 
   /** Lets any repository read return an empty page. */
@@ -216,6 +222,83 @@ class NodeOutputServiceTest {
 
     // Then it is not found and nothing is read
     assertThrows<ResourceNotFoundException> { readOutput(ownedBy = "alice", workflowId = workflowId) }
+    verifyNothingWasRead()
+    verify(
+      mock = workflowRunRepository,
+      mode = never()
+    ).findByWorkflowIdAndOwnedBy(workflowId = "other-run", ownedBy = "alice")
+  }
+
+  @Test
+  fun `a partial run can read a reused output through its same-owner producer run`() {
+    val producerWorkflowId = "producer-run"
+    givenAliceOwns(
+      run(
+        workflowType = WorkflowService.PARTIAL_WORKFLOW_TYPE,
+        status = "RUNNING",
+        reference = "{remote}$producerWorkflowId/node-1/$executionFolder/output.output.parquet"
+      )
+    )
+    whenever(
+      methodCall = workflowRunRepository.findByWorkflowIdAndOwnedBy(
+        workflowId = producerWorkflowId,
+        ownedBy = "alice"
+      )
+    ).thenReturn(run(workflowId = producerWorkflowId, status = "FINISHED", reference = null))
+    givenAnyReadSucceeds()
+
+    readOutput(ownedBy = "alice", workflowId = workflowId)
+
+    verify(mock = workflowRunRepository).findByWorkflowIdAndOwnedBy(
+      workflowId = producerWorkflowId,
+      ownedBy = "alice"
+    )
+    verify(mock = nodeOutputRepository).getOutput(
+      workflowId = producerWorkflowId,
+      nodeId = "node-1",
+      outputId = "output",
+      page = 0,
+      pageSize = 10,
+      cacheable = true,
+      executionFolder = executionFolder
+    )
+  }
+
+  @Test
+  fun `a missing or foreign producer run is indistinguishable and is never read`() {
+    val missingProducerId = "missing-producer"
+    val foreignProducerId = "foreign-producer"
+    whenever(
+      methodCall = workflowRunRepository.findByWorkflowIdAndOwnedBy(
+        workflowId = any(),
+        ownedBy = any()
+      )
+    ).thenReturn(null)
+    whenever(
+      methodCall = workflowRunRepository.findByWorkflowIdAndOwnedBy(
+        workflowId = workflowId,
+        ownedBy = "alice"
+      )
+    ).thenReturn(
+      run(
+        workflowType = WorkflowService.PARTIAL_WORKFLOW_TYPE,
+        reference = "{remote}$missingProducerId/node-1/$executionFolder/output.output.parquet"
+      ),
+      run(
+        workflowType = WorkflowService.PARTIAL_WORKFLOW_TYPE,
+        reference = "{remote}$foreignProducerId/node-1/$executionFolder/output.output.parquet"
+      )
+    )
+
+    val missing = assertThrows<ResourceNotFoundException> {
+      readOutput(ownedBy = "alice", workflowId = workflowId)
+    }
+    val foreign = assertThrows<ResourceNotFoundException> {
+      readOutput(ownedBy = "alice", workflowId = workflowId)
+    }
+
+    assertEquals(expected = "Node output not found", actual = missing.message)
+    assertEquals(expected = missing.message, actual = foreign.message)
     verifyNothingWasRead()
   }
 

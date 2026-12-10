@@ -85,12 +85,14 @@ class ApiExceptionHandler : ResponseEntityExceptionHandler() {
 
   /**
    * A request body Spring could not read as the expected JSON (malformed JSON, or JSON of the wrong shape, such as an
-   * object where task-queues expects an array of strings, or a missing body). Only the four body endpoints (start,
-   * validate, schedule create, task-queues) read a body, so only they can raise it.
+   * object where task-queues expects an array of strings, or a missing body). Only the endpoints that take a JSON
+   * body (start, validate, partial start, schedule create, task-queues) read one, so only they can raise it.
    *
-   * Every api-server endpoint that takes a body documents its 400 as `WorkflowValidationProblem`, which requires
-   * `errors` and `warnings`. Spring's own problem has neither, so a generated client that reads `errors` would fail
-   * on it. This keeps Spring's status, title and fixed detail ("Failed to read request"), which never contains any
+   * Every api-server endpoint that takes a body documents the 400 of an unreadable body as `WorkflowValidationProblem`,
+   * which requires `errors` and `warnings` (the node availability endpoint declares the base `ProblemDetail` instead,
+   * because most of its 400s are plain problems, but its unreadable bodies get the same fields). Spring's own problem
+   * has neither, so a generated client that reads `errors` would fail on it. This keeps Spring's status, title and
+   * fixed detail ("Failed to read request"), which never contains any
    * part of the body, and adds `errors` with one entry holding that detail and an empty `warnings`, so every refused
    * body has one shape.
    *

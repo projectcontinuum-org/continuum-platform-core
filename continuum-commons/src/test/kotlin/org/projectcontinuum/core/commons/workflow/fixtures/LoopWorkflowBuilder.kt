@@ -1,4 +1,4 @@
-package org.projectcontinuum.core.orchestration.workflow.fixtures
+package org.projectcontinuum.core.commons.workflow.fixtures
 
 import org.projectcontinuum.core.commons.model.ContinuumWorkflowModel
 import org.projectcontinuum.core.commons.model.WORKFLOW_SUPPORTED_VERSION_MAX

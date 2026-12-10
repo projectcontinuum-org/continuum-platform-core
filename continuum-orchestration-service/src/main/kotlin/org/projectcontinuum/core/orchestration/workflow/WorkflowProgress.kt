@@ -7,8 +7,9 @@ import org.projectcontinuum.core.commons.model.PortData
 /**
  * The run's progress percentage, for [WorkflowStatusReporter]. Pure.
  *
- * Progress is the share of nodes that are done: succeeded, failed or skipped. Skipped nodes count because they will
- * never run, so a run with skipped nodes still ends at 100%. Loop nodes are not counted: a loop is a box
+ * Progress is the share of nodes that are done: succeeded, failed, skipped or not requested. Skipped and not-requested
+ * nodes count because they will never run, so a run with such nodes (a partial run leaves most of the workflow not
+ * requested) still ends at 100%. Loop nodes are not counted: a loop is a box
  * around its members and has no activity of its own. A workflow without countable nodes is at 100%.
  */
 internal object WorkflowProgress {
@@ -23,10 +24,15 @@ internal object WorkflowProgress {
     val doneNodeCount = countedNodes.count { node ->
       nodeToOutputsMap.containsKey(node.id) ||
         nodeErrorsMap.containsKey(node.id) ||
-        node.data.status == ContinuumWorkflowModel.NodeStatus.SKIPPED
+        isSettledWithoutRunning(node = node)
     }
     return (doneNodeCount * 100) / countedNodes.size
   }
+
+  /** True for a node that will never run in this run, so it is as good as done: skipped or not requested. */
+  private fun isSettledWithoutRunning(node: ContinuumWorkflowModel.Node): Boolean =
+    node.data.status == ContinuumWorkflowModel.NodeStatus.SKIPPED ||
+      node.data.status == ContinuumWorkflowModel.NodeStatus.NOT_REQUESTED
 }
 
 /**

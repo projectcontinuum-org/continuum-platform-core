@@ -32,7 +32,7 @@ class LoopNodeDescriptorTest {
   fun `the defaults are the contract values`() {
     assertEquals(
       mapOf(
-        "condition" to "vars[\"hasMore\"] == true",
+        "condition" to "vars[\"iteration\"] < 5",
         "maxIterations" to 50,
         "onLimit" to "fail",
         "onNonBooleanResult" to "fail",

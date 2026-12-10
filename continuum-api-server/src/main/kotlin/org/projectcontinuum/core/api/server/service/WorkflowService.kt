@@ -1,28 +1,21 @@
 package org.projectcontinuum.core.api.server.service
 
 import org.projectcontinuum.core.api.server.exception.WorkflowValidationException
+import org.projectcontinuum.core.api.server.model.StartPartialWorkflowRequest
 import org.projectcontinuum.core.api.server.model.StartWorkflowResponse
 import org.projectcontinuum.core.api.server.model.WorkflowValidationResponse
 import org.projectcontinuum.core.api.server.repository.jpa.WorkflowRunRepository
-import org.projectcontinuum.core.api.server.entity.jpa.WorkflowRunEntity
-import org.projectcontinuum.core.commons.constant.TaskQueues
 import org.projectcontinuum.core.commons.model.ContinuumWorkflowModel
-import org.projectcontinuum.core.commons.model.ExecutionStatus
 import org.projectcontinuum.core.commons.validation.WorkflowIssue
 import org.projectcontinuum.core.commons.validation.WorkflowValidationResult
 import org.projectcontinuum.core.commons.workflow.IContinuumWorkflow
+import org.projectcontinuum.core.commons.workflow.IPartialWorkflow
 import io.temporal.api.common.v1.WorkflowExecution
 import io.temporal.client.WorkflowClient
 import io.temporal.client.WorkflowNotFoundException
-import io.temporal.client.WorkflowOptions
-import io.temporal.common.SearchAttributes
-import org.projectcontinuum.core.api.server.model.WorkflowRunData
-import org.projectcontinuum.core.commons.context.ContinuumOwnerContext
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Service
-import java.net.URI
 import java.time.Instant
-import java.util.UUID
 
 @Service
 class WorkflowService(
@@ -33,12 +26,25 @@ class WorkflowService(
 ) {
 
   private val workflowRunValidator = WorkflowRunValidator(nodeExplorerService)
+  private val runStarter = WorkflowRunStarter(
+    workflowClient = workflowClient,
+    workflowRunRepository = workflowRunRepository
+  )
+  private val partialRunRequestChecker = PartialRunRequestChecker()
+  private val cachedOutputLocationChecker = CachedOutputLocationChecker(
+    runOwnership = RunOwnershipLookup { workflowId, ownedBy ->
+      workflowRunRepository.existsByWorkflowIdAndOwnedBy(workflowId = workflowId, ownedBy = ownedBy)
+    }
+  )
 
   companion object {
     private val LOGGER = LoggerFactory.getLogger(WorkflowService::class.java)
 
     /** How long a run gets to handle its stop signal before Temporal stops it. */
     const val STOP_SIGNAL_GRACE_PERIOD_MS = 5000L
+
+    /** The Temporal type name of a partial run, stored as the run row's `workflowType`. */
+    const val PARTIAL_WORKFLOW_TYPE = "IPartialWorkflow"
   }
 
   fun startWorkflow(
@@ -47,7 +53,7 @@ class WorkflowService(
   ): StartWorkflowResponse {
 
     // An invalid graph or node properties (checked against the registry) are a 400, before any row or Temporal workflow exists.
-    val warnings = requireValidWorkflow(continuumWorkflowModel)
+    val warnings = requireValidWorkflow(workflow = continuumWorkflowModel)
     if (warnings.isNotEmpty()) {
       LOGGER.info(
         "Starting workflow '{}' with {} validation warning(s): {}",
@@ -57,57 +63,72 @@ class WorkflowService(
       )
     }
 
-    val workflowId = UUID.randomUUID().toString()
-
-    val continuumWorkflow = workflowClient.newWorkflowStub(
-      IContinuumWorkflow::class.java,
-      WorkflowOptions.newBuilder()
-        .setWorkflowId(workflowId)
-        .setTaskQueue(TaskQueues.WORKFLOW_TASK_QUEUE)
-        .setTypedSearchAttributes(
-          SearchAttributes.newBuilder()
-            .set(IContinuumWorkflow.WORKFLOW_FILE_PATH, continuumWorkflowModel.name)
-            .set(IContinuumWorkflow.WORKFLOW_STATUS, ExecutionStatus.UNKNOWN.value)
-            .build()
-        )
-        .build()
+    // Record the run and start it (shared with the partial start)
+    val workflowId = runStarter.start(
+      stubType = IContinuumWorkflow::class.java,
+      workflowType = IContinuumWorkflow::class.simpleName!!,
+      workflow = continuumWorkflowModel,
+      ownedBy = ownedBy,
+      seededOutputs = emptyMap(),
+      launch = { stub -> WorkflowClient.start(stub::start, continuumWorkflowModel) }
     )
 
-    // Save workflow run to database before starting Temporal execution, so the owner row exists before the first
-    // event reaches the message-bridge. It is inserted here and not after the start: once the workflow is running
-    // the bridge may already have upserted newer status/outputs, and a later save() would overwrite them.
-    workflowRunRepository.save(
-      WorkflowRunEntity(
-        workflowId = workflowId,
-        workflowType = IContinuumWorkflow::class.simpleName!!,
-        ownedBy = ownedBy,
-        workflowUri = URI.create(continuumWorkflowModel.name),
-        progressPercentage = 0,
-        status = "PENDING",
-        data = WorkflowRunData(
-          workflowSnapshot = continuumWorkflowModel,
-          nodeToOutputMap = emptyMap()
-        )
-      )
-    )
+    return StartWorkflowResponse(workflowId = workflowId, warnings = warnings)
+  }
 
-    // Set the owner context so ContinuumContextPropagator carries it into Temporal headers
-    ContinuumOwnerContext.set(ownedBy)
-    val workflowExecution: WorkflowExecution = try {
-      WorkflowClient.start(
-        continuumWorkflow::start,
-        continuumWorkflowModel
-      )
-    } catch (e: Exception) {
-      // The workflow never started, so the PENDING row would be an orphan that no event will ever update.
-      runCatching { workflowRunRepository.deleteById(workflowId) }
-        .onFailure { LOGGER.warn("Could not remove the run row of workflow $workflowId after a failed start", it) }
-      throw e
-    } finally {
-      ContinuumOwnerContext.clear()
+  /**
+   * Starts a [IPartialWorkflow] run: only the target node and the ancestors without a cached output execute.
+   *
+   * Everything is checked before a run row or a Temporal call exists, in this order, and the first failing stage
+   * answers with a 400 listing all its problems: (1) the whole workflow, exactly as a start checks it; (2) the shared
+   * partial-run rules (unknown target or cached id, cached entry without a reusable result, target or downstream
+   * already has output, a cached node whose upstream node is not cached or runs again, loop rules; ancestors without
+   * a cached result and nothing cached below them are not an error, they run); (3) the cached outputs themselves
+   * (the locations must be the caller's own runs). The orchestration worker repeats (2) as a second defence.
+   *
+   * @param request the workflow, the target and the cached outputs
+   * @param ownedBy the caller; owns the run and decides which cached locations are acceptable
+   * @return the new run's workflow id and the warnings of the workflow check
+   * @throws WorkflowValidationException (HTTP 400) when any stage fails
+   */
+  fun startPartialWorkflow(
+    request: StartPartialWorkflowRequest,
+    ownedBy: String
+  ): StartWorkflowResponse {
+    // Stage 1: the workflow must be runnable on its own
+    val warnings = requireValidWorkflow(workflow = request.workflow)
+
+    // Stage 2: the shared partial rules
+    val ruleIssues = partialRunRequestChecker.check(
+      workflow = request.workflow,
+      nodeToOutputsMap = request.nodeToOutputsMap,
+      targetNodeId = request.targetNodeId
+    )
+    if (ruleIssues.isNotEmpty()) {
+      throw WorkflowValidationException(errors = ruleIssues, warnings = warnings)
     }
 
-    return StartWorkflowResponse(workflowId = workflowExecution.workflowId, warnings = warnings)
+    // Stage 3: the cached outputs must be the caller's own (tenant check)
+    val outputIssues = cachedOutputLocationChecker.check(
+      nodeToOutputsMap = request.nodeToOutputsMap,
+      ownedBy = ownedBy
+    )
+    if (outputIssues.isNotEmpty()) {
+      throw WorkflowValidationException(errors = outputIssues, warnings = warnings)
+    }
+
+    // Record the run (with the reused outputs already on it) and start it
+    val workflowId = runStarter.start(
+      stubType = IPartialWorkflow::class.java,
+      workflowType = PARTIAL_WORKFLOW_TYPE,
+      workflow = request.workflow,
+      ownedBy = ownedBy,
+      seededOutputs = request.nodeToOutputsMap,
+      launch = { stub ->
+        WorkflowClient.start(stub::runPartial, request.workflow, request.nodeToOutputsMap, request.targetNodeId)
+      }
+    )
+    return StartWorkflowResponse(workflowId = workflowId, warnings = warnings)
   }
 
   /**
