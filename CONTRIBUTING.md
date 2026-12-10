@@ -49,3 +49,5 @@ Renovate opens grouped dependency update PRs every Monday (settings in `renovate
 ## Other Continuum repositories
 
 Project Continuum is split across several repositories. If your change belongs elsewhere, see the [organization overview](https://github.com/projectcontinuum-org) and the [documentation](https://docs.projectcontinuum.org).
+
+<!-- temporary: verifies that required CI checks are skipped for docs-only pull requests -->
