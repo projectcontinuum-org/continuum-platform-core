@@ -5,21 +5,10 @@ name: OpenAPI Spec Check
 # the committed one) and lints the committed specs. To update a spec after an intended API change:
 #   ./gradlew :<module>:generateOpenApiSpec   (also run by `./gradlew build`)
 # then review and commit the diff in docs/api/.
+# The workflow always starts on a pull request because the `main` ruleset requires both checks; they run only when the
+# pull request changes a file the pattern below matches, otherwise the jobs are skipped (= passing).
 on:
   pull_request:
-    paths:
-      - 'continuum-api-server/**'
-      - 'continuum-cluster-manager/**'
-      - 'continuum-credentials-server/**'
-      - 'continuum-commons/**'
-      - 'continuum-loop-condition/**'
-      - 'docs/api/**'
-      - 'redocly.yaml'
-      - 'gradle/**'
-      - 'settings.gradle.kts'
-      - 'build.gradle.kts'
-      - 'gradle.properties'
-      - '.github/workflows/openapi-spec-check.yml'
   push:
     branches: [main]
     paths:
@@ -38,8 +27,19 @@ permissions:
   contents: read
 
 jobs:
+  changes:
+    name: Detect changed paths
+    permissions:
+      contents: read
+      pull-requests: read
+    uses: ./.github/workflows/changed-paths.yml
+    with:
+      pattern: '^(continuum-(api-server|cluster-manager|credentials-server|commons|loop-condition)/|docs/api/|redocly\.yaml$|gradle/|settings\.gradle\.kts$|build\.gradle\.kts$|gradle\.properties$|\.github/workflows/(openapi-spec-check|changed-paths)\.yml$)'
+
   drift:
     name: Generated specs match docs/api
+    needs: changes
+    if: needs.changes.outputs.relevant == 'true'
     runs-on: ubuntu-latest
     steps:
       # LFS: the API server refuses to start when its bundled DuckDB httpfs extension is an LFS pointer file.
@@ -100,6 +100,8 @@ jobs:
 
   lint:
     name: Lint committed specs (Redocly)
+    needs: changes
+    if: needs.changes.outputs.relevant == 'true'
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository

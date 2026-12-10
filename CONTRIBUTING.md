@@ -42,6 +42,10 @@ To run the full stack locally, use [continuum-local-setup](https://github.com/pr
 4. Write a clear commit message and pull request description: a short imperative summary line (for example "Fix retry config validation"), followed by the reason for the change.
 5. Open the pull request against `main` and respond to review feedback. A maintainer will merge it once it is approved and CI passes.
 
+## Dependency updates
+
+Renovate opens grouped dependency update PRs every Monday (settings in `renovate.json` and the org-wide preset in `projectcontinuum-org/.github`). Review them like any other PR. Minor and major updates of Spring Boot, springdoc, swagger-core, protobuf, cel-java, Detekt and Kotlin are held back until someone ticks them in the Dependency Dashboard issue, because their versions must match (see `gradle/libs.versions.toml`). A PR that adds a dependency with a high or critical known vulnerability fails the Dependency Review check.
+
 ## Other Continuum repositories
 
 Project Continuum is split across several repositories. If your change belongs elsewhere, see the [organization overview](https://github.com/projectcontinuum-org) and the [documentation](https://docs.projectcontinuum.org).

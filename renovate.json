@@ -1,0 +1,28 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "extends": ["github>projectcontinuum-org/.github"],
+  "packageRules": [
+    {
+      "description": "Spring Boot, springdoc and swagger-core move together (see gradle/libs.versions.toml); a minor or major step is a deliberate, tested bump, requested from the Dependency Dashboard",
+      "matchPackageNames": [
+        "/^org\\.springframework\\.boot/",
+        "/^org\\.springdoc:/",
+        "/^io\\.swagger\\.core\\.v3:/"
+      ],
+      "matchUpdateTypes": ["minor", "major"],
+      "dependencyDashboardApproval": true
+    },
+    {
+      "description": "protobuf and cel-java must stay on matching lines (see gradle/libs.versions.toml)",
+      "matchPackageNames": ["/^com\\.google\\.protobuf:/", "/^dev\\.cel:/"],
+      "matchUpdateTypes": ["minor", "major"],
+      "dependencyDashboardApproval": true
+    },
+    {
+      "description": "Detekt 1.23.8 is built against the Kotlin 2.0.21 compiler pinned in the root build.gradle.kts; Kotlin and Detekt minor or major steps need that pin reviewed",
+      "matchPackageNames": ["/^io\\.gitlab\\.arturbosch\\.detekt/", "/^org\\.jetbrains\\.kotlin/"],
+      "matchUpdateTypes": ["minor", "major"],
+      "dependencyDashboardApproval": true
+    }
+  ]
+}

@@ -1,0 +1,28 @@
+name: Dependency Review
+
+# Fails a pull request that adds or upgrades to a dependency with a known high or critical vulnerability.
+# It compares the dependency graph of the pull request with main, so it waits for dependency-submission.yml to submit
+# the Gradle graph of the pull request (up to 10 minutes). Pull requests from forks are not reviewed because they cannot
+# submit a graph.
+on:
+  pull_request:
+
+concurrency:
+  group: dependency-review-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  dependency-review:
+    name: Dependency review
+    if: github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    steps:
+      - name: Dependency review
+        uses: actions/dependency-review-action@v4
+        with:
+          fail-on-severity: high
+          retry-on-snapshot-warnings: true
+          retry-on-snapshot-warnings-timeout: 600
