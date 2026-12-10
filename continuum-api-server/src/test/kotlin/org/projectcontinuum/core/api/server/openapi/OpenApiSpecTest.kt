@@ -327,6 +327,58 @@ class OpenApiSpecTest : FullContextWithoutExternalSystems() {
   }
 
   @Test
+  fun `node availability operation documents its limits, statuses and both kinds of 400`() {
+    // Given the generated public contract for the batch availability route.
+    val spec = fetchJson(path = "/v3/api-docs/public")
+    val operation = spec.path("paths").path("/api/v1/node-explorer/nodes/availability").path("post")
+    val schemas = spec.path("components").path("schemas")
+
+    // When the operation id and the request and response schemas are inspected.
+    assertFalse(operation.isMissingNode, "The availability route must be public")
+    assertEquals("getNodeAvailability", operation.path("operationId").asString(""))
+    assertEquals(
+      "#/components/schemas/NodeAvailabilityRequest",
+      operation.path("requestBody").path("content").path("application/json").path("schema").path("\$ref").asString("")
+    )
+    assertEquals(
+      "#/components/schemas/NodeAvailabilityResponse",
+      operation.path("responses").path("200").path("content").path("application/json")
+        .path("schema").path("\$ref").asString("")
+    )
+
+    // Then the request bounds the list and every id, so a client can validate before sending.
+    val nodeIds = schemas.path("NodeAvailabilityRequest").path("properties").path("nodeIds")
+    assertEquals(500, nodeIds.path("maxItems").asInt(0), "The list of ids must be limited to 500 entries")
+    assertEquals(500, nodeIds.path("items").path("maxLength").asInt(0), "Each id must be limited to 500 characters")
+
+    // And the status is a closed enum with the three documented values.
+    val statusValues = schemas.path("NodeAvailabilityItem").path("properties").path("status").path("enum")
+      .map(transform = { value -> value.asString("") })
+    assertEquals(listOf("LIVE", "EXPIRED", "UNKNOWN"), statusValues)
+
+    // And the 400 is documented with the plain problem schema that every 400 body of this route satisfies, so the
+    // limit, blank-id and over-long-id answers (which carry no errors or warnings) are not declared as the
+    // refused-body shape that requires them.
+    val badRequest = operation.path("responses").path("400").path("content").path("application/problem+json")
+    assertEquals("#/components/schemas/ProblemDetail", badRequest.path("schema").path("\$ref").asString(""))
+    val plainProblem = badRequest.path("examples").path("blankNodeId").path("value")
+    assertFalse(plainProblem.isMissingNode, "The plain 400 must have an example")
+    assertFalse(plainProblem.has("errors"), "The plain 400 example must not carry errors")
+    assertFalse(plainProblem.has("warnings"), "The plain 400 example must not carry warnings")
+    val problemRequired = schemas.path("ProblemDetail").path("required").map(transform = { field -> field.asString("") })
+    assertFalse("errors" in problemRequired, "ProblemDetail must not require errors")
+    assertFalse("warnings" in problemRequired, "ProblemDetail must not require warnings")
+
+    // And the 400 description says which cases carry which shape.
+    val description = operation.path("responses").path("400").path("description").asString("")
+    assertTrue(description.contains("`ProblemDetail`"), "The 400 description must name the plain shape: $description")
+    assertTrue(
+      description.contains("`WorkflowValidationProblem`"),
+      "The 400 description must name the refused-body shape: $description"
+    )
+  }
+
+  @Test
   fun `the spec has real metadata`() {
     val info = fetchJson("/v3/api-docs/public").path("info")
     assertNotEquals("OpenAPI definition", info.path("title").asString(""))

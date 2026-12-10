@@ -5,6 +5,8 @@ import org.junit.jupiter.api.BeforeAll
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.projectcontinuum.core.api.server.entity.NodeTreeEntryType
+import org.projectcontinuum.core.api.server.model.NodeAvailabilityStatus
+import org.projectcontinuum.core.api.server.service.NodeAvailabilityService
 import org.testcontainers.containers.PostgreSQLContainer
 import org.testcontainers.junit.jupiter.Container
 import org.testcontainers.junit.jupiter.Testcontainers
@@ -48,6 +50,44 @@ class NodeTreeEntryRepositoryVisibilityPostgresTest {
 
     // Then only the live row is live, and the unknown id has no row
     assertEquals(expected = mapOf("node.live" to true, "node.expired" to false, "node.legacy" to false), actual = rows)
+  }
+
+  @Test
+  fun `an id registered in two places is live when any of its rows is live, whichever was written first`() {
+    // Given ids registered in two places each (the registry is unique per node id and parent, so one id can have
+    // several rows): one whose live row was written first, one whose expired row was written first, and one whose
+    // rows have both expired
+    val category = fixture.insertCategory(name = "Analytics")
+    fixture.insertNode(nodeId = "node.liveFirst", parentId = category, expiresAt = future)
+    fixture.insertNode(nodeId = "node.liveFirst", parentId = null, expiresAt = past)
+    fixture.insertNode(nodeId = "node.expiredFirst", parentId = category, expiresAt = past)
+    fixture.insertNode(nodeId = "node.expiredFirst", parentId = null, expiresAt = future)
+    fixture.insertNode(nodeId = "node.bothExpired", parentId = category, expiresAt = past)
+    fixture.insertNode(nodeId = "node.bothExpired", parentId = null, expiresAt = null)
+    val nodeIds = listOf("node.liveFirst", "node.expiredFirst", "node.bothExpired")
+
+    // When availability is read through the real query and the service rule on top of it
+    val rowsById = fixture.repository.findAvailabilityByNodeIdIn(nodeIds = nodeIds)
+      .groupBy(keySelector = { it.nodeId }, valueTransform = { it.live })
+    val statusById = NodeAvailabilityService(repository = fixture.repository)
+      .getAvailability(nodeIds = nodeIds)
+      .nodes
+      .associate { it.nodeId to it.status }
+
+    // Then the query returns both rows of every id, one live and one expired where the id has a live registration
+    assertEquals(expected = listOf(true, false), actual = rowsById.getValue(key = "node.liveFirst").sortedDescending())
+    assertEquals(expected = listOf(true, false), actual = rowsById.getValue(key = "node.expiredFirst").sortedDescending())
+    assertEquals(expected = listOf(false, false), actual = rowsById.getValue(key = "node.bothExpired"))
+
+    // And a live row wins over an expired one, while an id with no live row is EXPIRED
+    assertEquals(
+      expected = mapOf(
+        "node.liveFirst" to NodeAvailabilityStatus.LIVE,
+        "node.expiredFirst" to NodeAvailabilityStatus.LIVE,
+        "node.bothExpired" to NodeAvailabilityStatus.EXPIRED
+      ),
+      actual = statusById
+    )
   }
 
   // --- listing -------------------------------------------------------------------------------------------------

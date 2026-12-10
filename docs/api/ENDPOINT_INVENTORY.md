@@ -431,9 +431,13 @@ and any other Temporal failure to 500. A delete that fails in Temporal keeps the
   first-requested order. `status` is the enum `LIVE` (a registration exists and `expires_at` is in the future by the
   database clock, the palette's rule `NodeTreeVisibility.LIVE_NODE`), `EXPIRED` (a registration exists but `expires_at`
   is null or past) or `UNKNOWN` (no registration). Not user-scoped; read-only, idempotent, not cached.
-- **400** a body that is not an object with a string array (title "Bad Request"), a NUL in an id (title "Invalid request
-  body", `pointer` names the position), more than 500 ids, or a blank or over-long id (title
-  "Bad Request", `detail` names the index).
+- **400** has two body shapes, and the spec documents it as `ProblemDetail`, which both satisfy. A plain problem (title
+  "Bad Request", no `errors` or `warnings`, `detail` names the problem and the index) answers more than 500 ids (counted
+  before duplicates are removed), a blank id or an id longer than 500 characters. The api-server's refused-body problem
+  (`WorkflowValidationProblem` shape: one `errors` entry with the text of `detail`, empty `warnings`) answers a body that
+  is not an object with a `nodeIds` string array, including `[null]`, `{"nodeIds": null}` and `{}` (title "Bad Request",
+  detail "Failed to read request"), a NUL in an id (title "Invalid request body", `pointer` such as `/nodeIds/0`), and an
+  undecodable body or an unknown charset (title "Invalid request body", no `pointer`).
 - **Implementation.** `NodeAvailabilityService` runs one query for all ids (`findAvailabilityByNodeIdIn`), no per-id
   lookups.
 

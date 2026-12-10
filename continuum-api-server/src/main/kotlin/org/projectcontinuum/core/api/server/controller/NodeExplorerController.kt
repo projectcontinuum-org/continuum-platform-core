@@ -66,6 +66,28 @@ class NodeExplorerController(
 }"""
         private const val NODE_DEFINITION_NOT_FOUND =
             """{"type":"about:blank","title":"Not Found","status":404,"detail":"No definition registered for this node","instance":"/api/v1/node-explorer/nodes/org.example.UnknownNodeModel"}"""
+
+        /**
+         * The availability endpoint has two kinds of 400 body. The limit, blank-id and over-long-id checks throw
+         * `InvalidRequestException`, which is a plain problem without `errors` or `warnings`. A body that cannot be
+         * read or that holds a NUL character is refused earlier, and that refusal always carries `errors` (one entry)
+         * and an empty `warnings`. Every such body is also a valid `ProblemDetail`, which is why that is the
+         * response schema and the extra fields are described here instead of declared.
+         */
+        private const val NODE_AVAILABILITY_BAD_REQUEST_DESCRIPTION =
+            "The request is refused, with one of two body shapes. " +
+                "A plain problem (`ProblemDetail`: title `Bad Request`, no `errors` or `warnings`; `detail` names the problem " +
+                "and the index of the offending id) answers a list of more than 500 ids (counted before duplicates are " +
+                "removed), a blank id, or an id longer than 500 characters. " +
+                "A refused-body problem (the `WorkflowValidationProblem` shape: the same fields plus `errors` with one entry " +
+                "holding the text of `detail`, and an empty `warnings`; it is the same on every api-server endpoint that takes " +
+                "a body) answers a body that is not a JSON object with a `nodeIds` array of strings (title `Bad Request`, " +
+                "detail `Failed to read request`), a node id that contains a NUL character (title `Invalid request body`, " +
+                "`pointer` names the id, for example `/nodeIds/0`), and a body that cannot be decoded with the charset its " +
+                "`Content-Type` declares or whose `Content-Type` names an unknown charset (title `Invalid request body`, " +
+                "no `pointer`). Both shapes are valid `ProblemDetail` bodies, the schema documented here."
+        private const val NODE_AVAILABILITY_BLANK_ID_PROBLEM =
+            """{"type":"about:blank","title":"Bad Request","status":400,"detail":"Node id at index 1 must not be blank","instance":"/api/v1/node-explorer/nodes/availability"}"""
     }
 
     @GetMapping("/children")
@@ -141,7 +163,7 @@ Returns the complete definition registered for the exact node id, including its 
 JSONForms UI schema, input and output ports, and display metadata. This lookup is not affected by palette expiry:
 registrations remain available by exact id while their rows are retained, even when a worker is restarting and the
 palette no longer lists its nodes. It is not user-scoped and has no side effects. A short registry cache may delay a
-new registration from appearing."""
+changed definition of an already-registered node from appearing; a node registered for the first time is found at once."""
     )
     @ApiResponse(
         responseCode = "200",
@@ -235,8 +257,16 @@ Read-only and idempotent; not cached, so a re-registered node is `LIVE` on the n
     )
     @ApiResponse(
         responseCode = "400",
-        description = "The body is not a JSON object with a `nodeIds` array of strings (title `Bad Request`, detail `Failed to read request`), a node id contains a NUL character or the body cannot be decoded (title `Invalid request body`; the refused-body problem has the same shape on every api-server endpoint), or the list holds more than 500 ids or a blank or over-long id (title `Bad Request`, `detail` names the problem).",
-        content = [Content(mediaType = OpenApiConfig.PROBLEM_JSON, schema = Schema(ref = OpenApiConfig.WORKFLOW_VALIDATION_PROBLEM_SCHEMA))]
+        description = NODE_AVAILABILITY_BAD_REQUEST_DESCRIPTION,
+        content = [Content(
+            mediaType = OpenApiConfig.PROBLEM_JSON,
+            schema = Schema(ref = OpenApiConfig.PROBLEM_DETAIL_SCHEMA),
+            examples = [ExampleObject(
+                name = "blankNodeId",
+                summary = "A node id in the list is blank",
+                value = NODE_AVAILABILITY_BLANK_ID_PROBLEM
+            )]
+        )]
     )
     fun getNodeAvailability(
         @RequestBody request: NodeAvailabilityRequest

@@ -1,6 +1,8 @@
 package org.projectcontinuum.core.api.server.controller
 
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.params.ParameterizedTest
+import org.junit.jupiter.params.provider.ValueSource
 import kotlin.test.assertFalse
 import org.mockito.kotlin.verifyNoInteractions
 import org.mockito.kotlin.whenever
@@ -297,7 +299,7 @@ class NodeExplorerControllerTest {
   @Test
   fun `POST availability returns one status per id with enum names`() {
     // Given a service answering LIVE and UNKNOWN
-    whenever(nodeAvailabilityService.getAvailability(nodeIds = listOf("org.test.A", "org.test.B"))).thenReturn(
+    whenever(methodCall = nodeAvailabilityService.getAvailability(nodeIds = listOf("org.test.A", "org.test.B"))).thenReturn(
       NodeAvailabilityResponse(
         nodes = listOf(
           NodeAvailabilityItem(nodeId = "org.test.A", status = NodeAvailabilityStatus.LIVE),
@@ -320,30 +322,37 @@ class NodeExplorerControllerTest {
   }
 
   @Test
-  fun `POST availability maps a rejected list to 400`() {
+  fun `POST availability maps a rejected list to a plain 400 problem without errors and warnings`() {
     // Given the service refusing the list
-    whenever(nodeAvailabilityService.getAvailability(nodeIds = listOf(" "))).thenThrow(
+    whenever(methodCall = nodeAvailabilityService.getAvailability(nodeIds = listOf(" "))).thenThrow(
       InvalidRequestException(message = "Node id at index 0 must not be blank")
     )
 
-    // When posted, then a 400 problem names the reason
+    // When posted, then a 400 problem names the reason; it is the plain problem, not the refused-body shape
     mockMvc.perform(
       post("/api/v1/node-explorer/nodes/availability").contentType(MediaType.APPLICATION_JSON)
         .content("""{"nodeIds": [" "]}""")
     )
       .andExpect(status().isBadRequest)
+      .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+      .andExpect(jsonPath("$.title").value("Bad Request"))
       .andExpect(jsonPath("$.detail").value("Node id at index 0 must not be blank"))
+      .andExpect(jsonPath("$.errors").doesNotExist())
+      .andExpect(jsonPath("$.warnings").doesNotExist())
   }
 
   @Test
-  fun `POST availability with a NUL in an id is 400 and never reaches the service`() {
-    // When an id holds the escape of a NUL, then the shared body check refuses it with the index
+  fun `POST availability with a NUL in an id is 400 with the refused-body shape and never reaches the service`() {
+    // When an id holds the escape of a NUL, then the shared body check refuses it with the index of the id
     mockMvc.perform(
       post("/api/v1/node-explorer/nodes/availability").contentType(MediaType.APPLICATION_JSON)
         .content("""{"nodeIds": ["org.test.A\u0000"]}""")
     )
       .andExpect(status().isBadRequest)
       .andExpect(jsonPath("$.title").value("Invalid request body"))
+      .andExpect(jsonPath("$.pointer").value("/nodeIds/0"))
+      .andExpect(jsonPath("$.errors.length()").value(1))
+      .andExpect(jsonPath("$.warnings.length()").value(0))
     verifyNoInteractions(nodeAvailabilityService)
   }
 
@@ -355,6 +364,28 @@ class NodeExplorerControllerTest {
         .content("""["org.test.A"]""")
     )
       .andExpect(status().isBadRequest)
+    verifyNoInteractions(nodeAvailabilityService)
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = ["[null]", """{"nodeIds":null}""", "{}"])
+  fun `POST availability with a null element, a null list or no list is 400 with the refused-body shape`(body: String) {
+    // Given a body that is JSON but has no usable nodeIds list: a bare array holding null, a null list, or an
+    // object without the list
+
+    // When it is posted
+    mockMvc.perform(
+      post("/api/v1/node-explorer/nodes/availability").contentType(MediaType.APPLICATION_JSON).content(body)
+    )
+      // Then it is refused as unreadable, with the documented errors and warnings lists
+      .andExpect(status().isBadRequest)
+      .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+      .andExpect(jsonPath("$.title").value("Bad Request"))
+      .andExpect(jsonPath("$.detail").value("Failed to read request"))
+      .andExpect(jsonPath("$.errors.length()").value(1))
+      .andExpect(jsonPath("$.warnings.length()").value(0))
+
+    // And the service was never asked
     verifyNoInteractions(nodeAvailabilityService)
   }
 }

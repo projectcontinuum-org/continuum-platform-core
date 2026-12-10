@@ -30,7 +30,7 @@ class NodeAvailabilityServiceTest {
   @Test
   fun `live, expired and unregistered ids get LIVE, EXPIRED and UNKNOWN`() {
     // Given a registry holding one live and one expired row, and no row for the third id
-    whenever(repository.findAvailabilityByNodeIdIn(nodeIds = listOf("a.Live", "b.Expired", "c.Missing"))).thenReturn(
+    whenever(methodCall = repository.findAvailabilityByNodeIdIn(nodeIds = listOf("a.Live", "b.Expired", "c.Missing"))).thenReturn(
       listOf(
         NodeAvailabilityRow(nodeId = "b.Expired", live = false),
         NodeAvailabilityRow(nodeId = "a.Live", live = true)
@@ -54,7 +54,7 @@ class NodeAvailabilityServiceTest {
   @Test
   fun `duplicate ids are answered once and queried once, keeping first-seen order`() {
     // Given a repeated id
-    whenever(repository.findAvailabilityByNodeIdIn(nodeIds = listOf("b", "a"))).thenReturn(
+    whenever(methodCall = repository.findAvailabilityByNodeIdIn(nodeIds = listOf("b", "a"))).thenReturn(
       listOf(NodeAvailabilityRow(nodeId = "a", live = true))
     )
 
@@ -63,13 +63,13 @@ class NodeAvailabilityServiceTest {
 
     // Then there is one entry per distinct id, and the repository was asked exactly once for the distinct ids
     assertEquals(expected = listOf("b", "a"), actual = response.nodes.map { it.nodeId })
-    verify(repository).findAvailabilityByNodeIdIn(nodeIds = listOf("b", "a"))
+    verify(mock = repository).findAvailabilityByNodeIdIn(nodeIds = listOf("b", "a"))
   }
 
   @Test
   fun `an id with several registry rows is LIVE when any row is live`() {
     // Given two rows for one id, one expired and one live
-    whenever(repository.findAvailabilityByNodeIdIn(nodeIds = listOf("a"))).thenReturn(
+    whenever(methodCall = repository.findAvailabilityByNodeIdIn(nodeIds = listOf("a"))).thenReturn(
       listOf(NodeAvailabilityRow(nodeId = "a", live = false), NodeAvailabilityRow(nodeId = "a", live = true))
     )
 
@@ -91,14 +91,14 @@ class NodeAvailabilityServiceTest {
 
     // When checked, then the request is refused and the repository is not asked
     assertThrows<InvalidRequestException> { service.getAvailability(nodeIds = tooMany) }
-    verify(repository, never()).findAvailabilityByNodeIdIn(nodeIds = tooMany)
+    verify(mock = repository, mode = never()).findAvailabilityByNodeIdIn(nodeIds = tooMany)
   }
 
   @Test
   fun `exactly the maximum number of ids is accepted`() {
     // Given the maximum number of distinct ids, none registered
     val atLimit = (1..NodeAvailabilityService.MAX_NODE_IDS).map { "node.$it" }
-    whenever(repository.findAvailabilityByNodeIdIn(nodeIds = atLimit)).thenReturn(emptyList())
+    whenever(methodCall = repository.findAvailabilityByNodeIdIn(nodeIds = atLimit)).thenReturn(emptyList())
 
     // When checked, then all are UNKNOWN
     val response = service.getAvailability(nodeIds = atLimit)

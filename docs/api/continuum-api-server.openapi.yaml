@@ -309,14 +309,33 @@ paths:
         "400":
           content:
             application/problem+json:
+              examples:
+                blankNodeId:
+                  description: blankNodeId
+                  summary: A node id in the list is blank
+                  value:
+                    type: about:blank
+                    title: Bad Request
+                    status: 400
+                    detail: Node id at index 1 must not be blank
+                    instance: /api/v1/node-explorer/nodes/availability
               schema:
-                $ref: "#/components/schemas/WorkflowValidationProblem"
-          description: "The body is not a JSON object with a `nodeIds` array of strings\
-            \ (title `Bad Request`, detail `Failed to read request`), a node id contains\
-            \ a NUL character or the body cannot be decoded (title `Invalid request\
-            \ body`; the refused-body problem has the same shape on every api-server\
-            \ endpoint), or the list holds more than 500 ids or a blank or over-long\
-            \ id (title `Bad Request`, `detail` names the problem)."
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "The request is refused, with one of two body shapes. A plain\
+            \ problem (`ProblemDetail`: title `Bad Request`, no `errors` or `warnings`;\
+            \ `detail` names the problem and the index of the offending id) answers\
+            \ a list of more than 500 ids (counted before duplicates are removed),\
+            \ a blank id, or an id longer than 500 characters. A refused-body problem\
+            \ (the `WorkflowValidationProblem` shape: the same fields plus `errors`\
+            \ with one entry holding the text of `detail`, and an empty `warnings`;\
+            \ it is the same on every api-server endpoint that takes a body) answers\
+            \ a body that is not a JSON object with a `nodeIds` array of strings (title\
+            \ `Bad Request`, detail `Failed to read request`), a node id that contains\
+            \ a NUL character (title `Invalid request body`, `pointer` names the id,\
+            \ for example `/nodeIds/0`), and a body that cannot be decoded with the\
+            \ charset its `Content-Type` declares or whose `Content-Type` names an\
+            \ unknown charset (title `Invalid request body`, no `pointer`). Both shapes\
+            \ are valid `ProblemDetail` bodies, the schema documented here."
         "406":
           content:
             application/problem+json:
@@ -456,7 +475,7 @@ paths:
         JSONForms UI schema, input and output ports, and display metadata. This lookup is not affected by palette expiry:
         registrations remain available by exact id while their rows are retained, even when a worker is restarting and the
         palette no longer lists its nodes. It is not user-scoped and has no side effects. A short registry cache may delay a
-        new registration from appearing.
+        changed definition of an already-registered node from appearing; a node registered for the first time is found at once.
       operationId: getNodeDefinition
       parameters:
       - description: Exact registered node model id.
