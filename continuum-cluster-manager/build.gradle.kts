@@ -36,7 +36,7 @@ dependencies {
   implementation("io.fabric8:kubernetes-client:7.7.0")
 
   // Template engine for K8s manifests
-  implementation("org.freemarker:freemarker:2.3.34")
+  implementation("org.freemarker:freemarker:2.3.35")
 
   // JSON. HTTP bodies are (de)serialized by Jackson 3 (tools.jackson); its Kotlin module makes Kotlin defaults apply
   // to missing fields (e.g. a partial `resources` object) and turns a missing required field into a 400.

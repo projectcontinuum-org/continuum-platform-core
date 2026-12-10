@@ -55,7 +55,7 @@ dependencies {
   implementation("io.temporal:temporal-kotlin")
 
   // Freemarker dependencies
-  implementation("org.freemarker:freemarker:2.3.34")
+  implementation("org.freemarker:freemarker:2.3.35")
 
   // JSON schema validation
   implementation("com.networknt:json-schema-validator:3.0.0")
