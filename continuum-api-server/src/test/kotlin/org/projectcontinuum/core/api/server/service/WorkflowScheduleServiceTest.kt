@@ -21,8 +21,8 @@ import org.mockito.kotlin.verify
 import org.mockito.kotlin.whenever
 import org.projectcontinuum.core.api.server.entity.jpa.WorkflowScheduleEntity
 import org.projectcontinuum.core.api.server.exception.InvalidRequestException
-import org.projectcontinuum.core.api.server.exception.WorkflowValidationException
 import org.projectcontinuum.core.api.server.exception.WorkflowScheduleNotFoundException
+import org.projectcontinuum.core.api.server.exception.WorkflowValidationException
 import org.projectcontinuum.core.api.server.model.CreateWorkflowScheduleRequest
 import org.projectcontinuum.core.api.server.repository.jpa.WorkflowScheduleRepository
 import org.projectcontinuum.core.commons.context.ContinuumOwnerContext
@@ -37,6 +37,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
+@Suppress("LargeClass")
 class WorkflowScheduleServiceTest {
 
   private lateinit var scheduleClient: ScheduleClient
@@ -54,11 +55,9 @@ class WorkflowScheduleServiceTest {
     service = WorkflowScheduleService(scheduleClient, workflowScheduleRepository, nodeExplorerService)
   }
 
-  private fun workflowModel(name: String = "examples/my-workflow.cwf"): ContinuumWorkflowModel =
-    ContinuumWorkflowModel(version = WORKFLOW_SUPPORTED_VERSION_MAX, name = name, nodes = emptyList(), edges = emptyList())
+  private fun workflowModel(name: String = "examples/my-workflow.cwf"): ContinuumWorkflowModel = ContinuumWorkflowModel(version = WORKFLOW_SUPPORTED_VERSION_MAX, name = name, nodes = emptyList(), edges = emptyList())
 
-  private fun request(cron: String = "0 * * * *"): CreateWorkflowScheduleRequest =
-    CreateWorkflowScheduleRequest(name = "Hourly run", cronExpression = cron, continuumWorkflowModel = workflowModel())
+  private fun request(cron: String = "0 * * * *"): CreateWorkflowScheduleRequest = CreateWorkflowScheduleRequest(name = "Hourly run", cronExpression = cron, continuumWorkflowModel = workflowModel())
 
   private fun handleReturning(scheduleId: UUID, paused: Boolean = false, nextRunTimes: List<Instant> = emptyList()): ScheduleHandle {
     val handle: ScheduleHandle = mock()
@@ -73,7 +72,7 @@ class WorkflowScheduleServiceTest {
       emptyMap(),
       null,
       emptyMap(),
-      null
+      null,
     )
     whenever(handle.describe()).thenReturn(description)
     return handle
@@ -100,12 +99,12 @@ class WorkflowScheduleServiceTest {
           ownerPayload != null && ownerPayload.data.toStringUtf8() == ownedBy &&
           schedulePayload != null && schedulePayload.data.toStringUtf8() == action.options.workflowId
       },
-      any()
+      any(),
     )
     verify(workflowScheduleRepository).save(
       argThat<WorkflowScheduleEntity> { entity ->
         entity.name == "Hourly run" && entity.ownedBy == ownedBy && entity.cronExpression == "0 * * * *" && entity.workflow == req.continuumWorkflowModel
-      }
+      },
     )
     assertEquals(ownedBy, response.ownedBy)
     assertEquals("0 * * * *", response.cronExpression)
@@ -116,10 +115,10 @@ class WorkflowScheduleServiceTest {
     val registeredSchema = mapOf(
       "type" to "object",
       "properties" to mapOf("foo" to mapOf("type" to "integer")),
-      "required" to listOf("foo")
+      "required" to listOf("foo"),
     )
     whenever(nodeExplorerService.getNodeMetadata("org.test.Bad")).thenReturn(
-      ContinuumWorkflowModel.NodeData(title = "Bad", description = "", nodeModel = "org.test.Bad", propertiesSchema = registeredSchema)
+      ContinuumWorkflowModel.NodeData(title = "Bad", description = "", nodeModel = "org.test.Bad", propertiesSchema = registeredSchema),
     )
     val badNode = ContinuumWorkflowModel.Node(
       id = "n1",
@@ -134,8 +133,8 @@ class WorkflowScheduleServiceTest {
         nodeModel = "org.test.Bad",
         properties = mapOf("foo" to "not-a-number"),
         // The client blanks the schema; the registered one still applies.
-        propertiesSchema = emptyMap()
-      )
+        propertiesSchema = emptyMap(),
+      ),
     )
     val model = ContinuumWorkflowModel(version = WORKFLOW_SUPPORTED_VERSION_MAX, name = "Bad Workflow", nodes = listOf(badNode), edges = emptyList())
     val req = CreateWorkflowScheduleRequest(name = "Bad", cronExpression = "0 * * * *", continuumWorkflowModel = model)
@@ -159,13 +158,13 @@ class WorkflowScheduleServiceTest {
       data = ContinuumWorkflowModel.NodeData(
         title = "Not registered",
         description = "",
-        nodeModel = "org.test.NotRegistered"
-      )
+        nodeModel = "org.test.NotRegistered",
+      ),
     )
     val workflow = ContinuumWorkflowModel(
       version = WORKFLOW_SUPPORTED_VERSION_MAX,
       name = "Unregistered node",
-      nodes = listOf(unregisteredNode)
+      nodes = listOf(unregisteredNode),
     )
 
     val exception = assertThrows<WorkflowValidationException> {
@@ -173,9 +172,9 @@ class WorkflowScheduleServiceTest {
         CreateWorkflowScheduleRequest(
           name = "Unregistered node",
           cronExpression = "0 * * * *",
-          continuumWorkflowModel = workflow
+          continuumWorkflowModel = workflow,
         ),
-        ownedBy
+        ownedBy,
       )
     }
 
@@ -188,7 +187,7 @@ class WorkflowScheduleServiceTest {
   fun `createSchedule rejects a node key outside the node id rule before any Temporal or DB interaction`() {
     // Given a registered node whose key is a path, which would become a storage folder on every scheduled run
     whenever(methodCall = nodeExplorerService.getNodeMetadata(nodeId = "org.test.Source")).thenReturn(
-      ContinuumWorkflowModel.NodeData(title = "Source", description = "", nodeModel = "org.test.Source")
+      ContinuumWorkflowModel.NodeData(title = "Source", description = "", nodeModel = "org.test.Source"),
     )
     val pathKeyedNode = ContinuumWorkflowModel.Node(
       id = "../escape",
@@ -197,7 +196,7 @@ class WorkflowScheduleServiceTest {
       width = 100,
       height = 100,
       selected = false,
-      data = ContinuumWorkflowModel.NodeData(title = "Source", description = "", nodeModel = "org.test.Source")
+      data = ContinuumWorkflowModel.NodeData(title = "Source", description = "", nodeModel = "org.test.Source"),
     )
     val workflow = ContinuumWorkflowModel(version = WORKFLOW_SUPPORTED_VERSION_MAX, name = "Path key", nodes = listOf(pathKeyedNode))
 
@@ -207,16 +206,16 @@ class WorkflowScheduleServiceTest {
         request = CreateWorkflowScheduleRequest(
           name = "Path key",
           cronExpression = "0 * * * *",
-          continuumWorkflowModel = workflow
+          continuumWorkflowModel = workflow,
         ),
-        ownedBy = ownedBy
+        ownedBy = ownedBy,
       )
     }
 
     // Then the same validation as a start rejects the key, and neither Temporal nor the database is touched
     assertTrue(
       actual = exception.errors.any { issue -> issue.node == "../escape" && issue.message.contains(other = "is not a valid node id") },
-      message = exception.errors.toString()
+      message = exception.errors.toString(),
     )
     verify(mock = scheduleClient, mode = never()).createSchedule(any(), any(), any())
     verify(mock = workflowScheduleRepository, mode = never()).save(any())
@@ -229,7 +228,7 @@ class WorkflowScheduleServiceTest {
       description = "",
       nodeModel = "org.test.Node",
       inputs = mapOf("in" to ContinuumWorkflowModel.NodePort("in", "application/json")),
-      outputs = mapOf("out" to ContinuumWorkflowModel.NodePort("out", "application/json"))
+      outputs = mapOf("out" to ContinuumWorkflowModel.NodePort("out", "application/json")),
     )
     whenever(nodeExplorerService.getNodeMetadata("org.test.Node")).thenReturn(descriptor)
 
@@ -240,7 +239,7 @@ class WorkflowScheduleServiceTest {
       width = 100,
       height = 100,
       selected = false,
-      data = descriptor
+      data = descriptor,
     )
 
     val cycle = ContinuumWorkflowModel(
@@ -249,19 +248,19 @@ class WorkflowScheduleServiceTest {
       nodes = listOf(node("a"), node("b")),
       edges = listOf(
         ContinuumWorkflowModel.Edge("ab", source = "a", target = "b", sourceHandle = "out", targetHandle = "in"),
-        ContinuumWorkflowModel.Edge("ba", source = "b", target = "a", sourceHandle = "out", targetHandle = "in")
-      )
+        ContinuumWorkflowModel.Edge("ba", source = "b", target = "a", sourceHandle = "out", targetHandle = "in"),
+      ),
     )
     val invalidPort = cycle.copy(
       name = "Bad port",
       edges = listOf(
-        ContinuumWorkflowModel.Edge("ab", source = "a", target = "b", sourceHandle = "missing", targetHandle = "in")
-      )
+        ContinuumWorkflowModel.Edge("ab", source = "a", target = "b", sourceHandle = "missing", targetHandle = "in"),
+      ),
     )
 
     val invalidWorkflows = listOf(
       cycle to "contain a cycle",
-      invalidPort to "has no output port 'missing'"
+      invalidPort to "has no output port 'missing'",
     )
     for ((workflow, expectedError) in invalidWorkflows) {
       val exception = assertThrows<WorkflowValidationException> {
@@ -269,9 +268,9 @@ class WorkflowScheduleServiceTest {
           CreateWorkflowScheduleRequest(
             name = "Invalid",
             cronExpression = "0 * * * *",
-            continuumWorkflowModel = workflow
+            continuumWorkflowModel = workflow,
           ),
-          ownedBy
+          ownedBy,
         )
       }
       assertTrue(exception.errors.any { it.message.contains(expectedError) }, exception.errors.toString())
@@ -295,7 +294,7 @@ class WorkflowScheduleServiceTest {
     val requestWithSpaceInName = CreateWorkflowScheduleRequest(
       name = "Nightly",
       cronExpression = "0 * * * *",
-      continuumWorkflowModel = workflowModel(name = "My Workflow.cwf")
+      continuumWorkflowModel = workflowModel(name = "My Workflow.cwf"),
     )
 
     val exception = assertThrows<WorkflowValidationException> { service.createSchedule(requestWithSpaceInName, ownedBy) }
@@ -313,12 +312,12 @@ class WorkflowScheduleServiceTest {
       val request = CreateWorkflowScheduleRequest(
         name = "Nightly",
         cronExpression = "0 * * * *",
-        continuumWorkflowModel = workflowModel().copy(version = unsupportedVersion)
+        continuumWorkflowModel = workflowModel().copy(version = unsupportedVersion),
       )
 
       // When a schedule is created, then it is refused with an error naming the format version
       val exception = assertThrows<WorkflowValidationException>(
-        executable = { service.createSchedule(request = request, ownedBy = ownedBy) }
+        executable = { service.createSchedule(request = request, ownedBy = ownedBy) },
       )
 
       val namesTheVersion = exception.errors.any { issue -> issue.message.contains(other = "format version $unsupportedVersion") }
@@ -367,7 +366,7 @@ class WorkflowScheduleServiceTest {
       name = "Nightly",
       ownedBy = ownedBy,
       cronExpression = "0 0 * * *",
-      workflow = workflowModel()
+      workflow = workflowModel(),
     )
     whenever(workflowScheduleRepository.findByOwnedBy(ownedBy)).thenReturn(listOf(entity))
     val nextRun = Instant.now().plusSeconds(3600)
@@ -389,7 +388,7 @@ class WorkflowScheduleServiceTest {
       name = "My Workflow",
       ownedBy = ownedBy,
       cronExpression = "0 0 * * *",
-      workflow = workflowModel()
+      workflow = workflowModel(),
     )
     whenever(workflowScheduleRepository.findByOwnedByAndName(ownedBy, "My Workflow")).thenReturn(listOf(entity))
     val handle = handleReturning(scheduleId)
@@ -410,7 +409,7 @@ class WorkflowScheduleServiceTest {
       name = "Nightly",
       ownedBy = "bob",
       cronExpression = "0 0 * * *",
-      workflow = workflowModel()
+      workflow = workflowModel(),
     )
     whenever(workflowScheduleRepository.findById(scheduleId)).thenReturn(Optional.of(entity))
 

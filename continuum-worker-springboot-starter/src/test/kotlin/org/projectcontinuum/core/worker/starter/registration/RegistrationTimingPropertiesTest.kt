@@ -29,7 +29,7 @@ class RegistrationTimingPropertiesTest {
     runner.withPropertyValues(
       "continuum.core.worker.registration.interval-seconds=5",
       "continuum.core.worker.registration.ttl-seconds=15",
-      "continuum.core.worker.registration.jitter-percent=20"
+      "continuum.core.worker.registration.jitter-percent=20",
     ).run { context ->
       val timing = context.getBean(RegistrationTimingProperties::class.java).timing
 
@@ -49,8 +49,8 @@ class RegistrationTimingPropertiesTest {
         mapOf(
           "CONTINUUM_CORE_WORKER_REGISTRATION_INTERVAL_SECONDS" to "7",
           "CONTINUUM_CORE_WORKER_REGISTRATION_TTL_SECONDS" to "21",
-          "CONTINUUM_CORE_WORKER_REGISTRATION_JITTER_PERCENT" to "0"
-        )
+          "CONTINUUM_CORE_WORKER_REGISTRATION_JITTER_PERCENT" to "0",
+        ),
       )
       context.environment.propertySources.addFirst(environmentVariables)
     }.run { context ->
@@ -68,7 +68,7 @@ class RegistrationTimingPropertiesTest {
     // the time-to-live property.
     runner.withPropertyValues(
       "continuum.core.worker.registration.interval-seconds=60",
-      "continuum.core.worker.registration.ttl-seconds=60"
+      "continuum.core.worker.registration.ttl-seconds=60",
     ).run { context ->
       assertFailureNames(failure = context.startupFailure, propertyName = "continuum.core.worker.registration.ttl-seconds")
     }
@@ -78,7 +78,7 @@ class RegistrationTimingPropertiesTest {
   fun `an interval of zero stops the application from starting`() {
     // Given an interval of 0; when the context starts; then startup fails and the message names the interval property.
     runner.withPropertyValues(
-      "continuum.core.worker.registration.interval-seconds=0"
+      "continuum.core.worker.registration.interval-seconds=0",
     ).run { context ->
       assertFailureNames(failure = context.startupFailure, propertyName = "continuum.core.worker.registration.interval-seconds")
     }
@@ -88,7 +88,7 @@ class RegistrationTimingPropertiesTest {
   fun `a jitter above 50 percent stops the application from starting`() {
     // Given a jitter of 51 percent; when the context starts; then startup fails and the message names the jitter property.
     runner.withPropertyValues(
-      "continuum.core.worker.registration.jitter-percent=51"
+      "continuum.core.worker.registration.jitter-percent=51",
     ).run { context ->
       assertFailureNames(failure = context.startupFailure, propertyName = "continuum.core.worker.registration.jitter-percent")
     }
@@ -100,7 +100,7 @@ class RegistrationTimingPropertiesTest {
     assertEquals(
       true,
       messages.any { it.contains(other = propertyName) },
-      "no message in the failure chain names $propertyName: $messages"
+      "no message in the failure chain names $propertyName: $messages",
     )
   }
 }

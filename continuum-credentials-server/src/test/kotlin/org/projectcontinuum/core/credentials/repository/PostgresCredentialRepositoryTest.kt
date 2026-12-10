@@ -1,33 +1,31 @@
 package org.projectcontinuum.core.credentials.repository
 
-import org.junit.jupiter.api.Assertions.*
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertNotNull
+import org.junit.jupiter.api.Assertions.assertNull
+import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.projectcontinuum.core.credentials.config.H2JdbcConfig
 import org.projectcontinuum.core.credentials.entity.CredentialEntity
 import org.projectcontinuum.core.credentials.entity.CredentialTypeEntity
 import org.projectcontinuum.core.credentials.entity.JsonValue
-import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.context.SpringBootTest
 import org.springframework.context.annotation.Import
+import org.springframework.test.context.TestConstructor
 import java.time.Instant
 import java.util.UUID
 
 @SpringBootTest
 @Import(H2JdbcConfig::class)
-class PostgresCredentialRepositoryTest {
-
-  @Autowired
-  private lateinit var credentialRepository: CredentialRepository
-
-  @Autowired
-  private lateinit var credentialTypeRepository: CredentialTypeRepository
-
-  @Autowired
-  private lateinit var springDataCredentialRepository: SpringDataCredentialRepository
-
-  @Autowired
-  private lateinit var springDataCredentialTypeRepository: SpringDataCredentialTypeRepository
+@TestConstructor(autowireMode = TestConstructor.AutowireMode.ALL)
+class PostgresCredentialRepositoryTest(
+  private val credentialRepository: CredentialRepository,
+  private val credentialTypeRepository: CredentialTypeRepository,
+  private val springDataCredentialRepository: SpringDataCredentialRepository,
+  private val springDataCredentialTypeRepository: SpringDataCredentialTypeRepository,
+) {
 
   @BeforeEach
   fun setUp() {
@@ -42,22 +40,20 @@ class PostgresCredentialRepositoryTest {
     userId: String = "user-1",
     name: String = "test-cred",
     type: String = "s3",
-    typeVersion: String = "1.0.0"
-  ): CredentialEntity {
-    return CredentialEntity(
-      credentialId = UUID.randomUUID(),
-      userId = userId,
-      name = name,
-      type = type,
-      typeVersion = typeVersion,
-      data = JsonValue("""{"accessKey":"enc-key"}"""),
-      description = "Test",
-      createdBy = userId,
-      updatedBy = userId,
-      createdAt = Instant.now(),
-      updatedAt = Instant.now()
-    )
-  }
+    typeVersion: String = "1.0.0",
+  ): CredentialEntity = CredentialEntity(
+    credentialId = UUID.randomUUID(),
+    userId = userId,
+    name = name,
+    type = type,
+    typeVersion = typeVersion,
+    data = JsonValue("""{"accessKey":"enc-key"}"""),
+    description = "Test",
+    createdBy = userId,
+    updatedBy = userId,
+    createdAt = Instant.now(),
+    updatedAt = Instant.now(),
+  )
 
   @Test
   fun `save and findByUserIdAndName includes typeVersion`() {

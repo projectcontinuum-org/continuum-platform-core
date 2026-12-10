@@ -11,9 +11,9 @@ import org.springframework.web.bind.annotation.GetMapping
 @Controller
 class UiFallbackController {
 
+  // A Spring MVC view-name forwarding method must return the constant view name as a String;
+  // the framework's view-resolution contract does not allow replacing it with a property or a wrapper.
+  @Suppress("FunctionOnlyReturningConstant")
   @GetMapping("/ui", "/ui/", "/ui/{path:[^\\.]*}", "/ui/{path:[^\\.]*}/{subpath:[^\\.]*}")
-  fun forwardToUi(): String {
-    return "forward:/ui/index.html"
-  }
+  fun forwardToUi(): String = "forward:/ui/index.html"
 }
-

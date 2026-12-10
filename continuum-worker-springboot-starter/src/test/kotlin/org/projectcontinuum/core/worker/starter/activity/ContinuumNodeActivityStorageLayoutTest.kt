@@ -33,8 +33,8 @@ import org.projectcontinuum.core.commons.annotation.ContinuumNode
 import org.projectcontinuum.core.commons.context.ExecutionContext
 import org.projectcontinuum.core.commons.context.NodeExecution
 import org.projectcontinuum.core.commons.model.ContinuumWorkflowModel
-import org.projectcontinuum.core.commons.model.WORKFLOW_SUPPORTED_VERSION_MAX
 import org.projectcontinuum.core.commons.model.PortData
+import org.projectcontinuum.core.commons.model.WORKFLOW_SUPPORTED_VERSION_MAX
 import org.projectcontinuum.core.commons.model.WorkflowSnapshot
 import org.projectcontinuum.core.commons.node.ProcessNodeModel
 import org.projectcontinuum.core.commons.node.TriggerNodeModel
@@ -64,6 +64,7 @@ import java.util.concurrent.atomic.AtomicReference
  * stays nested (`<workflowId>/<nodeId>/<executionFolder>/...`). A workflow id or node id that could leave the cache
  * folder fails the node before any file or object-storage access.
  */
+@Suppress("LargeClass") // comprehensive storage-layout integration test with a Temporal host workflow
 class ContinuumNodeActivityStorageLayoutTest {
 
   /**
@@ -81,19 +82,21 @@ class ContinuumNodeActivityStorageLayoutTest {
     override val outputPorts = emptyMap<String, ContinuumWorkflowModel.NodePort>()
     override val categories = listOf("Test")
     override val metadata = ContinuumWorkflowModel.NodeData(
-      description = "test", title = "One row", nodeModel = OneRowTriggerNode::class.java.name
+      description = "test",
+      title = "One row",
+      nodeModel = OneRowTriggerNode::class.java.name,
     )
 
     override fun execute(
       properties: Map<String, Any>?,
       nodeOutputWriter: NodeOutputWriter,
-      executionContext: ExecutionContext
+      executionContext: ExecutionContext,
     ) {
       // Record which execution this attempt is, then fail if the test asked for it
       seenExecutions.add(element = executionContext.nodeExecution)
       if (attemptsToFail > 0) {
         attemptsToFail -= 1
-        throw IllegalStateException("transient failure")
+        error("transient failure")
       }
       nodeOutputWriter.createOutputPortWriter(portId = "data").use { writer ->
         writer.write(rowNumber = 0, row = mapOf("n" to 1))
@@ -102,7 +105,7 @@ class ContinuumNodeActivityStorageLayoutTest {
   }
 
   /**
-   * Minimal parent workflow: runs the node activity with at most [MAX_ATTEMPTS] attempts (one by default, no retries)
+   * Minimal parent workflow: runs the node activity with at most [maxAttempts] attempts (one by default, no retries)
    * and accepts the worker's progress signals, which a bare activity environment could not deliver.
    */
   class HostWorkflow : IContinuumWorkflow {
@@ -113,25 +116,24 @@ class ContinuumNodeActivityStorageLayoutTest {
           .setTaskQueue(ACTIVITY_TASK_QUEUE)
           .setStartToCloseTimeout(Duration.ofMinutes(1))
           .setRetryOptions(
-            RetryOptions.newBuilder().setMaximumAttempts(MAX_ATTEMPTS).setInitialInterval(Duration.ofMillis(1)).build()
+            RetryOptions.newBuilder().setMaximumAttempts(maxAttempts).setInitialInterval(Duration.ofMillis(1)).build(),
           )
-          .build()
+          .build(),
       )
       runCatching { activity.run(node = continuumWorkflow.nodes.single(), inputs = emptyMap()) }
       return emptyMap()
     }
 
     override fun getWorkflowSnapshot(): WorkflowSnapshot = WorkflowSnapshot(nodeToOutputsMap = emptyMap())
-    override fun updateNodeProgressSignal(continuumNodeActivitySignal: ContinuumNodeActivitySignal) {}
-    override fun notifyCancelling(reason: String?) {}
-    override fun notifyTerminating(reason: String?) {}
+    override fun updateNodeProgressSignal(continuumNodeActivitySignal: ContinuumNodeActivitySignal) { /* no-op: test workflow ignores progress signals */ }
+    override fun notifyCancelling(reason: String?) { /* no-op: test workflow ignores cancellation */ }
+    override fun notifyTerminating(reason: String?) { /* no-op: test workflow ignores termination */ }
   }
 
   /** Keeps the last output the activity returned, so the test can read it after the workflow ends. */
   class Recording(private val delegate: IContinuumNodeActivity) : IContinuumNodeActivity {
     val lastOutput = AtomicReference<IContinuumNodeActivity.NodeActivityOutput?>()
-    override fun run(node: ContinuumWorkflowModel.Node, inputs: Map<String, PortData>): IContinuumNodeActivity.NodeActivityOutput =
-      delegate.run(node = node, inputs = inputs).also { output -> lastOutput.set(output) }
+    override fun run(node: ContinuumWorkflowModel.Node, inputs: Map<String, PortData>): IContinuumNodeActivity.NodeActivityOutput = delegate.run(node = node, inputs = inputs).also { output -> lastOutput.set(output) }
   }
 
   companion object {
@@ -140,7 +142,7 @@ class ContinuumNodeActivityStorageLayoutTest {
 
     /** Activity attempts the [HostWorkflow] allows; set by a test before it starts the workflow (same JVM). */
     @Volatile
-    var MAX_ATTEMPTS: Int = 1
+    var maxAttempts: Int = 1
 
     /** The shape of every execution folder name the worker generates. */
     private val EXECUTION_FOLDER = Regex(pattern = ExecutionFolderName.PATTERN_TEXT.removePrefix(prefix = "^").removeSuffix(suffix = "$"))
@@ -178,7 +180,7 @@ class ContinuumNodeActivityStorageLayoutTest {
       cacheStoragePath = cacheDir,
       progressReportRateLimitMs = 5000,
       heartbeatIntervalMs = 60_000,
-      maxFlowVariablesSizeBytes = ContinuumNodeActivity.DEFAULT_MAX_FLOW_VARIABLES_SIZE_BYTES
+      maxFlowVariablesSizeBytes = ContinuumNodeActivity.DEFAULT_MAX_FLOW_VARIABLES_SIZE_BYTES,
     ).apply { onInit() }
     recording = Recording(delegate = activity)
 
@@ -190,7 +192,7 @@ class ContinuumNodeActivityStorageLayoutTest {
     testEnv = TestWorkflowEnvironment.newInstance(
       TestEnvironmentOptions.newBuilder()
         .setWorkflowClientOptions(WorkflowClientOptions.newBuilder().setDataConverter(dataConverter).build())
-        .build()
+        .build(),
     ).apply {
       newWorker(WORKFLOW_TASK_QUEUE).registerWorkflowImplementationTypes(HostWorkflow::class.java)
       newWorker(ACTIVITY_TASK_QUEUE).registerActivitiesImplementations(recording)
@@ -201,7 +203,7 @@ class ContinuumNodeActivityStorageLayoutTest {
   @AfterEach
   fun tearDown() {
     testEnv.close()
-    MAX_ATTEMPTS = 1
+    maxAttempts = 1
   }
 
   /** The execution folder segment of an upload key or reference `.../<workflowId>/n1/<folder>/output.data.parquet`. */
@@ -218,12 +220,17 @@ class ContinuumNodeActivityStorageLayoutTest {
    */
   private fun runUnder(workflowId: String, nodeId: String = "n1"): HostRun {
     val node = ContinuumWorkflowModel.Node(
-      id = nodeId, type = "default", position = ContinuumWorkflowModel.Position(x = 0.0, y = 0.0),
-      data = triggerNode.metadata, width = 1, height = 1, selected = false
+      id = nodeId,
+      type = "default",
+      position = ContinuumWorkflowModel.Position(x = 0.0, y = 0.0),
+      data = triggerNode.metadata,
+      width = 1,
+      height = 1,
+      selected = false,
     )
     val workflow = testEnv.workflowClient.newWorkflowStub(
       IContinuumWorkflow::class.java,
-      WorkflowOptions.newBuilder().setWorkflowId(workflowId).setTaskQueue(WORKFLOW_TASK_QUEUE).build()
+      WorkflowOptions.newBuilder().setWorkflowId(workflowId).setTaskQueue(WORKFLOW_TASK_QUEUE).build(),
     )
     val execution = WorkflowClient.start(workflow::start, ContinuumWorkflowModel(version = WORKFLOW_SUPPORTED_VERSION_MAX, name = "wf", nodes = listOf(node)))
     WorkflowStub.fromTyped(workflow).getResult(30, TimeUnit.SECONDS, Map::class.java)
@@ -256,7 +263,7 @@ class ContinuumNodeActivityStorageLayoutTest {
     val executionFolder = executionFolderOf(keyOrReference = uploadKey)
     assertEquals(
       cacheDir.resolve("$workflowId-n1").resolve(executionFolder).resolve("output.data.parquet"),
-      upload.firstValue.source()
+      upload.firstValue.source(),
     )
     assertFalse(Files.exists(cacheDir.resolve(hostRun.runId)))
   }
@@ -310,7 +317,7 @@ class ContinuumNodeActivityStorageLayoutTest {
   @Test
   fun `a retried attempt gets a new execution folder and the result names the attempt that succeeded`() {
     // Given a node that fails retriably on its first attempt, in a workflow that allows a retry
-    MAX_ATTEMPTS = 2
+    maxAttempts = 2
     triggerNode.attemptsToFail = 1
     val workflowId = "storage-${UUID.randomUUID()}"
 

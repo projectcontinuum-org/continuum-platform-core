@@ -10,6 +10,9 @@ import org.springframework.boot.runApplication
 @EnableConfigurationProperties(WorkbenchProperties::class, OverlayProperties::class)
 class App
 
+// The spread operator is unavoidable: runApplication takes a vararg Array<out String>,
+// and args is an Array<String> that must be passed as-is to Spring Boot's entry point.
+@Suppress("SpreadOperator")
 fun main(args: Array<String>) {
   runApplication<App>(*args)
 }

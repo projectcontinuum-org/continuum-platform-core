@@ -38,7 +38,7 @@ class LoopBudgetRuleTest {
     assertEquals(
       "Loop 'L': maxIterations 10000 x 3 nodes inside may exceed the run history limit (about 1290 iterations with 3 " +
         "nodes inside). The run stops with an error when the history is nearly full.",
-      warning.message
+      warning.message,
     )
   }
 
@@ -49,7 +49,7 @@ class LoopBudgetRuleTest {
       GraphNode(key = "a", nodeId = "org.test.Step", parent = "O"),
       GraphNode(key = "I", nodeId = LoopNode.NODE_MODEL, parent = "O"),
       GraphNode(key = "b", nodeId = "org.test.Step", parent = "I"),
-      GraphNode(key = "E", nodeId = LoopNode.NODE_MODEL)
+      GraphNode(key = "E", nodeId = LoopNode.NODE_MODEL),
     )
     val scopes = LoopScopes.of(graphNodes = nodes, acceptedKeys = nodes.map { node -> node.key!! }.toSet())
 

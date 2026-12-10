@@ -8,13 +8,13 @@ import org.springframework.web.client.RestTemplate
 @Configuration
 class RestTemplateConfig {
 
-    @Bean
-    fun orchestrationRestTemplate(): RestTemplate {
-        val requestFactory = SimpleClientHttpRequestFactory().apply {
-            setConnectTimeout(30000) // 30 seconds
-            setReadTimeout(30000)    // 30 seconds
-        }
-
-        return RestTemplate(requestFactory)
+  @Bean
+  fun orchestrationRestTemplate(): RestTemplate {
+    val requestFactory = SimpleClientHttpRequestFactory().apply {
+      setConnectTimeout(30000) // 30 seconds
+      setReadTimeout(30000) // 30 seconds
     }
+
+    return RestTemplate(requestFactory)
+  }
 }

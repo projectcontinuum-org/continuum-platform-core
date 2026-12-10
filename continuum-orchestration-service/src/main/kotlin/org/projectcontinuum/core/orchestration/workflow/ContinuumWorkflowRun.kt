@@ -39,7 +39,7 @@ import org.projectcontinuum.core.orchestration.workflow.loop.LoopRuntimeDataInit
 class ContinuumWorkflowRun {
 
   /** Workflow-scoped logger (compatible with Temporal's replay mechanism) */
-  private val LOGGER = Workflow.getLogger(ContinuumWorkflowRun::class.java)
+  private val logger = Workflow.getLogger(ContinuumWorkflowRun::class.java)
 
   /** Map of completed node IDs to their output port data */
   private val nodeToOutputsMap = mutableMapOf<String, Map<String, PortData>>()
@@ -60,7 +60,7 @@ class ContinuumWorkflowRun {
   private val statusReporter = WorkflowStatusReporter(
     currentRunningWorkflow = { currentRunningWorkflow },
     nodeToOutputsMap = nodeToOutputsMap,
-    nodeErrorsMap = nodeErrorsMap
+    nodeErrorsMap = nodeErrorsMap,
   )
 
   private val dagExecutor = WorkflowDagExecutor(statusReporter)
@@ -84,12 +84,16 @@ class ContinuumWorkflowRun {
    * @return Map of node IDs to their output port data (the seeded outputs included)
    * @throws ApplicationFailure if any node failed during execution (non-retriable)
    */
+  // The catch-all for Exception is intentional: a workflow-level error that is neither a cancellation nor an
+  // ActivityFailure must be caught and reported as a FAILED status rather than crashing the workflow task, so the
+  // run record and search attribute reflect the failure before the method returns.
+  @Suppress("TooGenericExceptionCaught")
   fun execute(
     continuumWorkflow: ContinuumWorkflowModel,
     seededOutputs: Map<String, Map<String, PortData>> = emptyMap(),
-    executeNodeIds: Set<String>? = null
+    executeNodeIds: Set<String>? = null,
   ): Map<String, Map<String, PortData>> {
-    LOGGER.info("Starting workflow run of ${continuumWorkflow.name}")
+    logger.info("Starting workflow run of ${continuumWorkflow.name}")
 
     // Resolve task queues only for the nodes that will run; the initializer reads nothing but the node list
     val workflowToInitialize = if (executeNodeIds == null) {
@@ -110,7 +114,7 @@ class ContinuumWorkflowRun {
       // Update Temporal search attribute to indicate workflow has started
       Workflow.upsertTypedSearchAttributes(
         IContinuumWorkflow.WORKFLOW_STATUS
-          .valueSet(ExecutionStatus.WORKFLOW_EXECUTION_STARTED.value)
+          .valueSet(ExecutionStatus.WORKFLOW_EXECUTION_STARTED.value),
       )
 
       // Execute the workflow DAG
@@ -118,7 +122,7 @@ class ContinuumWorkflowRun {
         continuumWorkflow = continuumWorkflow,
         nodeIdToActivityMap = nodeIdToActivityMap,
         nodeToOutputsMap = nodeToOutputsMap,
-        nodeErrorsMap = nodeErrorsMap
+        nodeErrorsMap = nodeErrorsMap,
       )
 
       publishCompletion()
@@ -126,23 +130,32 @@ class ContinuumWorkflowRun {
       handleCancellation(e = e)
       throw e
     } catch (e: ActivityFailure) {
+      // Activity failures that wrap a cancellation are treated as cancellation; all other activity failures are
+      // unexpected workflow-level failures. Node-level activity failures are already caught and converted to node
+      // error outputs by the DAG executor, so this branch handles only workflow-level activities.
       if (e.cause is CanceledFailure) {
-        // The activity was cancelled as part of workflow cancellation/termination
-        // propagating down to it, not an actual node failure.
         handleCancellation(e = e)
-        throw e
+      } else {
+        handleUnexpectedFailure(e = e)
       }
-      // Handle activity-level failures at the workflow level (e.g., initialization failures)
-      // Note: Node-level activity failures are now caught and converted to node errors,
-      // so this catch block should rarely be reached except for workflow-level activities
-      handleUnexpectedFailure(e = e)
       throw e
     } catch (e: Exception) {
-      // Handle unexpected workflow-level errors
+      // Handle unexpected workflow-level errors; do not rethrow so a non-cancellation failure is reported as
+      // a FAILED status, and the ApplicationFailure below carries the node errors if any.
       handleUnexpectedFailure(e = e)
     }
 
     // If any nodes failed, throw an ApplicationFailure with details
+    throwIfNodesFailed()
+    return nodeToOutputsMap
+  }
+
+  /**
+   * Throws a non-retryable `WorkflowExecutionFailed` when any node or loop failed during the run. Called at the end of
+   * [execute] so the run record and search attribute already say FAILED; the failure is the signal the api-server
+   * and Temporal use to mark the run as failed.
+   */
+  private fun throwIfNodesFailed() {
     if (nodeErrorsMap.isNotEmpty()) {
       throw ApplicationFailure
         .newNonRetryableFailure(
@@ -150,11 +163,10 @@ class ContinuumWorkflowRun {
           "WorkflowExecutionFailed",
           mapOf(
             "nodeErrors" to nodeErrorsMap,
-            "nodeToOutputsMap" to nodeToOutputsMap
-          )
+            "nodeToOutputsMap" to nodeToOutputsMap,
+          ),
         )
     }
-    return nodeToOutputsMap
   }
 
   /**
@@ -168,7 +180,7 @@ class ContinuumWorkflowRun {
     val executionStatus = if (anyNodeFailed) ExecutionStatus.WORKFLOW_EXECUTION_FAILED else ExecutionStatus.WORKFLOW_EXECUTION_COMPLETED
     Workflow.upsertTypedSearchAttributes(
       IContinuumWorkflow.WORKFLOW_STATUS
-        .valueSet(executionStatus.value)
+        .valueSet(executionStatus.value),
     )
     statusReporter.publishUpdate(status = if (anyNodeFailed) "FAILED" else "FINISHED")
   }
@@ -180,11 +192,11 @@ class ContinuumWorkflowRun {
    * and publishes the final event.
    */
   private fun handleCancellation(e: Throwable) {
-    LOGGER.warn("Workflow was cancelled or terminated", e)
+    logger.warn("Workflow was cancelled or terminated", e)
     statusReporter.markInFlightNodesAs(status = ContinuumWorkflowModel.NodeStatus.CANCELLED)
     Workflow.upsertTypedSearchAttributes(
       IContinuumWorkflow.WORKFLOW_STATUS
-        .valueSet(ExecutionStatus.WORKFLOW_EXECUTION_CANCELED.value)
+        .valueSet(ExecutionStatus.WORKFLOW_EXECUTION_CANCELED.value),
     )
     statusReporter.pinTerminalStatus(status = "CANCELLED")
     statusReporter.publishUpdate(status = "CANCELLED")
@@ -196,11 +208,11 @@ class ContinuumWorkflowRun {
    * Marks in-progress nodes FAILED and publishes the failure event.
    */
   private fun handleUnexpectedFailure(e: Throwable) {
-    LOGGER.error("Error in executing workflow", e)
+    logger.error("Error in executing workflow", e)
     statusReporter.markInFlightNodesAs(status = ContinuumWorkflowModel.NodeStatus.FAILED)
     Workflow.upsertTypedSearchAttributes(
       IContinuumWorkflow.WORKFLOW_STATUS
-        .valueSet(ExecutionStatus.WORKFLOW_EXECUTION_FAILED.value)
+        .valueSet(ExecutionStatus.WORKFLOW_EXECUTION_FAILED.value),
     )
     statusReporter.publishUpdate(status = "FAILED")
   }
@@ -209,11 +221,9 @@ class ContinuumWorkflowRun {
    * Returns a snapshot of the current workflow state: the outputs of the nodes that finished so far. Answered by
    * the query handler, so it must not change anything.
    */
-  fun snapshot(): WorkflowSnapshot {
-    return WorkflowSnapshot(
-      nodeToOutputsMap = nodeToOutputsMap
-    )
-  }
+  fun snapshot(): WorkflowSnapshot = WorkflowSnapshot(
+    nodeToOutputsMap = nodeToOutputsMap,
+  )
 
   /**
    * Handles a node progress update reported by the worker that executes it.
@@ -225,11 +235,11 @@ class ContinuumWorkflowRun {
    * @param continuumNodeActivitySignal Signal containing node ID and progress info
    */
   fun updateNodeProgress(
-    continuumNodeActivitySignal: ContinuumNodeActivitySignal
+    continuumNodeActivitySignal: ContinuumNodeActivitySignal,
   ) {
     val nodeProgress = continuumNodeActivitySignal.nodeProgress
     // Log the progress update
-    LOGGER.info("Received node progress signal: ${nodeProgress.progressPercentage}% - ${nodeProgress.message ?: ""}")
+    logger.info("Received node progress signal: ${nodeProgress.progressPercentage}% - ${nodeProgress.message ?: ""}")
 
     // Find the node and update its progress
     val nodeToUpdate = currentRunningWorkflow?.nodes
@@ -242,7 +252,7 @@ class ContinuumWorkflowRun {
       statusReporter.setNodeAnimationAndStatus(node = nodeToUpdate, nodeStatus = ContinuumWorkflowModel.NodeStatus.BUSY)
     }
 
-    LOGGER.info("Node id: ${nodeToUpdate.data.id} Node title: ${nodeToUpdate.data.title} Node current progress: ${nodeToUpdate.data.nodeProgress?.progressPercentage ?: "null"}%")
+    logger.info("Node id: ${nodeToUpdate.data.id} Node title: ${nodeToUpdate.data.title} Node current progress: ${nodeToUpdate.data.nodeProgress?.progressPercentage ?: "null"}%")
 
     // Publish updated state to Kafka
     statusReporter.publishUpdate()
@@ -257,7 +267,7 @@ class ContinuumWorkflowRun {
    * @param reason Optional human-readable reason for the cancellation
    */
   fun noteCancelling(reason: String?) {
-    LOGGER.info("Received cancellation notice. Reason: ${reason ?: "none"}")
+    logger.info("Received cancellation notice. Reason: ${reason ?: "none"}")
     statusReporter.pinTerminalStatus(status = "CANCELLED")
     statusReporter.publishUpdate(status = "CANCELLED")
   }
@@ -271,11 +281,11 @@ class ContinuumWorkflowRun {
    * @param reason Optional human-readable reason for the termination
    */
   fun noteTerminating(reason: String?) {
-    LOGGER.info("Received termination notice. Reason: ${reason ?: "none"}")
+    logger.info("Received termination notice. Reason: ${reason ?: "none"}")
     statusReporter.pinTerminalStatus(status = "TERMINATED")
     Workflow.upsertTypedSearchAttributes(
       IContinuumWorkflow.WORKFLOW_STATUS
-        .valueSet(ExecutionStatus.WORKFLOW_EXECUTION_TERMINATED.value)
+        .valueSet(ExecutionStatus.WORKFLOW_EXECUTION_TERMINATED.value),
     )
     statusReporter.publishUpdate(status = "TERMINATED")
   }

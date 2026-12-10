@@ -7,7 +7,7 @@ import org.springframework.data.jdbc.repository.query.Query
 import org.springframework.data.repository.CrudRepository
 import java.time.Instant
 
-interface WorkflowRunRepository: CrudRepository<WorkflowRunEntity, String> {
+interface WorkflowRunRepository : CrudRepository<WorkflowRunEntity, String> {
   /**
    * Inserts or updates the run row (keyed by the workflow id) from one run event.
    *
@@ -24,8 +24,13 @@ interface WorkflowRunRepository: CrudRepository<WorkflowRunEntity, String> {
    *
    * @return the number of rows written (0 when the event was ignored)
    */
+  // The parameters are SQL bind parameters, each mapping to a :named placeholder in the @Query above. Grouping them
+  // into a data class would require SpEL (#{} syntax) that the rest of the data layer does not use, so the
+  // parameter count is accepted here rather than hidden behind indirection.
+  @Suppress("LongParameterList")
   @Modifying
-  @Query("""
+  @Query(
+    """
     INSERT INTO workflow_runs (workflow_id, workflow_type, owned_by, workflow_uri, schedule_id, progress_percentage, status, data, created_at, updated_at)
     VALUES (:workflowId, :workflowType, :ownedBy, :workflowUri, CAST(:scheduleId AS UUID), :progressPercentage, :status, CAST(:data AS JSONB), :updatedAt, :updatedAt)
     ON CONFLICT (workflow_id) DO UPDATE SET
@@ -35,7 +40,8 @@ interface WorkflowRunRepository: CrudRepository<WorkflowRunEntity, String> {
       updated_at = EXCLUDED.updated_at
     WHERE workflow_runs.status NOT IN (${WorkflowRunStatuses.TERMINAL_SQL_LIST})
       OR EXCLUDED.status = workflow_runs.status;
-  """)
+  """,
+  )
   fun upsert(
     workflowId: String,
     workflowType: String,
@@ -45,6 +51,6 @@ interface WorkflowRunRepository: CrudRepository<WorkflowRunEntity, String> {
     progressPercentage: Int,
     status: String,
     data: String,
-    updatedAt: Instant
+    updatedAt: Instant,
   ): Int
 }

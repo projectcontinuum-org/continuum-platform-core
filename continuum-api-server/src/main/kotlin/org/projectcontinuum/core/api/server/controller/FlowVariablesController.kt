@@ -32,7 +32,7 @@ import io.swagger.v3.oas.annotations.parameters.RequestBody as OpenApiRequestBod
 @Tag(name = ApiTags.WORKFLOWS)
 @SecurityRequirement(name = OpenApiConfig.USER_ID_SECURITY_SCHEME)
 class FlowVariablesController(
-  private val flowVariablesService: FlowVariablesService
+  private val flowVariablesService: FlowVariablesService,
 ) {
 
   @PostMapping("/flow-variables", consumes = ["application/json"])
@@ -78,31 +78,30 @@ not a replay of a many-iteration run). The built-in `iteration` counter is alway
 value when the target's own cached output has one, otherwise a representative `1`) whenever the target is a loop node
 or sits inside one, and never otherwise.
 
-Read-only and idempotent: nothing is stored, started or changed."""
+Read-only and idempotent: nothing is stored, started or changed.""",
   )
   @OpenApiRequestBody(
     description = "The workflow, the target node and whichever node outputs are already cached.",
     required = true,
-    content = [Content(mediaType = "application/json", schema = Schema(implementation = FlowVariablesRequest::class), examples = [ExampleObject(name = "upstreamVariable", summary = "What Text Normalizer can read after Create Table set one variable", value = ApiExamples.FLOW_VARIABLES_REQUEST)])]
+    content = [Content(mediaType = "application/json", schema = Schema(implementation = FlowVariablesRequest::class), examples = [ExampleObject(name = "upstreamVariable", summary = "What Text Normalizer can read after Create Table set one variable", value = ApiExamples.FLOW_VARIABLES_REQUEST)])],
   )
   @ApiResponse(
     responseCode = "200",
     description = "The variables readable at the target node.",
-    content = [Content(mediaType = "application/json", schema = Schema(implementation = FlowVariablesResponse::class), examples = [ExampleObject(value = ApiExamples.FLOW_VARIABLES_RESPONSE)])]
+    content = [Content(mediaType = "application/json", schema = Schema(implementation = FlowVariablesResponse::class), examples = [ExampleObject(value = ApiExamples.FLOW_VARIABLES_RESPONSE)])],
   )
   @ApiResponse(
     responseCode = "400",
     description = "`targetNodeId` is not a node of the workflow (same wording as `POST /api/v1/workflow/partial`'s unknown-target error), the body is malformed, or it contains a NUL character.",
-    content = [Content(mediaType = OpenApiConfig.PROBLEM_JSON, schema = Schema(ref = OpenApiConfig.WORKFLOW_VALIDATION_PROBLEM_SCHEMA), examples = [ExampleObject(name = "unknownTarget", summary = "The target is not a node of the workflow", value = ApiExamples.FLOW_VARIABLES_UNKNOWN_TARGET_PROBLEM), ExampleObject(name = "nulCharacter", summary = "A string or key in the body contains NUL", value = ApiExamples.NUL_IN_BODY_PROBLEM), ExampleObject(name = "undecodableBody", summary = "The body is not valid text in its declared charset", value = ApiExamples.UNDECODABLE_BODY_PROBLEM)])]
+    content = [Content(mediaType = OpenApiConfig.PROBLEM_JSON, schema = Schema(ref = OpenApiConfig.WORKFLOW_VALIDATION_PROBLEM_SCHEMA), examples = [ExampleObject(name = "unknownTarget", summary = "The target is not a node of the workflow", value = ApiExamples.FLOW_VARIABLES_UNKNOWN_TARGET_PROBLEM), ExampleObject(name = "nulCharacter", summary = "A string or key in the body contains NUL", value = ApiExamples.NUL_IN_BODY_PROBLEM), ExampleObject(name = "undecodableBody", summary = "The body is not valid text in its declared charset", value = ApiExamples.UNDECODABLE_BODY_PROBLEM)])],
   )
   fun getFlowVariables(
     @Parameter(hidden = true)
-    @RequestHeader("x-continuum-user-id", required = false, defaultValue = "anonymous") ownedBy: String,
-    @RequestBody
-    request: FlowVariablesRequest
-  ): FlowVariablesResponse {
     // The caller is accepted but unused today (no stored data is read or written); kept on the signature so every
     // workflow endpoint has it, matching the convention the validate endpoint already follows.
-    return flowVariablesService.availableVariables(request = request)
-  }
+    @Suppress("UNUSED_PARAMETER")
+    @RequestHeader("x-continuum-user-id", required = false, defaultValue = "anonymous") ownedBy: String,
+    @RequestBody
+    request: FlowVariablesRequest,
+  ): FlowVariablesResponse = flowVariablesService.availableVariables(request = request)
 }

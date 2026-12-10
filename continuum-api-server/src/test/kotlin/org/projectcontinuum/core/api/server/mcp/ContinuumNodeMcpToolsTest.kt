@@ -28,7 +28,7 @@ class ContinuumNodeMcpToolsTest {
     outputs = mapOf("output" to port),
     properties = mapOf("width" to 300),
     propertiesSchema = mapOf("type" to "object"),
-    propertiesUISchema = mapOf("type" to "VerticalLayout")
+    propertiesUISchema = mapOf("type" to "VerticalLayout"),
   )
 
   @BeforeEach
@@ -40,7 +40,7 @@ class ContinuumNodeMcpToolsTest {
   @Test
   fun `listContinuumNodeCategories delegates to getChildren with empty parentId`() {
     whenever(nodeExplorerService.getChildren("")).thenReturn(
-      listOf(NodeExplorerTreeItem(id = "Processing", name = "Processing", hasChildren = true, type = NodeExplorerItemType.CATEGORY))
+      listOf(NodeExplorerTreeItem(id = "Processing", name = "Processing", hasChildren = true, type = NodeExplorerItemType.CATEGORY)),
     )
 
     val result = tools.listContinuumNodeCategories(null)
@@ -51,7 +51,7 @@ class ContinuumNodeMcpToolsTest {
   @Test
   fun `listContinuumNodeCategories returns compact nodes for the given parentId`() {
     whenever(nodeExplorerService.getChildren("RDKit/Rendering")).thenReturn(
-      listOf(NodeExplorerTreeItem(id = "org.test.SvgNode", name = "RDKit to SVG", nodeInfo = nodeData, type = NodeExplorerItemType.NODE))
+      listOf(NodeExplorerTreeItem(id = "org.test.SvgNode", name = "RDKit to SVG", nodeInfo = nodeData, type = NodeExplorerItemType.NODE)),
     )
 
     val result = tools.listContinuumNodeCategories("RDKit/Rendering")
@@ -64,10 +64,10 @@ class ContinuumNodeMcpToolsTest {
           name = "RDKit to SVG",
           description = "Renders molecules as SVG",
           inputs = listOf("input"),
-          outputs = listOf("output")
-        )
+          outputs = listOf("output"),
+        ),
       ),
-      result
+      result,
     )
   }
 
@@ -75,7 +75,11 @@ class ContinuumNodeMcpToolsTest {
   fun `searchContinuumNodes returns the category tree with compact nodes`() {
     val node = NodeExplorerTreeItem(id = "org.test.SvgNode", name = "RDKit to SVG", nodeInfo = nodeData, type = NodeExplorerItemType.NODE)
     val category = NodeExplorerTreeItem(
-      id = "RDKit", name = "RDKit", hasChildren = true, type = NodeExplorerItemType.CATEGORY, children = mutableListOf(node)
+      id = "RDKit",
+      name = "RDKit",
+      hasChildren = true,
+      type = NodeExplorerItemType.CATEGORY,
+      children = mutableListOf(node),
     )
     whenever(nodeExplorerService.search("svg")).thenReturn(listOf(category))
 

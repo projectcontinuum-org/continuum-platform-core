@@ -9,27 +9,27 @@ import io.temporal.common.converter.DefaultDataConverter
 import io.temporal.common.converter.JacksonJsonPayloadConverter
 import io.temporal.testing.TestEnvironmentOptions
 import io.temporal.testing.TestWorkflowEnvironment
-import org.projectcontinuum.core.commons.constant.TaskQueues
-import org.projectcontinuum.core.commons.model.ContinuumWorkflowModel
-import org.projectcontinuum.core.commons.model.PortData
-import org.projectcontinuum.core.commons.workflow.IContinuumWorkflow
-import org.projectcontinuum.core.commons.workflow.IPartialWorkflow
-import org.projectcontinuum.core.orchestration.workflow.ContinuumWorkflow
-import org.projectcontinuum.core.orchestration.workflow.PartialWorkflow
 import org.mockito.kotlin.any
 import org.mockito.kotlin.mock
 import org.mockito.kotlin.whenever
+import org.projectcontinuum.core.commons.constant.TaskQueues
+import org.projectcontinuum.core.commons.model.ContinuumWorkflowModel
+import org.projectcontinuum.core.commons.model.PortData
 import org.projectcontinuum.core.commons.model.WorkflowUpdateEvent
 import org.projectcontinuum.core.commons.validation.loop.LoopConditionEvaluator
+import org.projectcontinuum.core.commons.workflow.IContinuumWorkflow
+import org.projectcontinuum.core.commons.workflow.IPartialWorkflow
 import org.projectcontinuum.core.orchestration.utils.StatusHelper
+import org.projectcontinuum.core.orchestration.workflow.ContinuumWorkflow
+import org.projectcontinuum.core.orchestration.workflow.PartialWorkflow
 import org.projectcontinuum.core.orchestration.workflow.loop.ConditionEvaluationRunner
 import org.projectcontinuum.core.orchestration.workflow.loop.LoopConditionEvaluators
 import org.springframework.cloud.stream.function.StreamBridge
 import org.springframework.messaging.Message
 import java.io.Closeable
-import java.util.concurrent.CopyOnWriteArrayList
 import java.util.UUID
 import java.util.concurrent.CompletableFuture
+import java.util.concurrent.CopyOnWriteArrayList
 
 /**
  * A Temporal test environment with both workflow implementations ([ContinuumWorkflow] and [PartialWorkflow]) for
@@ -44,7 +44,7 @@ class PartialWorkflowEnv private constructor(
   val client: WorkflowClient,
   val fakeNodeActivity: FakeContinuumNodeActivity,
   val fakeInitializeActivity: FakeInitializeActivity,
-  val events: MutableList<WorkflowUpdateEvent>
+  val events: MutableList<WorkflowUpdateEvent>,
 ) : Closeable {
 
   companion object {
@@ -68,7 +68,7 @@ class PartialWorkflowEnv private constructor(
           .setWorkflowClientOptions(WorkflowClientOptions.newBuilder().setDataConverter(dataConverter).build())
           .registerSearchAttribute("Continuum:ExecutionStatus", IndexedValueType.INDEXED_VALUE_TYPE_INT)
           .registerSearchAttribute("Continuum:WorkflowFileName", IndexedValueType.INDEXED_VALUE_TYPE_KEYWORD)
-          .build()
+          .build(),
       )
 
       // Both workflow types on the same worker: a type-name collision would fail right here
@@ -90,8 +90,8 @@ class PartialWorkflowEnv private constructor(
         events.add(
           WorkflowFixtures.objectMapper.readValue(
             WorkflowFixtures.objectMapper.writeValueAsString(liveEvent),
-            WorkflowUpdateEvent::class.java
-          )
+            WorkflowUpdateEvent::class.java,
+          ),
         )
         true
       }
@@ -102,7 +102,7 @@ class PartialWorkflowEnv private constructor(
         client = testEnv.workflowClient,
         fakeNodeActivity = fakeNodeActivity,
         fakeInitializeActivity = fakeInitializeActivity,
-        events = events
+        events = events,
       )
     }
   }
@@ -111,19 +111,19 @@ class PartialWorkflowEnv private constructor(
   class Started<T>(
     val workflowId: String,
     val stub: T,
-    val result: CompletableFuture<Map<String, Map<String, PortData>>>
+    val result: CompletableFuture<Map<String, Map<String, PortData>>>,
   )
 
   /** Starts a partial run of [model] with [cachedOutputs] aimed at [targetNodeId]. */
   fun startPartial(
     model: ContinuumWorkflowModel,
     cachedOutputs: Map<String, Map<String, PortData>>,
-    targetNodeId: String
+    targetNodeId: String,
   ): Started<IPartialWorkflow> {
     val workflowId = "partial-${UUID.randomUUID()}"
     val stub = client.newWorkflowStub(
       IPartialWorkflow::class.java,
-      WorkflowOptions.newBuilder().setWorkflowId(workflowId).setTaskQueue(TaskQueues.WORKFLOW_TASK_QUEUE).build()
+      WorkflowOptions.newBuilder().setWorkflowId(workflowId).setTaskQueue(TaskQueues.WORKFLOW_TASK_QUEUE).build(),
     )
     val result = WorkflowClient.execute(stub::runPartial, model, cachedOutputs, targetNodeId)
     return Started(workflowId = workflowId, stub = stub, result = result)
@@ -134,15 +134,14 @@ class PartialWorkflowEnv private constructor(
     val workflowId = "full-${UUID.randomUUID()}"
     val stub = client.newWorkflowStub(
       IContinuumWorkflow::class.java,
-      WorkflowOptions.newBuilder().setWorkflowId(workflowId).setTaskQueue(TaskQueues.WORKFLOW_TASK_QUEUE).build()
+      WorkflowOptions.newBuilder().setWorkflowId(workflowId).setTaskQueue(TaskQueues.WORKFLOW_TASK_QUEUE).build(),
     )
     val result = WorkflowClient.execute(stub::start, model)
     return Started(workflowId = workflowId, stub = stub, result = result)
   }
 
   /** The status of every node in the last published event, by node id. */
-  fun lastStatuses(): Map<String, ContinuumWorkflowModel.NodeStatus?> =
-    events.last().data.workflow.nodes.associate { node -> node.id to node.data.status }
+  fun lastStatuses(): Map<String, ContinuumWorkflowModel.NodeStatus?> = events.last().data.workflow.nodes.associate { node -> node.id to node.data.status }
 
   override fun close() {
     testEnv.close()

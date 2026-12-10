@@ -2,14 +2,15 @@ package org.projectcontinuum.core.orchestration.workflow
 
 import org.projectcontinuum.core.commons.activity.IContinuumNodeActivity.NodeOutputSystemPort
 import org.projectcontinuum.core.commons.model.ContinuumWorkflowModel
-import org.projectcontinuum.core.commons.model.WORKFLOW_SUPPORTED_VERSION_MAX
 import org.projectcontinuum.core.commons.model.PortData
 import org.projectcontinuum.core.commons.model.PortDataStatus
+import org.projectcontinuum.core.commons.model.WORKFLOW_SUPPORTED_VERSION_MAX
 import org.projectcontinuum.core.commons.utils.FlowVariables
 import org.projectcontinuum.core.commons.workflow.flowvariable.FlowVariableMerger
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
+@Suppress("LargeClass")
 class FlowVariableMergerTest {
 
   private val textPort = ContinuumWorkflowModel.NodePort(name = "table", contentType = "text/plain")
@@ -24,11 +25,11 @@ class FlowVariableMergerTest {
       title = id,
       nodeModel = "test.node.$id",
       inputs = inputPortIds.associateWith { textPort }.ifEmpty { null },
-      outputs = mapOf("out" to textPort)
+      outputs = mapOf("out" to textPort),
     ),
     width = 1,
     height = 1,
-    selected = false
+    selected = false,
   )
 
   private fun graphEdge(source: String, target: String, targetHandle: String = "in") = ContinuumWorkflowModel.Edge(
@@ -36,7 +37,7 @@ class FlowVariableMergerTest {
     source = source,
     target = target,
     sourceHandle = "out",
-    targetHandle = targetHandle
+    targetHandle = targetHandle,
   )
 
   /** Completed outputs of a node: one data port, plus `$variable` when it set any. */
@@ -48,18 +49,18 @@ class FlowVariableMergerTest {
   private fun collect(
     workflow: ContinuumWorkflowModel,
     nodeId: String,
-    outputs: Map<String, Map<String, PortData>>
+    outputs: Map<String, Map<String, PortData>>,
   ) = FlowVariableMerger.collectInputVariables(
     continuumWorkflow = workflow,
     node = workflow.nodes.single { it.id == nodeId },
-    nodeToOutputsMap = outputs
+    nodeToOutputsMap = outputs,
   )
 
   private val chain = ContinuumWorkflowModel(
     version = WORKFLOW_SUPPORTED_VERSION_MAX,
     name = "chain",
     nodes = listOf(graphNode("A"), graphNode("B", listOf("in")), graphNode("C", listOf("in"))),
-    edges = listOf(graphEdge(source = "A", target = "B"), graphEdge(source = "B", target = "C"))
+    edges = listOf(graphEdge(source = "A", target = "B"), graphEdge(source = "B", target = "C")),
   )
 
   /** A feeds B and C; B feeds D's first input port, C feeds D's second. */
@@ -70,15 +71,15 @@ class FlowVariableMergerTest {
       graphNode("A"),
       graphNode("B", listOf("in")),
       graphNode("C", listOf("in")),
-      graphNode("D", listOf("first", "second"))
+      graphNode("D", listOf("first", "second")),
     ),
     edges = listOf(
       // Listed second-port-first so the result cannot depend on edge list order.
       graphEdge(source = "C", target = "D", targetHandle = "second"),
       graphEdge(source = "A", target = "B"),
       graphEdge(source = "A", target = "C"),
-      graphEdge(source = "B", target = "D", targetHandle = "first")
-    )
+      graphEdge(source = "B", target = "D", targetHandle = "first"),
+    ),
   )
 
   @Test
@@ -93,7 +94,7 @@ class FlowVariableMergerTest {
   fun `a nearer ancestor overrides an older value and adds its own`() {
     val outputs = mapOf(
       "A" to completed(mapOf("x" to 1, "keep" to "a")),
-      "B" to completed(mapOf("x" to 10, "y" to 2))
+      "B" to completed(mapOf("x" to 10, "y" to 2)),
     )
 
     val result = collect(workflow = chain, nodeId = "C", outputs = outputs)
@@ -113,7 +114,7 @@ class FlowVariableMergerTest {
     val outputs = mapOf(
       "A" to completed(),
       "B" to completed(mapOf("k" to "from-B")),
-      "C" to completed(mapOf("k" to "from-C"))
+      "C" to completed(mapOf("k" to "from-C")),
     )
 
     val result = collect(workflow = diamond, nodeId = "D", outputs = outputs)
@@ -121,7 +122,7 @@ class FlowVariableMergerTest {
     assertEquals(mapOf("k" to "from-B"), result.variables)
     assertEquals(
       listOf(FlowVariableMerger.Conflict(key = "k", targetNodeId = "D", keptFromNodeId = "B", ignoredFromNodeId = "C")),
-      result.conflicts
+      result.conflicts,
     )
   }
 
@@ -130,7 +131,7 @@ class FlowVariableMergerTest {
     val outputs = mapOf(
       "A" to completed(mapOf("shared" to listOf(1, 2), "x" to 1)),
       "B" to completed(mapOf("b" to true)),
-      "C" to completed(mapOf("c" to true))
+      "C" to completed(mapOf("c" to true)),
     )
 
     val result = collect(workflow = diamond, nodeId = "D", outputs = outputs)
@@ -145,7 +146,7 @@ class FlowVariableMergerTest {
     val outputs = mapOf(
       "A" to completed(mapOf("x" to 1)),
       "B" to completed(),
-      "C" to completed(mapOf("x" to 2))
+      "C" to completed(mapOf("x" to 2)),
     )
 
     val result = collect(workflow = diamond, nodeId = "D", outputs = outputs)
@@ -160,7 +161,7 @@ class FlowVariableMergerTest {
     val outputs = mapOf(
       "A" to completed(),
       "B" to completed(mapOf("count" to 5, "ratio" to 1.0, "settings" to mapOf("limit" to 10, "tags" to listOf(1, 2)))),
-      "C" to completed(mapOf("count" to 5L, "ratio" to 1, "settings" to mapOf("tags" to listOf(1L, 2.0), "limit" to 10L)))
+      "C" to completed(mapOf("count" to 5L, "ratio" to 1, "settings" to mapOf("tags" to listOf(1L, 2.0), "limit" to 10L))),
     )
 
     val result = collect(workflow = diamond, nodeId = "D", outputs = outputs)
@@ -175,7 +176,7 @@ class FlowVariableMergerTest {
     val outputs = mapOf(
       "A" to completed(),
       "B" to completed(mapOf("count" to 5)),
-      "C" to completed(mapOf("count" to 5.5))
+      "C" to completed(mapOf("count" to 5.5)),
     )
 
     val result = collect(workflow = diamond, nodeId = "D", outputs = outputs)
@@ -191,8 +192,8 @@ class FlowVariableMergerTest {
       nodes = listOf(graphNode("P"), graphNode("Q"), graphNode("T")),
       edges = listOf(
         graphEdge(source = "Q", target = "T", targetHandle = "a"),
-        graphEdge(source = "P", target = "T", targetHandle = "b")
-      )
+        graphEdge(source = "P", target = "T", targetHandle = "b"),
+      ),
     )
     val outputs = mapOf("P" to completed(mapOf("k" to "P")), "Q" to completed(mapOf("k" to "Q")))
 
@@ -206,13 +207,13 @@ class FlowVariableMergerTest {
     // D merges B and C with a conflict; E below D must not report D's conflict again.
     val extended = diamond.copy(
       nodes = diamond.nodes + graphNode("E", listOf("in")),
-      edges = diamond.edges + graphEdge(source = "D", target = "E")
+      edges = diamond.edges + graphEdge(source = "D", target = "E"),
     )
     val outputs = mapOf(
       "A" to completed(),
       "B" to completed(mapOf("k" to "from-B")),
       "C" to completed(mapOf("k" to "from-C")),
-      "D" to completed()
+      "D" to completed(),
     )
 
     val result = collect(workflow = extended, nodeId = "E", outputs = outputs)

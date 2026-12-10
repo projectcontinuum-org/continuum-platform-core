@@ -7,9 +7,9 @@ import org.mockito.kotlin.eq
 import org.mockito.kotlin.whenever
 import org.projectcontinuum.core.credentials.controller.CredentialController
 import org.projectcontinuum.core.credentials.service.CredentialService
-import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest
 import org.springframework.http.MediaType
+import org.springframework.test.context.TestConstructor
 import org.springframework.test.context.bean.override.mockito.MockitoBean
 import org.springframework.test.web.servlet.MockMvc
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get
@@ -24,13 +24,11 @@ import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
  * embedded UI and the workbench's credential picker read.
  */
 @WebMvcTest(CredentialController::class)
-class ProblemDetailContractTest {
-
-  @Autowired
-  private lateinit var mockMvc: MockMvc
-
-  @MockitoBean
-  private lateinit var credentialService: CredentialService
+@TestConstructor(autowireMode = TestConstructor.AutowireMode.ALL)
+class ProblemDetailContractTest(
+  private val mockMvc: MockMvc,
+  @MockitoBean private val credentialService: CredentialService,
+) {
 
   @Test
   fun `not found is a 404 problem with the legacy error text`() {
@@ -54,7 +52,7 @@ class ProblemDetailContractTest {
       post("/api/v1/credentials")
         .header("x-continuum-user-id", "alice")
         .contentType(MediaType.APPLICATION_JSON)
-        .content("""{"name":"aws-prod","type":"GENERIC","typeVersion":"1.0.0","data":{"k":"v"}}""")
+        .content("""{"name":"aws-prod","type":"GENERIC","typeVersion":"1.0.0","data":{"k":"v"}}"""),
     )
       .andExpect(status().isConflict)
       .andExpect(jsonPath("$.error").value(containsString("already exists")))
@@ -65,7 +63,7 @@ class ProblemDetailContractTest {
     mockMvc.perform(
       post("/api/v1/credentials")
         .contentType(MediaType.APPLICATION_JSON)
-        .content("""{"name":"bad name!","type":"GENERIC","typeVersion":"1.0.0","data":{"k":"v"}}""")
+        .content("""{"name":"bad name!","type":"GENERIC","typeVersion":"1.0.0","data":{"k":"v"}}"""),
     )
       .andExpect(status().isBadRequest)
       .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
@@ -99,7 +97,7 @@ class ProblemDetailContractTest {
     mockMvc.perform(
       post("/api/v1/credentials")
         .contentType(MediaType.APPLICATION_JSON)
-        .content("""{"type":"GENERIC","typeVersion":"1.0.0","data":{"a":"b"}}""")
+        .content("""{"type":"GENERIC","typeVersion":"1.0.0","data":{"a":"b"}}"""),
     )
       .andExpect(status().isBadRequest)
       .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))

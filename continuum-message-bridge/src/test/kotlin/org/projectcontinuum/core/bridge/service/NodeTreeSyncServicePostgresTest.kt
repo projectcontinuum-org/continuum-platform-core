@@ -4,6 +4,7 @@ import org.junit.jupiter.api.AfterAll
 import org.junit.jupiter.api.BeforeAll
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
+import org.projectcontinuum.core.bridge.model.NodeRegistration
 import org.projectcontinuum.core.bridge.repository.NodeTreePostgresFixture
 import org.testcontainers.containers.PostgreSQLContainer
 import org.testcontainers.junit.jupiter.Container
@@ -32,7 +33,7 @@ class NodeTreeSyncServicePostgresTest {
 
     assertEquals(
       expected = listOf<Instant?>(expiresAt, expiresAt),
-      actual = fixture.expiresAtOf(nodeId = "node-1")
+      actual = fixture.expiresAtOf(nodeId = "node-1"),
     )
   }
 
@@ -104,38 +105,40 @@ class NodeTreeSyncServicePostgresTest {
   /** Syncs the sample node ("node-1") with the given category paths and expiry through the real service. */
   private fun sync(categories: List<String>, expiresAt: Instant?) {
     fixture.syncService.sync(
-      nodeId = "node-1",
-      name = "Node 1",
-      taskQueue = "queue-1",
-      workerId = "worker-1",
-      featureId = "org.example.feature",
-      nodeManifest = """{"title":"Node 1"}""",
-      documentationMarkdown = "# Docs",
+      registration = NodeRegistration(
+        nodeId = "node-1",
+        name = "Node 1",
+        taskQueue = "queue-1",
+        workerId = "worker-1",
+        featureId = "org.example.feature",
+        nodeManifest = """{"title":"Node 1"}""",
+        documentationMarkdown = "# Docs",
+        extensions = "{}",
+        registeredAt = registeredAt,
+        lastSeenAt = registeredAt,
+        expiresAt = expiresAt,
+      ),
       categories = categories,
-      extensions = "{}",
-      registeredAt = registeredAt,
-      lastSeenAt = registeredAt,
-      expiresAt = expiresAt
     )
   }
 
   private fun categoryIds(): List<Long> = fixture.jdbc.queryForList(
     "SELECT id FROM node_tree_entries WHERE type = 'CATEGORY' ORDER BY id",
     emptyMap<String, Any>(),
-    Long::class.javaObjectType
+    Long::class.javaObjectType,
   ).filterNotNull()
 
   private fun categoryNames(): List<String> = fixture.jdbc.queryForList(
     "SELECT name FROM node_tree_entries WHERE type = 'CATEGORY' ORDER BY name",
     emptyMap<String, Any>(),
-    String::class.java
+    String::class.java,
   ).filterNotNull()
 
   /** Draws one value from the id sequence, so a test can see whether anything used values in between. */
   private fun nextSequenceValue(): Long = fixture.jdbc.queryForObject(
     "SELECT nextval(pg_get_serial_sequence('node_tree_entries', 'id'))",
     emptyMap<String, Any>(),
-    Long::class.javaObjectType
+    Long::class.javaObjectType,
   )!!
 
   companion object {

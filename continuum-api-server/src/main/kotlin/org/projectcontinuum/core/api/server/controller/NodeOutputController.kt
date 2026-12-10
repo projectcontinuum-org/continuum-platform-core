@@ -15,14 +15,19 @@ import org.projectcontinuum.core.api.server.model.NodeOutputPage
 import org.projectcontinuum.core.api.server.model.Page
 import org.projectcontinuum.core.api.server.repository.NodeOutputRepository
 import org.projectcontinuum.core.api.server.service.NodeOutputService
-import org.springframework.web.bind.annotation.*
+import org.springframework.web.bind.annotation.GetMapping
+import org.springframework.web.bind.annotation.PathVariable
+import org.springframework.web.bind.annotation.RequestHeader
+import org.springframework.web.bind.annotation.RequestMapping
+import org.springframework.web.bind.annotation.RequestParam
+import org.springframework.web.bind.annotation.RestController
 
 @RestController
 @RequestMapping("/api/v1/data", produces = ["application/json"])
 @Tag(name = ApiTags.NODE_OUTPUTS)
 @SecurityRequirement(name = OpenApiConfig.USER_ID_SECURITY_SCHEME)
 class NodeOutputController(
-  val nodeOutputService: NodeOutputService
+  val nodeOutputService: NodeOutputService,
 ) {
 
   companion object {
@@ -56,7 +61,7 @@ reference only after confirming the caller owns the producing run. The execution
 server reads it from the stored location.
 
 The caller must own the run. On first access the Parquet file is downloaded from object storage into the server's
-cache; the page is then read from it. Read-only."""
+cache; the page is then read from it. Read-only.""",
   )
   @ApiResponse(
     responseCode = "200",
@@ -65,9 +70,9 @@ cache; the page is then read from it. Read-only."""
       Content(
         mediaType = "application/json",
         schema = Schema(implementation = NodeOutputPage::class),
-        examples = [ExampleObject(value = """{"data":[[{"name":"clean_name","value":"YWxpY2U=","contentType":"text/plain"}],[{"name":"clean_name","value":"Ym9i","contentType":"text/plain"}]],"currentPage":0,"currentPageSize":10,"totalPages":1,"totalElements":2,"hasNext":false,"hasPrevious":false}""")]
-      )
-    ]
+        examples = [ExampleObject(value = """{"data":[[{"name":"clean_name","value":"YWxpY2U=","contentType":"text/plain"}],[{"name":"clean_name","value":"Ym9i","contentType":"text/plain"}]],"currentPage":0,"currentPageSize":10,"totalPages":1,"totalElements":2,"hasNext":false,"hasPrevious":false}""")],
+      ),
+    ],
   )
   @ApiResponse(
     responseCode = "400",
@@ -76,9 +81,9 @@ cache; the page is then read from it. Read-only."""
       Content(
         mediaType = OpenApiConfig.PROBLEM_JSON,
         schema = Schema(ref = OpenApiConfig.PROBLEM_DETAIL_SCHEMA),
-        examples = [ExampleObject(value = """{"type":"about:blank","title":"Bad Request","status":400,"detail":"Invalid pageSize: must be between 1 and 1000","instance":"/api/v1/data/${ApiExamples.WORKFLOW_ID}/nodes/normalize/outputs/data"}""")]
-      )
-    ]
+        examples = [ExampleObject(value = """{"type":"about:blank","title":"Bad Request","status":400,"detail":"Invalid pageSize: must be between 1 and 1000","instance":"/api/v1/data/${ApiExamples.WORKFLOW_ID}/nodes/normalize/outputs/data"}""")],
+      ),
+    ],
   )
   @ApiResponse(
     responseCode = "404",
@@ -88,10 +93,11 @@ cache; the page is then read from it. Read-only."""
       Content(
         mediaType = OpenApiConfig.PROBLEM_JSON,
         schema = Schema(ref = OpenApiConfig.PROBLEM_DETAIL_SCHEMA),
-        examples = [ExampleObject(value = """{"type":"about:blank","title":"Not Found","status":404,"detail":"Workflow run not found","instance":"/api/v1/data/${ApiExamples.WORKFLOW_ID}/nodes/normalize/outputs/data"}""")]
-      )
-    ]
+        examples = [ExampleObject(value = """{"type":"about:blank","title":"Not Found","status":404,"detail":"Workflow run not found","instance":"/api/v1/data/${ApiExamples.WORKFLOW_ID}/nodes/normalize/outputs/data"}""")],
+      ),
+    ],
   )
+  @Suppress("LongParameterList")
   fun getData(
     @Parameter(hidden = true)
     @RequestHeader("x-continuum-user-id", required = false, defaultValue = "anonymous") ownedBy: String,
@@ -99,7 +105,7 @@ cache; the page is then read from it. Read-only."""
       description = "Workflow id of the run (returned by `POST /api/v1/workflow`, also `workflowId` of " +
         "`GET /api/v1/workflow-runs/{workflowId}`). A partial run may reference an output whose first location segment " +
         "is a different, same-owner producing run. $WORKFLOW_ID_RULE",
-      example = ApiExamples.WORKFLOW_ID
+      example = ApiExamples.WORKFLOW_ID,
     )
     @PathVariable
     workflowId: String,
@@ -115,18 +121,16 @@ cache; the page is then read from it. Read-only."""
     @Parameter(
       description = "Rows per page.",
       example = "10",
-      schema = Schema(type = "integer", format = "int32", minimum = "1", maximum = "${NodeOutputRepository.MAX_PAGE_SIZE}", defaultValue = "10")
+      schema = Schema(type = "integer", format = "int32", minimum = "1", maximum = "${NodeOutputRepository.MAX_PAGE_SIZE}", defaultValue = "10"),
     )
     @RequestParam(defaultValue = "10")
-    pageSize: Int
-  ): Page<List<CellDto>> {
-    return nodeOutputService.getOutput(
-      ownedBy = ownedBy,
-      workflowId = workflowId,
-      nodeId = nodeId,
-      outputId = outputId,
-      page = page,
-      pageSize = pageSize
-    )
-  }
+    pageSize: Int,
+  ): Page<List<CellDto>> = nodeOutputService.getOutput(
+    ownedBy = ownedBy,
+    workflowId = workflowId,
+    nodeId = nodeId,
+    outputId = outputId,
+    page = page,
+    pageSize = pageSize,
+  )
 }

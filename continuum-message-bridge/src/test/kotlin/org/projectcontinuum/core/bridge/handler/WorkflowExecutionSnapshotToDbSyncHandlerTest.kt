@@ -43,12 +43,12 @@ class WorkflowExecutionSnapshotToDbSyncHandlerTest {
         progressPercentage = any(),
         status = any(),
         data = any(),
-        updatedAt = any()
-      )
+        updatedAt = any(),
+      ),
     ).thenReturn(1)
     handler = WorkflowExecutionSnapshotToDbSyncHandler(
       workflowRunRepository = repository,
-      objectMapper = JsonMapper.builder().build()
+      objectMapper = JsonMapper.builder().build(),
     )
   }
 
@@ -75,7 +75,7 @@ class WorkflowExecutionSnapshotToDbSyncHandlerTest {
       ownedBy = "alice",
       workflowType = "IContinuumWorkflow",
       workflowUri = "/w.cwf",
-      scheduleId = null
+      scheduleId = null,
     )
 
     // When it is handled
@@ -92,7 +92,7 @@ class WorkflowExecutionSnapshotToDbSyncHandlerTest {
       progressPercentage = eq(value = 40),
       status = eq(value = "RUNNING"),
       data = data.capture(),
-      updatedAt = any<Instant>()
+      updatedAt = any<Instant>(),
     )
     assertTrue(actual = data.firstValue.contains("\"workflowSnapshot\""), message = data.firstValue)
     assertTrue(actual = data.firstValue.contains("{remote}wf-1/2/output.data.parquet"), message = data.firstValue)
@@ -124,7 +124,7 @@ class WorkflowExecutionSnapshotToDbSyncHandlerTest {
       progressPercentage = eq(value = 70),
       status = eq(value = "RUNNING"),
       data = any(),
-      updatedAt = any<Instant>()
+      updatedAt = any<Instant>(),
     )
   }
 
@@ -133,7 +133,7 @@ class WorkflowExecutionSnapshotToDbSyncHandlerTest {
     // Given the production upsert SQL with its whitespace folded
     val normalizedUpsertSql = WorkflowRunRepository::class.java.getMethod(
       "upsert", String::class.java, String::class.java, String::class.java, String::class.java, String::class.java,
-      Int::class.javaPrimitiveType, String::class.java, String::class.java, Instant::class.java
+      Int::class.javaPrimitiveType, String::class.java, String::class.java, Instant::class.java,
     ).getAnnotation(org.springframework.data.jdbc.repository.query.Query::class.java).value
       .replace(Regex("\\s+"), " ")
 

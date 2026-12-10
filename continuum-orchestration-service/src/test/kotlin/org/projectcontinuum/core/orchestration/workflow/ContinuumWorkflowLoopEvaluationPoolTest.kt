@@ -41,7 +41,7 @@ class ContinuumWorkflowLoopEvaluationPoolTest {
         // The first warnings are the slow runs' own checks; the next one is the fast run's check being turned away.
         // The slow calls then return, as a long cel-java call does after about a second.
         if (warnings.size > SLOW_RUNS) stuckCallsMayReturn.countDown()
-      }
+      },
     )
     try {
       LoopRunHarness(evaluator = evaluator, runner = runner, workflowTaskTimeout = SHORT_WORKFLOW_TASK_TIMEOUT).use { harness ->
@@ -62,7 +62,7 @@ class ContinuumWorkflowLoopEvaluationPoolTest {
         assertEquals(
           expected = 2,
           actual = markersIn(history = history),
-          message = "the start verdict and real outcome are recorded"
+          message = "the start verdict and real outcome are recorded",
         )
         assertTrue(workflowTaskRetriesIn(history = history) >= 1, "the turned-away check failed its workflow task, which Temporal retried")
         assertTrue(warnings.any { warning -> warning.contains(fast.workflowId) && warning.contains("nothing is recorded and the workflow task is retried") }, "$warnings")
@@ -88,7 +88,7 @@ class ContinuumWorkflowLoopEvaluationPoolTest {
       LoopRunHarness(
         evaluator = StuckOrFalseEvaluator(release = CountDownLatch(0)),
         runner = stoppedThenLive,
-        workflowTaskTimeout = SHORT_WORKFLOW_TASK_TIMEOUT
+        workflowTaskTimeout = SHORT_WORKFLOW_TASK_TIMEOUT,
       ).use { harness ->
         val result = harness.run(workflow = LoopFixtures.pagingWorkflow(loopProperties = mapOf("condition" to StuckOrFalseEvaluator.FAST)))
 
@@ -98,7 +98,7 @@ class ContinuumWorkflowLoopEvaluationPoolTest {
         assertEquals(
           expected = 2,
           actual = markersIn(history = history),
-          message = "the start verdict and completed outcome are recorded"
+          message = "the start verdict and completed outcome are recorded",
         )
         assertTrue(workflowTaskRetriesIn(history = history) >= 1, "the workflow task was retried")
         assertEquals(2, runnerCalls.get(), "the retried workflow task checked the condition again")
@@ -109,17 +109,15 @@ class ContinuumWorkflowLoopEvaluationPoolTest {
     }
   }
 
-  private fun markersIn(history: WorkflowExecutionHistory): Int =
-    history.events.count { event -> event.eventType == EventType.EVENT_TYPE_MARKER_RECORDED }
+  private fun markersIn(history: WorkflowExecutionHistory): Int = history.events.count { event -> event.eventType == EventType.EVENT_TYPE_MARKER_RECORDED }
 
   /**
    * Failed or timed-out workflow tasks. The SDK reports the failure of a task's first attempt; a later attempt is left
    * to time out, and the test server sometimes numbers a fresh task as a later attempt, so both count as a retry.
    */
-  private fun workflowTaskRetriesIn(history: WorkflowExecutionHistory): Int =
-    history.events.count { event ->
-      event.eventType == EventType.EVENT_TYPE_WORKFLOW_TASK_FAILED || event.eventType == EventType.EVENT_TYPE_WORKFLOW_TASK_TIMED_OUT
-    }
+  private fun workflowTaskRetriesIn(history: WorkflowExecutionHistory): Int = history.events.count { event ->
+    event.eventType == EventType.EVENT_TYPE_WORKFLOW_TASK_FAILED || event.eventType == EventType.EVENT_TYPE_WORKFLOW_TASK_TIMED_OUT
+  }
 
   /**
    * Two valid conditions with scripted behaviour. [STUCK] behaves like one long cel-java function call: it ignores the
@@ -130,8 +128,7 @@ class ContinuumWorkflowLoopEvaluationPoolTest {
 
     val stuckCallsStarted = AtomicInteger(0)
 
-    override fun compile(text: String): CompiledLoopCondition =
-      CompiledLoopCondition(text = text, resultType = LoopConditionResultType.BOOL, readVariables = emptySet(), engineHandle = null)
+    override fun compile(text: String): CompiledLoopCondition = CompiledLoopCondition(text = text, resultType = LoopConditionResultType.BOOL, readVariables = emptySet(), engineHandle = null)
 
     override fun evaluate(compiled: CompiledLoopCondition, variables: Map<String, Any?>): LoopConditionOutcome {
       if (compiled.text != STUCK) return LoopConditionOutcome.False

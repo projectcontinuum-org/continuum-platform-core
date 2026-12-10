@@ -10,7 +10,7 @@ class PlainPackageNodeModel : ContinuumNodeModel {
   override val metadata: ContinuumWorkflowModel.NodeData = ContinuumWorkflowModel.NodeData(
     description = "Plain package",
     title = "Plain",
-    nodeModel = PlainPackageNodeModel::class.java.name
+    nodeModel = PlainPackageNodeModel::class.java.name,
   )
 }
 
@@ -19,5 +19,5 @@ class BrokenNodeModel : ContinuumNodeModel {
   override val documentationMarkdown: String? = null
   override val categories: List<String> = emptyList()
   override val metadata: ContinuumWorkflowModel.NodeData
-    get() = throw IllegalStateException("metadata is not available")
+    get() = error("metadata is not available")
 }

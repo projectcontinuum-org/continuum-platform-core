@@ -1,32 +1,47 @@
 package org.projectcontinuum.core.cluster.manager.service
 
+import com.fasterxml.jackson.databind.ObjectMapper
 import com.fasterxml.jackson.dataformat.yaml.YAMLFactory
 import com.fasterxml.jackson.module.kotlin.jacksonObjectMapper
-import freemarker.template.Configuration
-import io.fabric8.kubernetes.api.model.HasMetadata
-import io.fabric8.kubernetes.client.KubernetesClient
 import org.projectcontinuum.core.cluster.manager.config.WorkbenchProperties
 import org.projectcontinuum.core.cluster.manager.entity.WorkbenchInstanceEntity
 import org.projectcontinuum.core.cluster.manager.exception.WorkbenchAlreadyExistsException
 import org.projectcontinuum.core.cluster.manager.exception.WorkbenchNotFoundException
-import org.projectcontinuum.core.cluster.manager.model.*
+import org.projectcontinuum.core.cluster.manager.model.ResourceSpec
+import org.projectcontinuum.core.cluster.manager.model.WorkbenchCreateRequest
+import org.projectcontinuum.core.cluster.manager.model.WorkbenchLivenessResponse
+import org.projectcontinuum.core.cluster.manager.model.WorkbenchResponse
+import org.projectcontinuum.core.cluster.manager.model.WorkbenchStatus
+import org.projectcontinuum.core.cluster.manager.model.WorkbenchUpdateRequest
 import org.projectcontinuum.core.cluster.manager.repository.WorkbenchInstanceRepository
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import org.springframework.transaction.support.TransactionTemplate
-import java.io.StringWriter
 import java.time.Instant
 import java.util.UUID
 
+/**
+ * Orchestrates the full lifecycle of per-user Kubernetes workbenches: create, suspend,
+ * resume, update, delete, status refresh and access authorization.
+ *
+ * The service validates every caller-supplied value before it reaches a template, applies
+ * K8s resources through [K8sResourceOperations] (which also verifies the rendered manifests),
+ * and writes to the database only after Kubernetes confirmed the change. Audit logging is
+ * delegated to [AuditLogger].
+ *
+ * K8s mutation always happens before DB write. If K8s fails, the DB is not updated (DB is
+ * the final record of confirmed state). Rollback is attempted on failure.
+ */
+@Suppress("LargeClass", "TooManyFunctions")
 @Service
 class WorkbenchService(
   private val repository: WorkbenchInstanceRepository,
-  private val kubernetesClient: KubernetesClient,
-  private val freemarkerConfig: Configuration,
   private val transactionTemplate: TransactionTemplate,
   private val workbenchProperties: WorkbenchProperties,
-  private val overlayService: OverlayService
+  private val overlayService: OverlayService,
+  private val k8sOps: K8sResourceOperations,
+  private val auditLogger: AuditLogger,
 ) {
 
   private val logger = LoggerFactory.getLogger(WorkbenchService::class.java)
@@ -39,173 +54,118 @@ class WorkbenchService(
     inputValidator.validateNamespace(workbenchProperties.namespace)
   }
 
-  /**
-   * Audit operation types for workbench lifecycle events
-   */
-  private enum class AuditOperation {
-    CREATE, DELETE, SUSPEND, RESUME, UPDATE, GET_STATUS, LIST
-  }
+  // ── Public API ───────────────────────────────────────────────────────
 
   /**
-   * Logs an audit event for workbench operations.
-   * Format: AUDIT | operation=X | userId=Y | instanceId=Z | instanceName=W | status=S | details={...}
+   * Creates the caller's workbench: validates the request, renders and applies all four
+   * K8s resources (PVC, Deployment, Service, Ingress), and stores the entity only after
+   * Kubernetes confirmed them. Rolls back on failure.
    */
-  private fun logAudit(
-    operation: AuditOperation,
-    userId: String,
-    instanceId: UUID? = null,
-    instanceName: String? = null,
-    status: String = "SUCCESS",
-    details: Map<String, Any?> = emptyMap()
-  ) {
-    val detailsJson = if (details.isNotEmpty()) objectMapper.writeValueAsString(details) else "{}"
-    logger.info(
-      "AUDIT | operation={} | userId={} | instanceId={} | instanceName={} | status={} | details={}",
-      operation.name,
-      userId,
-      instanceId?.toString() ?: "N/A",
-      instanceName ?: "N/A",
-      status,
-      detailsJson
-    )
-  }
-
+  @Suppress("TooGenericExceptionCaught", "ThrowsCount")
   fun createWorkbench(userId: String, request: WorkbenchCreateRequest): WorkbenchResponse {
-    logger.info("AUDIT | operation=CREATE | userId={} | instanceName={} | status=INITIATED", userId, request.instanceName)
-
-    try {
-      validateCreateRequest(userId, request)
-    } catch (ex: IllegalArgumentException) {
-      logAudit(
-        operation = AuditOperation.CREATE,
-        userId = userId,
-        instanceName = request.instanceName,
-        status = "FAILED",
-        details = mapOf("reason" to "Invalid request: ${ex.message}")
-      )
-      throw ex
-    }
-
-    val existing = repository.findByUserIdAndInstanceName(userId, request.instanceName)
-    val activeStatuses = setOf(WorkbenchStatus.RUNNING.name, WorkbenchStatus.SUSPENDED.name)
-    if (existing != null && existing.status in activeStatuses) {
-      logAudit(
-        operation = AuditOperation.CREATE,
-        userId = userId,
-        instanceName = request.instanceName,
-        status = "FAILED",
-        details = mapOf("reason" to "Workbench already exists")
-      )
-      throw WorkbenchAlreadyExistsException("Workbench '${request.instanceName}' already exists for user '$userId'")
-    }
-
-    val instanceId = UUID.randomUUID()
-    val now = Instant.now()
-    val namespace = workbenchProperties.namespace
-
-    val entity = WorkbenchInstanceEntity(
-      instanceId = instanceId,
-      instanceName = request.instanceName,
-      namespace = namespace,
+    auditLogger.logInitiated(
+      operation = AuditLogger.Operation.CREATE,
       userId = userId,
-      status = WorkbenchStatus.PENDING.name,
-      image = request.resolvedImage(),
-      cpuRequest = request.resolvedResources().cpuRequest,
-      cpuLimit = request.resolvedResources().cpuLimit,
-      memoryRequest = request.resolvedResources().memoryRequest,
-      memoryLimit = request.resolvedResources().memoryLimit,
-      storageSize = request.resolvedResources().storageSize,
-      storageClassName = request.resolvedResources().storageClassName,
-      overlayVariant = request.variant,
-      createdAt = now,
-      updatedAt = now
+      instanceName = request.instanceName,
     )
 
-    val templateModel = buildTemplateModel(entity)
+    // Validate and check for duplicates before any side effect.
+    validateCreateOrThrow(userId = userId, request = request)
+
+    val entity = buildEntityFromRequest(userId = userId, request = request)
+    val templateModel = buildTemplateModel(entity = entity)
     val variant = entity.overlayVariant
     val k8sResourceIds = mutableListOf<String>()
 
     try {
-      // First, create all K8s resources
-      renderAndApply("pvc.ftl", templateModel, ResourceType.PVC, namespace, variant)
-      k8sResourceIds.add("persistentvolumeclaim/wb-${instanceId}-pvc")
+      // Create all K8s resources in order: PVC, Deployment, Service, Ingress.
+      val ingressUrl = applyAllResources(templateModel, entity.instanceId, entity.namespace, variant, k8sResourceIds)
 
-      renderAndApply("deployment.ftl", templateModel, ResourceType.DEPLOYMENT, namespace, variant)
-      k8sResourceIds.add("deployment/wb-${instanceId}-deployment")
-
-      renderAndApply("service.ftl", templateModel, ResourceType.SERVICE, namespace, variant)
-      k8sResourceIds.add("service/wb-${instanceId}-svc")
-
-      val ingressYaml = renderAndApply("ingress.ftl", templateModel, ResourceType.INGRESS, namespace, variant)
-      k8sResourceIds.add("ingress/wb-${instanceId}-ingress")
-      val ingressUrl = extractIngressHost(ingressYaml)?.let { "https://$it" }
-
-      // Only save to DB after all K8s resources are successfully created
+      // Save to DB only after all K8s resources are successfully created.
       val savedEntity = transactionTemplate.execute {
         val entityToSave = entity.copy(
           status = WorkbenchStatus.RUNNING.name,
           ingressUrl = ingressUrl,
           k8sResources = objectMapper.writeValueAsString(k8sResourceIds),
-          updatedAt = Instant.now()
+          updatedAt = Instant.now(),
         )
         repository.save(entityToSave)
       }!!
 
-      logAudit(
-        operation = AuditOperation.CREATE,
+      auditLogger.logSuccess(
+        operation = AuditLogger.Operation.CREATE,
         userId = userId,
-        instanceId = instanceId,
+        instanceId = entity.instanceId,
         instanceName = request.instanceName,
-        status = "SUCCESS",
         details = mapOf(
-          "namespace" to namespace,
-          "image" to request.resolvedImage(),
-          "cpuRequest" to request.resolvedResources().cpuRequest,
-          "memoryRequest" to request.resolvedResources().memoryRequest,
-          "storageSize" to request.resolvedResources().storageSize,
-          "overlayVariant" to variant
-        )
+          "namespace" to entity.namespace,
+          "image" to entity.image,
+          "cpuRequest" to entity.cpuRequest,
+          "memoryRequest" to entity.memoryRequest,
+          "storageSize" to entity.storageSize,
+          "overlayVariant" to variant,
+        ),
       )
 
       return toResponse(savedEntity)
     } catch (ex: Exception) {
-      logger.error("Failed to create K8s resources for workbench $instanceId, rolling back", ex)
-      logAudit(
-        operation = AuditOperation.CREATE,
+      logger.error("Failed to create K8s resources for workbench ${entity.instanceId}, rolling back", ex)
+      auditLogger.logFailure(
+        operation = AuditLogger.Operation.CREATE,
         userId = userId,
-        instanceId = instanceId,
+        reason = (ex.message ?: "Unknown error"),
+        instanceId = entity.instanceId,
         instanceName = request.instanceName,
-        status = "FAILED",
-        details = mapOf("reason" to (ex.message ?: "Unknown error"))
       )
-      // Rollback K8s resources that were created
-      rollbackK8sResources(k8sResourceIds, namespace)
+      // Rollback K8s resources that were created.
+      k8sOps.rollbackResources(k8sResourceIds, entity.namespace)
       throw ex
     }
   }
 
-  fun getWorkbenchStatus(userId: String, instanceName: String): WorkbenchResponse {
-    val entity = repository.findByUserIdAndInstanceName(userId, instanceName)
-      ?: run {
-        logAudit(
-          operation = AuditOperation.GET_STATUS,
-          userId = userId,
-          instanceName = instanceName,
-          status = "FAILED",
-          details = mapOf("reason" to "Workbench not found")
-        )
-        throw WorkbenchNotFoundException("Workbench '$instanceName' not found for user '$userId'")
-      }
+  /**
+   * Validates a create request and rejects a duplicate active workbench with the same name.
+   * Throws [IllegalArgumentException] for invalid values or [WorkbenchAlreadyExistsException]
+   * for a duplicate, with an audit log entry in both cases.
+   */
+  private fun validateCreateOrThrow(userId: String, request: WorkbenchCreateRequest) {
+    try {
+      validateCreateRequest(userId, request)
+    } catch (ex: IllegalArgumentException) {
+      auditLogger.logFailure(
+        operation = AuditLogger.Operation.CREATE,
+        userId = userId,
+        reason = "Invalid request: ${ex.message}",
+        instanceName = request.instanceName,
+      )
+      throw ex
+    }
 
+    // Reject a duplicate active workbench with the same name.
+    val existing = repository.findByUserIdAndInstanceName(userId, request.instanceName)
+    val activeStatuses = setOf(WorkbenchStatus.RUNNING.name, WorkbenchStatus.SUSPENDED.name)
+    if (existing != null && existing.status in activeStatuses) {
+      auditLogger.logFailure(
+        operation = AuditLogger.Operation.CREATE,
+        userId = userId,
+        reason = "Workbench already exists",
+        instanceName = request.instanceName,
+      )
+      throw WorkbenchAlreadyExistsException("Workbench '${request.instanceName}' already exists for user '$userId'")
+    }
+  }
+
+  /** Returns the workbench after refreshing its status from its live Deployment. */
+  fun getWorkbenchStatus(userId: String, instanceName: String): WorkbenchResponse {
+    val entity = findEntityOrThrow(userId, instanceName, AuditLogger.Operation.GET_STATUS)
     val refreshedEntity = refreshStatusFromK8s(entity)
 
-    logAudit(
-      operation = AuditOperation.GET_STATUS,
+    auditLogger.logSuccess(
+      operation = AuditLogger.Operation.GET_STATUS,
       userId = userId,
       instanceId = entity.instanceId,
       instanceName = instanceName,
-      status = "SUCCESS",
-      details = mapOf("workbenchStatus" to refreshedEntity.status)
+      details = mapOf("workbenchStatus" to refreshedEntity.status),
     )
 
     return toResponse(refreshedEntity)
@@ -215,9 +175,7 @@ class WorkbenchService(
    * Decides whether `userId` may access the workbench identified by `forwardedHost`,
    * the `X-Forwarded-Host` value a Traefik `forwardAuth` middleware sets to the
    * original request's Host header. Looks the workbench up by its stored `ingressUrl`
-   * (set at create/resume/update time from the rendered Ingress's host) rather than
-   * parsing the instance id out of the hostname, so it isn't tied to any particular
-   * host-naming convention an overlay might choose.
+   * rather than parsing the instance id out of the hostname.
    */
   fun authorizeAccess(userId: String, forwardedHost: String): Boolean {
     val entity = repository.findByIngressUrl("https://$forwardedHost") ?: run {
@@ -238,157 +196,142 @@ class WorkbenchService(
     return true
   }
 
+  /** Deletes all K8s resources (including PVC) and marks the workbench DELETED. */
+  @Suppress("TooGenericExceptionCaught", "ThrowsCount")
   fun deleteWorkbench(userId: String, instanceName: String) {
-    logger.info("AUDIT | operation=DELETE | userId={} | instanceName={} | status=INITIATED", userId, instanceName)
+    auditLogger.logInitiated(
+      operation = AuditLogger.Operation.DELETE,
+      userId = userId,
+      instanceName = instanceName,
+    )
 
-    val entity = repository.findByUserIdAndInstanceName(userId, instanceName)
-      ?: run {
-        logAudit(
-          operation = AuditOperation.DELETE,
-          userId = userId,
-          instanceName = instanceName,
-          status = "FAILED",
-          details = mapOf("reason" to "Workbench not found")
-        )
-        throw WorkbenchNotFoundException("Workbench '$instanceName' not found for user '$userId'")
-      }
+    val entity = findEntityOrThrow(userId, instanceName, AuditLogger.Operation.DELETE)
 
-    // First, delete K8s resources
+    // Delete K8s resources first; only update DB after success.
     try {
-      deleteK8sResourcesByLabel(entity.instanceId.toString(), entity.namespace)
+      k8sOps.deleteAllByLabel(entity.instanceId.toString(), entity.namespace)
     } catch (ex: Exception) {
       logger.error("Failed to delete K8s resources for workbench ${entity.instanceId}", ex)
-      logAudit(
-        operation = AuditOperation.DELETE,
+      auditLogger.logFailure(
+        operation = AuditLogger.Operation.DELETE,
         userId = userId,
+        reason = "Failed to delete K8s resources: ${ex.message}",
         instanceId = entity.instanceId,
         instanceName = instanceName,
-        status = "FAILED",
-        details = mapOf("reason" to "Failed to delete K8s resources: ${ex.message}")
       )
       throw ex
     }
 
-    // Only update DB after K8s resources are successfully deleted
+    // Only update DB after K8s resources are successfully deleted.
     transactionTemplate.execute {
       val deletedEntity = entity.copy(
         status = WorkbenchStatus.DELETED.name,
-        updatedAt = Instant.now()
+        updatedAt = Instant.now(),
       )
       repository.save(deletedEntity)
     }
 
-    logAudit(
-      operation = AuditOperation.DELETE,
+    auditLogger.logSuccess(
+      operation = AuditLogger.Operation.DELETE,
       userId = userId,
       instanceId = entity.instanceId,
       instanceName = instanceName,
-      status = "SUCCESS",
-      details = mapOf("previousStatus" to entity.status)
+      details = mapOf("previousStatus" to entity.status),
     )
   }
 
+  /** Lists the caller's non-deleted workbenches with their stored status (not refreshed from K8s). */
   @Transactional(readOnly = true)
   fun listWorkbenches(userId: String): List<WorkbenchResponse> {
     val entities = repository.findByUserId(userId)
 
-    logAudit(
-      operation = AuditOperation.LIST,
+    auditLogger.logSuccess(
+      operation = AuditLogger.Operation.LIST,
       userId = userId,
-      status = "SUCCESS",
-      details = mapOf("count" to entities.size)
+      details = mapOf("count" to entities.size),
     )
 
     return entities.map { toResponse(it) }
   }
 
+  /** Suspends a workbench: deletes Deployment, Service and Ingress but keeps the PVC. */
+  @Suppress("TooGenericExceptionCaught", "ThrowsCount")
   fun suspendWorkbench(userId: String, instanceName: String): WorkbenchResponse {
-    logger.info("AUDIT | operation=SUSPEND | userId={} | instanceName={} | status=INITIATED", userId, instanceName)
+    auditLogger.logInitiated(
+      operation = AuditLogger.Operation.SUSPEND,
+      userId = userId,
+      instanceName = instanceName,
+    )
 
-    val entity = repository.findByUserIdAndInstanceName(userId, instanceName)
-      ?: run {
-        logAudit(
-          operation = AuditOperation.SUSPEND,
-          userId = userId,
-          instanceName = instanceName,
-          status = "FAILED",
-          details = mapOf("reason" to "Workbench not found")
-        )
-        throw WorkbenchNotFoundException("Workbench '$instanceName' not found for user '$userId'")
-      }
+    val entity = findEntityOrThrow(userId, instanceName, AuditLogger.Operation.SUSPEND)
 
+    // Reject a double-suspend.
     if (entity.status == WorkbenchStatus.SUSPENDED.name) {
-      logAudit(
-        operation = AuditOperation.SUSPEND,
+      auditLogger.logFailure(
+        operation = AuditLogger.Operation.SUSPEND,
         userId = userId,
+        reason = "Workbench already suspended",
         instanceId = entity.instanceId,
         instanceName = instanceName,
-        status = "FAILED",
-        details = mapOf("reason" to "Workbench already suspended")
       )
       throw IllegalArgumentException("Workbench '$instanceName' is already suspended")
     }
 
-    // First, suspend K8s resources (delete deployment, service, and ingress — keep PVC)
+    // Suspend K8s resources first (delete deployment, service, and ingress — keep PVC).
     try {
-      suspendK8sResources(entity.instanceId.toString(), entity.namespace)
+      k8sOps.deleteComputeByLabel(entity.instanceId.toString(), entity.namespace)
     } catch (ex: Exception) {
       logger.error("Failed to suspend K8s resources for workbench ${entity.instanceId}", ex)
-      logAudit(
-        operation = AuditOperation.SUSPEND,
+      auditLogger.logFailure(
+        operation = AuditLogger.Operation.SUSPEND,
         userId = userId,
+        reason = "Failed to suspend K8s resources: ${ex.message}",
         instanceId = entity.instanceId,
         instanceName = instanceName,
-        status = "FAILED",
-        details = mapOf("reason" to "Failed to suspend K8s resources: ${ex.message}")
       )
       throw ex
     }
 
-    // Only update DB after K8s resources are successfully suspended
+    // Only update DB after K8s resources are successfully suspended.
     val suspendedEntity = transactionTemplate.execute {
       val entityToSave = entity.copy(
         status = WorkbenchStatus.SUSPENDED.name,
-        updatedAt = Instant.now()
+        updatedAt = Instant.now(),
       )
       repository.save(entityToSave)
     }!!
 
-    logAudit(
-      operation = AuditOperation.SUSPEND,
+    auditLogger.logSuccess(
+      operation = AuditLogger.Operation.SUSPEND,
       userId = userId,
       instanceId = entity.instanceId,
       instanceName = instanceName,
-      status = "SUCCESS",
-      details = mapOf("previousStatus" to entity.status)
+      details = mapOf("previousStatus" to entity.status),
     )
 
     return toResponse(suspendedEntity)
   }
 
+  /** Recreates the Deployment, Service and Ingress of a suspended workbench from its stored settings. */
+  @Suppress("TooGenericExceptionCaught", "ThrowsCount")
   fun resumeWorkbench(userId: String, instanceName: String): WorkbenchResponse {
-    logger.info("AUDIT | operation=RESUME | userId={} | instanceName={} | status=INITIATED", userId, instanceName)
+    auditLogger.logInitiated(
+      operation = AuditLogger.Operation.RESUME,
+      userId = userId,
+      instanceName = instanceName,
+    )
 
-    val entity = repository.findByUserIdAndInstanceName(userId, instanceName)
-      ?: run {
-        logAudit(
-          operation = AuditOperation.RESUME,
-          userId = userId,
-          instanceName = instanceName,
-          status = "FAILED",
-          details = mapOf("reason" to "Workbench not found")
-        )
-        throw WorkbenchNotFoundException("Workbench '$instanceName' not found for user '$userId'")
-      }
+    val entity = findEntityOrThrow(userId, instanceName, AuditLogger.Operation.RESUME)
 
+    // Reject resuming a workbench that is not suspended.
     if (entity.status != WorkbenchStatus.SUSPENDED.name) {
-      logAudit(
-        operation = AuditOperation.RESUME,
+      auditLogger.logFailure(
+        operation = AuditLogger.Operation.RESUME,
         userId = userId,
+        reason = "Workbench is not suspended",
         instanceId = entity.instanceId,
         instanceName = instanceName,
-        status = "FAILED",
-        details = mapOf("reason" to "Workbench is not suspended", "currentStatus" to entity.status)
+        extraDetails = mapOf("currentStatus" to entity.status),
       )
       throw IllegalArgumentException("Workbench '$instanceName' is not suspended")
     }
@@ -396,83 +339,119 @@ class WorkbenchService(
     val templateModel = buildTemplateModel(entity)
     val variant = entity.overlayVariant
 
-    // First, recreate K8s resources
+    // Recreate K8s resources; rollback on failure.
     var ingressUrl: String? = null
     try {
-      renderAndApply("deployment.ftl", templateModel, ResourceType.DEPLOYMENT, entity.namespace, variant)
-      renderAndApply("service.ftl", templateModel, ResourceType.SERVICE, entity.namespace, variant)
-      val ingressYaml = renderAndApply("ingress.ftl", templateModel, ResourceType.INGRESS, entity.namespace, variant)
+      k8sOps.renderAndApply("deployment.ftl", templateModel, ResourceType.DEPLOYMENT, entity.namespace, overlayService, variant)
+      k8sOps.renderAndApply("service.ftl", templateModel, ResourceType.SERVICE, entity.namespace, overlayService, variant)
+      val ingressYaml = k8sOps.renderAndApply("ingress.ftl", templateModel, ResourceType.INGRESS, entity.namespace, overlayService, variant)
       ingressUrl = extractIngressHost(ingressYaml)?.let { "https://$it" }
     } catch (ex: Exception) {
       logger.error("Failed to resume K8s resources for workbench ${entity.instanceId}, rolling back", ex)
-      logAudit(
-        operation = AuditOperation.RESUME,
+      auditLogger.logFailure(
+        operation = AuditLogger.Operation.RESUME,
         userId = userId,
+        reason = "Failed to resume K8s resources: ${ex.message}",
         instanceId = entity.instanceId,
         instanceName = instanceName,
-        status = "FAILED",
-        details = mapOf("reason" to "Failed to resume K8s resources: ${ex.message}")
       )
-      // Rollback any partially created resources
+      // Rollback any partially created resources.
       try {
-        suspendK8sResources(entity.instanceId.toString(), entity.namespace)
+        k8sOps.deleteComputeByLabel(entity.instanceId.toString(), entity.namespace)
       } catch (rollbackEx: Exception) {
         logger.error("Failed to rollback K8s resources during resume failure", rollbackEx)
       }
       throw ex
     }
 
-    // Only update DB after K8s resources are successfully created
+    // Only update DB after K8s resources are successfully created.
     val resumedEntity = transactionTemplate.execute {
       val entityToSave = entity.copy(
         status = WorkbenchStatus.RUNNING.name,
         ingressUrl = ingressUrl,
-        updatedAt = Instant.now()
+        updatedAt = Instant.now(),
       )
       repository.save(entityToSave)
     }!!
 
-    logAudit(
-      operation = AuditOperation.RESUME,
+    auditLogger.logSuccess(
+      operation = AuditLogger.Operation.RESUME,
       userId = userId,
       instanceId = entity.instanceId,
       instanceName = instanceName,
-      status = "SUCCESS",
-      details = mapOf("previousStatus" to entity.status)
+      details = mapOf("previousStatus" to entity.status),
     )
 
     return toResponse(resumedEntity)
   }
 
+  /** Re-applies the workbench's resources with the given image and/or resources. */
+  @Suppress("TooGenericExceptionCaught")
   fun updateWorkbench(userId: String, instanceName: String, request: WorkbenchUpdateRequest): WorkbenchResponse {
-    logger.info("AUDIT | operation=UPDATE | userId={} | instanceName={} | status=INITIATED", userId, instanceName)
+    auditLogger.logInitiated(
+      operation = AuditLogger.Operation.UPDATE,
+      userId = userId,
+      instanceName = instanceName,
+    )
 
-    val entity = repository.findByUserIdAndInstanceName(userId, instanceName)
-      ?: run {
-        logAudit(
-          operation = AuditOperation.UPDATE,
-          userId = userId,
-          instanceName = instanceName,
-          status = "FAILED",
-          details = mapOf("reason" to "Workbench not found")
-        )
-        throw WorkbenchNotFoundException("Workbench '$instanceName' not found for user '$userId'")
-      }
+    val entity = findEntityOrThrow(userId, instanceName, AuditLogger.Operation.UPDATE)
 
+    // Validate the requested image if one is supplied, then build and re-validate the merged entity.
+    val updatedEntity = validateUpdateOrThrow(userId, instanceName, entity, request)
+
+    // Build the change-detail map for the audit log.
+    val changes = ChangeTracker.buildChangeDetails(request = request, entity = entity)
+
+    // A suspended workbench has no Deployment, Service or Ingress: applying them would start it
+    // again while the record stays SUSPENDED. Store the new settings only; resume applies them.
+    if (entity.status == WorkbenchStatus.SUSPENDED.name) {
+      return saveSuspendedUpdate(userId, instanceName, entity.instanceId, updatedEntity, changes)
+    }
+
+    // Update K8s resources; rollback to old configuration on failure.
+    val ingressUrl = applyWorkbenchUpdate(userId, instanceName, entity, updatedEntity)
+
+    // Only save to DB after K8s resources are successfully updated.
+    val savedEntity = transactionTemplate.execute {
+      repository.save(updatedEntity.copy(ingressUrl = ingressUrl))
+    }!!
+
+    auditLogger.logSuccess(
+      operation = AuditLogger.Operation.UPDATE,
+      userId = userId,
+      instanceId = entity.instanceId,
+      instanceName = instanceName,
+      details = if (changes.isNotEmpty()) mapOf("changes" to changes) else emptyMap(),
+    )
+
+    return toResponse(savedEntity)
+  }
+
+  /**
+   * Validates the update request image and re-validates the merged entity's template values.
+   * Throws [IllegalArgumentException] with an audit log entry on failure.
+   */
+  private fun validateUpdateOrThrow(
+    userId: String,
+    instanceName: String,
+    entity: WorkbenchInstanceEntity,
+    request: WorkbenchUpdateRequest,
+  ): WorkbenchInstanceEntity {
+    // Validate the requested image if one is supplied.
     try {
       request.image?.let { inputValidator.validateRequestedImage(it) }
     } catch (ex: IllegalArgumentException) {
-      logAudit(
-        operation = AuditOperation.UPDATE,
+      auditLogger.logFailure(
+        operation = AuditLogger.Operation.UPDATE,
         userId = userId,
+        reason = "Invalid request: ${ex.message}",
         instanceId = entity.instanceId,
         instanceName = instanceName,
-        status = "FAILED",
-        details = mapOf("reason" to "Invalid request: ${ex.message}")
       )
       throw ex
     }
 
+    // Build the updated entity (omitted fields keep their current value).
     val updatedEntity = entity.copy(
       image = request.image ?: entity.image,
       cpuRequest = request.resources?.cpuRequest ?: entity.cpuRequest,
@@ -481,100 +460,102 @@ class WorkbenchService(
       memoryLimit = request.resources?.memoryLimit ?: entity.memoryLimit,
       storageSize = request.resources?.storageSize ?: entity.storageSize,
       storageClassName = request.resources?.storageClassName ?: entity.storageClassName,
-      updatedAt = Instant.now()
+      updatedAt = Instant.now(),
     )
 
+    // Re-validate every template value on the merged entity.
     try {
       validateEntityTemplateValues(updatedEntity)
     } catch (ex: IllegalArgumentException) {
-      logAudit(
-        operation = AuditOperation.UPDATE,
+      auditLogger.logFailure(
+        operation = AuditLogger.Operation.UPDATE,
         userId = userId,
+        reason = "Invalid request: ${ex.message}",
         instanceId = entity.instanceId,
         instanceName = instanceName,
-        status = "FAILED",
-        details = mapOf("reason" to "Invalid request: ${ex.message}")
       )
       throw ex
     }
 
-    // Build change details for audit
-    val changes = buildMap<String, Any> {
-      request.image?.let { if (it != entity.image) put("image", mapOf("from" to entity.image, "to" to it)) }
-      request.resources?.cpuRequest?.let { if (it != entity.cpuRequest) put("cpuRequest", mapOf("from" to entity.cpuRequest, "to" to it)) }
-      request.resources?.cpuLimit?.let { if (it != entity.cpuLimit) put("cpuLimit", mapOf("from" to entity.cpuLimit, "to" to it)) }
-      request.resources?.memoryRequest?.let { if (it != entity.memoryRequest) put("memoryRequest", mapOf("from" to entity.memoryRequest, "to" to it)) }
-      request.resources?.memoryLimit?.let { if (it != entity.memoryLimit) put("memoryLimit", mapOf("from" to entity.memoryLimit, "to" to it)) }
-      request.resources?.storageSize?.let { if (it != entity.storageSize) put("storageSize", mapOf("from" to entity.storageSize, "to" to it)) }
-    }
+    return updatedEntity
+  }
 
-    // A suspended workbench has no Deployment, Service or Ingress: applying them would start it again while the record
-    // stays SUSPENDED. Store the new settings only; resume applies them.
-    if (entity.status == WorkbenchStatus.SUSPENDED.name) {
-      val savedSuspendedEntity = transactionTemplate.execute {
-        repository.save(updatedEntity)
-      }!!
-      logAudit(
-        operation = AuditOperation.UPDATE,
-        userId = userId,
-        instanceId = entity.instanceId,
-        instanceName = instanceName,
-        status = "SUCCESS",
-        details = mapOf("appliedOnResume" to true) + (if (changes.isNotEmpty()) mapOf("changes" to changes) else emptyMap())
-      )
-      return toResponse(savedSuspendedEntity)
-    }
+  /**
+   * Saves a suspended workbench's updated entity without touching Kubernetes and logs the audit event.
+   * The settings are applied on the next resume.
+   */
+  private fun saveSuspendedUpdate(
+    userId: String,
+    instanceName: String,
+    instanceId: UUID,
+    updatedEntity: WorkbenchInstanceEntity,
+    changes: Map<String, Any>,
+  ): WorkbenchResponse {
+    val savedSuspendedEntity = transactionTemplate.execute {
+      repository.save(updatedEntity)
+    }!!
+    auditLogger.logSuccess(
+      operation = AuditLogger.Operation.UPDATE,
+      userId = userId,
+      instanceId = instanceId,
+      instanceName = instanceName,
+      details = mapOf("appliedOnResume" to true) + (if (changes.isNotEmpty()) mapOf("changes" to changes) else emptyMap()),
+    )
+    return toResponse(savedSuspendedEntity)
+  }
 
+  /**
+   * Applies the workbench's Deployment, Service and Ingress with the updated entity.
+   * On failure, rolls back by reapplying the old entity's manifests, then rethrows.
+   * Returns the extracted ingress URL (null when the ingress has no rules).
+   */
+  @Suppress("TooGenericExceptionCaught")
+  private fun applyWorkbenchUpdate(
+    userId: String,
+    instanceName: String,
+    oldEntity: WorkbenchInstanceEntity,
+    updatedEntity: WorkbenchInstanceEntity,
+  ): String? {
     val templateModel = buildTemplateModel(updatedEntity)
     val variant = updatedEntity.overlayVariant
-
-    // First, update K8s resources
     var ingressUrl: String? = null
     try {
-      renderAndApply("deployment.ftl", templateModel, ResourceType.DEPLOYMENT, updatedEntity.namespace, variant)
-      renderAndApply("service.ftl", templateModel, ResourceType.SERVICE, updatedEntity.namespace, variant)
-      val ingressYaml = renderAndApply("ingress.ftl", templateModel, ResourceType.INGRESS, updatedEntity.namespace, variant)
+      k8sOps.renderAndApply("deployment.ftl", templateModel, ResourceType.DEPLOYMENT, updatedEntity.namespace, overlayService, variant)
+      k8sOps.renderAndApply("service.ftl", templateModel, ResourceType.SERVICE, updatedEntity.namespace, overlayService, variant)
+      val ingressYaml = k8sOps.renderAndApply("ingress.ftl", templateModel, ResourceType.INGRESS, updatedEntity.namespace, overlayService, variant)
       ingressUrl = extractIngressHost(ingressYaml)?.let { "https://$it" }
     } catch (ex: Exception) {
-      logger.error("Failed to update K8s resources for workbench ${entity.instanceId}, rolling back", ex)
-      logAudit(
-        operation = AuditOperation.UPDATE,
+      logger.error("Failed to update K8s resources for workbench ${oldEntity.instanceId}, rolling back", ex)
+      auditLogger.logFailure(
+        operation = AuditLogger.Operation.UPDATE,
         userId = userId,
-        instanceId = entity.instanceId,
+        reason = "Failed to update K8s resources: ${ex.message}",
+        instanceId = oldEntity.instanceId,
         instanceName = instanceName,
-        status = "FAILED",
-        details = mapOf("reason" to "Failed to update K8s resources: ${ex.message}")
       )
-      // Rollback by reapplying old configuration
+      // Rollback by reapplying old configuration.
       try {
-        val oldTemplateModel = buildTemplateModel(entity)
-        val oldVariant = entity.overlayVariant
-        renderAndApply("deployment.ftl", oldTemplateModel, ResourceType.DEPLOYMENT, entity.namespace, oldVariant)
-        renderAndApply("service.ftl", oldTemplateModel, ResourceType.SERVICE, entity.namespace, oldVariant)
-        renderAndApply("ingress.ftl", oldTemplateModel, ResourceType.INGRESS, entity.namespace, oldVariant)
+        rollbackToOldManifests(oldEntity)
       } catch (rollbackEx: Exception) {
         logger.error("Failed to rollback K8s resources during update failure", rollbackEx)
       }
       throw ex
     }
-
-    // Only save to DB after K8s resources are successfully updated
-    val savedEntity = transactionTemplate.execute {
-      repository.save(updatedEntity.copy(ingressUrl = ingressUrl))
-    }!!
-
-    logAudit(
-      operation = AuditOperation.UPDATE,
-      userId = userId,
-      instanceId = entity.instanceId,
-      instanceName = instanceName,
-      status = "SUCCESS",
-      details = if (changes.isNotEmpty()) mapOf("changes" to changes) else emptyMap()
-    )
-
-    return toResponse(savedEntity)
+    return ingressUrl
   }
 
+  /**
+   * Reapplies the old entity's manifests to roll back a failed update.
+   */
+  private fun rollbackToOldManifests(oldEntity: WorkbenchInstanceEntity) {
+    val oldTemplateModel = buildTemplateModel(entity = oldEntity)
+    val oldVariant = oldEntity.overlayVariant
+    k8sOps.renderAndApply("deployment.ftl", oldTemplateModel, ResourceType.DEPLOYMENT, oldEntity.namespace, overlayService, oldVariant)
+    k8sOps.renderAndApply("service.ftl", oldTemplateModel, ResourceType.SERVICE, oldEntity.namespace, overlayService, oldVariant)
+    k8sOps.renderAndApply("ingress.ftl", oldTemplateModel, ResourceType.INGRESS, oldEntity.namespace, overlayService, oldVariant)
+  }
+
+  /** True only when the workbench is RUNNING and its pod reports a ready replica. */
   fun getWorkbenchLiveness(userId: String, instanceName: String): WorkbenchLivenessResponse {
     val entity = repository.findByUserIdAndInstanceName(userId, instanceName)
       ?: throw WorkbenchNotFoundException("Workbench '$instanceName' not found for user '$userId'")
@@ -583,199 +564,83 @@ class WorkbenchService(
       return WorkbenchLivenessResponse(ready = false, status = entity.status)
     }
 
-    val ready = isDeploymentReady(entity.instanceId.toString(), entity.namespace)
+    val ready = k8sOps.isDeploymentReady(entity.instanceId.toString(), entity.namespace)
     return WorkbenchLivenessResponse(ready = ready, status = entity.status)
   }
 
+  // ── Private helpers ─────────────────────────────────────────────────
+
   /**
-   * True when the workbench's K8s Deployment reports at least one ready replica.
-   * Shared by refreshStatusFromK8s() and getWorkbenchLiveness() to avoid duplicating
-   * the Fabric8 lookup.
+   * Finds the entity or throws [WorkbenchNotFoundException] with an audit log entry.
    */
-  private fun isDeploymentReady(instanceId: String, namespace: String): Boolean {
-    return try {
-      val deployment = kubernetesClient.apps().deployments()
-        .inNamespace(namespace)
-        .withName("wb-${instanceId}-deployment")
-        .get()
-      (deployment?.status?.readyReplicas ?: 0) > 0
-    } catch (ex: Exception) {
-      logger.warn("Could not query deployment readiness for workbench $instanceId", ex)
-      false
+  private fun findEntityOrThrow(
+    userId: String,
+    instanceName: String,
+    operation: AuditLogger.Operation,
+  ): WorkbenchInstanceEntity {
+    val entity = repository.findByUserIdAndInstanceName(userId, instanceName)
+    if (entity == null) {
+      auditLogger.logNotFound(
+        operation = operation,
+        userId = userId,
+        instanceName = instanceName,
+      )
+      throw WorkbenchNotFoundException("Workbench '$instanceName' not found for user '$userId'")
     }
+    return entity
   }
 
+  /**
+   * Applies all four K8s resources (PVC, Deployment, Service, Ingress) in order and
+   * tracks their IDs for potential rollback. Returns the extracted ingress URL
+   * (null when the ingress has no rules).
+   */
+  private fun applyAllResources(
+    templateModel: Map<String, Any?>,
+    instanceId: UUID,
+    namespace: String,
+    variant: String?,
+    k8sResourceIds: MutableList<String>,
+  ): String? {
+    k8sOps.renderAndApply("pvc.ftl", templateModel, ResourceType.PVC, namespace, overlayService, variant)
+    k8sResourceIds.add("persistentvolumeclaim/wb-$instanceId-pvc")
+
+    k8sOps.renderAndApply("deployment.ftl", templateModel, ResourceType.DEPLOYMENT, namespace, overlayService, variant)
+    k8sResourceIds.add("deployment/wb-$instanceId-deployment")
+
+    k8sOps.renderAndApply("service.ftl", templateModel, ResourceType.SERVICE, namespace, overlayService, variant)
+    k8sResourceIds.add("service/wb-$instanceId-svc")
+
+    val ingressYaml = k8sOps.renderAndApply("ingress.ftl", templateModel, ResourceType.INGRESS, namespace, overlayService, variant)
+    k8sResourceIds.add("ingress/wb-$instanceId-ingress")
+    return extractIngressHost(ingressYaml)?.let { "https://$it" }
+  }
+
+  /**
+   * Refreshes the workbench status from the live K8s deployment. A SUSPENDED workbench
+   * has no Deployment on purpose and is never refreshed.
+   */
   private fun refreshStatusFromK8s(entity: WorkbenchInstanceEntity): WorkbenchInstanceEntity {
-    // A suspended workbench has no Deployment on purpose; reading it must not turn SUSPENDED into UNKNOWN, after
-    // which it could no longer be resumed.
+    // A suspended workbench has no Deployment on purpose; reading it must not turn SUSPENDED into UNKNOWN.
     if (entity.status == WorkbenchStatus.SUSPENDED.name) {
       return entity
     }
-    return try {
-      val deployment = kubernetesClient.apps().deployments()
-        .inNamespace(entity.namespace)
-        .withName("wb-${entity.instanceId}-deployment")
-        .get()
 
-      val newStatus = if (deployment == null) {
-        WorkbenchStatus.UNKNOWN.name
-      } else {
-        val readyReplicas = deployment.status?.readyReplicas ?: 0
-        if (readyReplicas > 0) WorkbenchStatus.RUNNING.name else WorkbenchStatus.PENDING.name
-      }
+    val newStatus = k8sOps.queryDeploymentStatus(entity.instanceId.toString(), entity.namespace)
+      ?: return entity // K8s query failed; keep the old status.
 
-      if (newStatus != entity.status) {
-        val updated = entity.copy(status = newStatus, updatedAt = Instant.now())
-        repository.save(updated)
-        updated
-      } else {
-        entity
-      }
-    } catch (ex: Exception) {
-      logger.warn("Could not refresh K8s status for workbench ${entity.instanceId}", ex)
+    return if (newStatus != entity.status) {
+      val updated = entity.copy(status = newStatus, updatedAt = Instant.now())
+      repository.save(updated)
+      updated
+    } else {
       entity
     }
   }
 
-  private fun rollbackK8sResources(resourceIds: List<String>, namespace: String) {
-    for (resourceId in resourceIds.reversed()) {
-      try {
-        val parts = resourceId.split("/")
-        if (parts.size != 2) continue
-        val (kind, name) = parts
-        when (kind) {
-          "persistentvolumeclaim" -> kubernetesClient.persistentVolumeClaims()
-            .inNamespace(namespace).withName(name).delete()
-          "deployment" -> kubernetesClient.apps().deployments()
-            .inNamespace(namespace).withName(name).delete()
-          "service" -> kubernetesClient.services()
-            .inNamespace(namespace).withName(name).delete()
-          "ingress" -> kubernetesClient.network().v1().ingresses()
-            .inNamespace(namespace).withName(name).delete()
-        }
-        logger.info("Rolled back K8s resource: $resourceId")
-      } catch (ex: Exception) {
-        logger.warn("Failed to rollback K8s resource: $resourceId", ex)
-      }
-    }
-  }
-
-  private fun deleteK8sResourcesByLabel(instanceId: String, namespace: String) {
-    val labels = mapOf(
-      "instance-id" to instanceId,
-      "app" to "continuum-workbench",
-      "managed-by" to "continuum-cluster-manager"
-    )
-
-    kubernetesClient.apps().deployments()
-      .inNamespace(namespace).withLabels(labels).delete()
-    kubernetesClient.services()
-      .inNamespace(namespace).withLabels(labels).delete()
-    kubernetesClient.persistentVolumeClaims()
-      .inNamespace(namespace).withLabels(labels).delete()
-    kubernetesClient.network().v1().ingresses()
-      .inNamespace(namespace).withLabels(labels).delete()
-  }
-
-  private fun suspendK8sResources(instanceId: String, namespace: String) {
-    val labels = mapOf(
-      "instance-id" to instanceId,
-      "app" to "continuum-workbench",
-      "managed-by" to "continuum-cluster-manager"
-    )
-
-    kubernetesClient.apps().deployments()
-      .inNamespace(namespace).withLabels(labels).delete()
-    kubernetesClient.services()
-      .inNamespace(namespace).withLabels(labels).delete()
-    kubernetesClient.network().v1().ingresses()
-      .inNamespace(namespace).withLabels(labels).delete()
-  }
-
-  private fun renderTemplate(templateName: String, model: Map<String, Any?>): String {
-    val template = freemarkerConfig.getTemplate(templateName)
-    val writer = StringWriter()
-    template.process(model, writer)
-    return writer.toString()
-  }
-
-  /**
-   * Parses the final (template + overlay) YAML and applies it — but only after
-   * [verifyRenderedResources] has confirmed it is exactly the one resource this template
-   * is meant to produce. Anything else (an injected extra document, a changed kind/name/
-   * namespace) is refused and nothing from this YAML is sent to Kubernetes.
-   */
-  @Suppress("DEPRECATION")
-  private fun applyYaml(yaml: String, resourceType: ResourceType, instanceId: String, namespace: String) {
-    val resources: List<HasMetadata> = kubernetesClient.load(yaml.byteInputStream()).items()
-    verifyRenderedResources(resources, resourceType, instanceId, namespace)
-    for (resource in resources) {
-      kubernetesClient.resource(resource)
-        .inNamespace(namespace)
-        .createOrReplace()
-    }
-  }
-
-  private fun verifyRenderedResources(
-    resources: List<HasMetadata>,
-    resourceType: ResourceType,
-    instanceId: String,
-    namespace: String
-  ) {
-    val expectedName = resourceType.expectedName(instanceId)
-    fun reject(reason: String): Nothing {
-      logger.error(
-        "Refusing to apply rendered {} manifest for workbench {}: {}",
-        resourceType.name, instanceId, reason
-      )
-      throw IllegalStateException("Rendered ${resourceType.kind} manifest for workbench $instanceId failed verification: $reason")
-    }
-
-    if (resources.size != 1) {
-      reject("expected exactly 1 resource, got ${resources.size} (${resources.joinToString { "${it.kind}/${it.metadata?.name}" }})")
-    }
-    val resource = resources.single()
-    if (resource.apiVersion != resourceType.apiVersion || resource.kind != resourceType.kind) {
-      reject("expected ${resourceType.apiVersion}/${resourceType.kind}, got ${resource.apiVersion}/${resource.kind}")
-    }
-    val metadata = resource.metadata ?: reject("missing metadata")
-    if (metadata.name != expectedName) {
-      reject("expected name '$expectedName', got '${metadata.name}'")
-    }
-    if (metadata.namespace != namespace) {
-      reject("expected namespace '$namespace', got '${metadata.namespace}'")
-    }
-    val labels = metadata.labels.orEmpty()
-    if (labels["instance-id"] != instanceId ||
-      labels["app"] != "continuum-workbench" ||
-      labels["managed-by"] != "continuum-cluster-manager"
-    ) {
-      reject("lifecycle labels (instance-id/app/managed-by) do not match")
-    }
-  }
-
-  /**
-   * Renders a FreeMarker template, applies any configured overlay for the
-   * given variant, sends the resulting YAML to Kubernetes, and returns
-   * the merged YAML for post-processing (e.g. extracting ingress host).
-   */
-  private fun renderAndApply(
-    templateName: String,
-    model: Map<String, Any?>,
-    resourceType: ResourceType,
-    namespace: String,
-    variant: String? = null
-  ): String {
-    val yaml = renderTemplate(templateName, model)
-    val mergedYaml = overlayService.applyOverlay(yaml, resourceType, model, variant)
-    applyYaml(mergedYaml, resourceType, model["instanceId"] as String, namespace)
-    return mergedYaml
-  }
-
   /**
    * Boundary validation for a create request. Every value that reaches a template is
-   * checked here, before any K8s or DB side effect. `instanceId` (server-generated UUID),
-   * `namespace` and `imagePullPolicy` (server config, checked in `init`) are not caller-controlled.
+   * checked here, before any K8s or DB side effect.
    */
   private fun validateCreateRequest(userId: String, request: WorkbenchCreateRequest) {
     inputValidator.validateUserId(userId)
@@ -788,7 +653,7 @@ class WorkbenchService(
       memoryRequest = resources.memoryRequest,
       memoryLimit = resources.memoryLimit,
       storageSize = resources.storageSize,
-      storageClassName = resources.storageClassName
+      storageClassName = resources.storageClassName,
     )
     overlayService.requireKnownVariant(request.variant)
   }
@@ -796,8 +661,7 @@ class WorkbenchService(
   /**
    * Syntax checks for every entity value interpolated into a template. Runs on every render
    * (create/resume/update/rollback) so a value stored before validation existed can't inject
-   * either. The image allow-list is only enforced on caller-supplied images (create/update)
-   * so existing workbenches keep resuming if the allow-list is tightened later.
+   * either.
    */
   private fun validateEntityTemplateValues(entity: WorkbenchInstanceEntity) {
     inputValidator.validateUserId(entity.userId)
@@ -809,10 +673,13 @@ class WorkbenchService(
       memoryRequest = entity.memoryRequest,
       memoryLimit = entity.memoryLimit,
       storageSize = entity.storageSize,
-      storageClassName = entity.storageClassName
+      storageClassName = entity.storageClassName,
     )
   }
 
+  /**
+   * Builds the FreeMarker template model from the entity, re-validating every value first.
+   */
   private fun buildTemplateModel(entity: WorkbenchInstanceEntity): Map<String, Any?> {
     validateEntityTemplateValues(entity)
     return mapOf(
@@ -826,44 +693,72 @@ class WorkbenchService(
       "memoryRequest" to entity.memoryRequest,
       "memoryLimit" to entity.memoryLimit,
       "storageSize" to entity.storageSize,
-      "storageClassName" to (entity.storageClassName ?: "")
+      "storageClassName" to (entity.storageClassName ?: ""),
+    )
+  }
+
+  /**
+   * Builds a new entity from a create request, resolving defaults.
+   */
+  private fun buildEntityFromRequest(userId: String, request: WorkbenchCreateRequest): WorkbenchInstanceEntity {
+    val now = Instant.now()
+    return WorkbenchInstanceEntity(
+      instanceId = UUID.randomUUID(),
+      instanceName = request.instanceName,
+      namespace = workbenchProperties.namespace,
+      userId = userId,
+      status = WorkbenchStatus.PENDING.name,
+      image = request.resolvedImage(),
+      cpuRequest = request.resolvedResources().cpuRequest,
+      cpuLimit = request.resolvedResources().cpuLimit,
+      memoryRequest = request.resolvedResources().memoryRequest,
+      memoryLimit = request.resolvedResources().memoryLimit,
+      storageSize = request.resolvedResources().storageSize,
+      storageClassName = request.resolvedResources().storageClassName,
+      overlayVariant = request.variant,
+      createdAt = now,
+      updatedAt = now,
     )
   }
 
   /**
    * Extracts the first Ingress host from a rendered Ingress YAML.
-   * Returns null when the Ingress has no rules (base template with `spec: {}`).
+   * Returns null when the Ingress has no rules (base template with `spec: {}`)
+   * or when the YAML cannot be parsed.
    */
-  private fun extractIngressHost(yaml: String): String? {
-    return try {
-      val tree = com.fasterxml.jackson.databind.ObjectMapper(YAMLFactory()).readTree(yaml)
-      tree.at("/spec/rules/0/host").asText().takeIf { it.isNotBlank() }
-    } catch (_: Exception) {
-      null
-    }
+  @Suppress("TooGenericExceptionCaught", "SwallowedException")
+  private fun extractIngressHost(yaml: String): String? = try {
+    val tree = ObjectMapper(YAMLFactory()).readTree(yaml)
+    tree.at("/spec/rules/0/host").asText().takeIf { it.isNotBlank() }
+  } catch (_: Exception) {
+    // A parse failure means no extractable host; the caller handles null gracefully.
+    // The exception is intentionally not logged: this is a best-effort extraction from
+    // already-applied YAML, and a parse failure is expected for templates with no rules.
+    null
   }
 
-  private fun toResponse(entity: WorkbenchInstanceEntity): WorkbenchResponse {
-    return WorkbenchResponse(
-      instanceId = entity.instanceId,
-      instanceName = entity.instanceName,
-      namespace = entity.namespace,
-      userId = entity.userId,
-      status = entity.status,
-      image = entity.image,
-      resources = ResourceSpec(
-        cpuRequest = entity.cpuRequest,
-        cpuLimit = entity.cpuLimit,
-        memoryRequest = entity.memoryRequest,
-        memoryLimit = entity.memoryLimit,
-        storageSize = entity.storageSize,
-        storageClassName = entity.storageClassName
-      ),
-      overlayVariant = entity.overlayVariant,
-      serviceEndpoint = "wb-${entity.instanceId}-svc.${entity.namespace}.svc.cluster.local:8080",
-      ingressUrl = entity.ingressUrl,
-      createdAt = entity.createdAt,
-      updatedAt = entity.updatedAt
-    )
-  }
+  /**
+   * Maps the entity to the API response model.
+   */
+  private fun toResponse(entity: WorkbenchInstanceEntity): WorkbenchResponse = WorkbenchResponse(
+    instanceId = entity.instanceId,
+    instanceName = entity.instanceName,
+    namespace = entity.namespace,
+    userId = entity.userId,
+    status = entity.status,
+    image = entity.image,
+    resources = ResourceSpec(
+      cpuRequest = entity.cpuRequest,
+      cpuLimit = entity.cpuLimit,
+      memoryRequest = entity.memoryRequest,
+      memoryLimit = entity.memoryLimit,
+      storageSize = entity.storageSize,
+      storageClassName = entity.storageClassName,
+    ),
+    overlayVariant = entity.overlayVariant,
+    serviceEndpoint = "wb-${entity.instanceId}-svc.${entity.namespace}.svc.cluster.local:8080",
+    ingressUrl = entity.ingressUrl,
+    createdAt = entity.createdAt,
+    updatedAt = entity.updatedAt,
+  )
 }

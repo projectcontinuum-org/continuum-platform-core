@@ -1,10 +1,9 @@
 package org.projectcontinuum.core.bridge.service
 
+import org.projectcontinuum.core.bridge.model.NodeRegistration
 import org.projectcontinuum.core.bridge.repository.NodeTreeEntryRepository
-import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
-import java.time.Instant
 
 /**
  * Turns a registration into rows of the node registry tree: the node under each of its category paths, the categories
@@ -13,37 +12,27 @@ import java.time.Instant
  */
 @Service
 class NodeTreeSyncService(
-  private val repository: NodeTreeEntryRepository
+  private val repository: NodeTreeEntryRepository,
+  private val emptyCategoryPruner: EmptyCategoryPruner = EmptyCategoryPruner(repository = repository),
 ) {
 
-  companion object {
-    private val LOGGER = LoggerFactory.getLogger(NodeTreeSyncService::class.java)
-  }
-
   /**
-   * Stores one node registration: its placement under every category path, with [expiresAt] on each placement.
+   * Stores one node registration: its placement under every category path, with the registration's expiry on each
+   * placement.
    *
-   * @param expiresAt when this registration stops being valid, or null if the worker reported no time to live.
-   *   Always written, also as null, so the last registration of a node decides (a legacy registration clears an
-   *   expiry that a newer worker set).
+   * @param registration the node's fields and expiry, grouped as a single value. The expiry is always written, also
+   *   as null, so the last registration of a node decides (a legacy registration clears an expiry that a newer worker
+   *   set).
+   * @param categories the category paths (e.g. `Analytics/Text`) the node should appear under. An empty list means a
+   *   root-level node (parent id null).
    */
   @Transactional
   fun sync(
-    nodeId: String,
-    name: String,
-    taskQueue: String,
-    workerId: String,
-    featureId: String,
-    nodeManifest: String,
-    documentationMarkdown: String,
+    registration: NodeRegistration,
     categories: List<String>,
-    extensions: String,
-    registeredAt: Instant,
-    lastSeenAt: Instant,
-    expiresAt: Instant?
   ) {
     // Remember where the node is listed today, to find placements that must go if its categories changed.
-    val oldPlacements = repository.findPlacementsByNodeId(nodeId = nodeId)
+    val oldPlacements = repository.findPlacementsByNodeId(nodeId = registration.nodeId)
     val oldParentIds = oldPlacements.map { it.parentId }.toSet()
 
     // Resolve every category path of the message to a category id (creating missing categories). No category
@@ -59,17 +48,17 @@ class NodeTreeSyncService(
     for (parentId in desiredParentIds) {
       repository.upsertNodeEntry(
         parentId = parentId,
-        name = name,
-        nodeId = nodeId,
-        taskQueue = taskQueue,
-        workerId = workerId,
-        featureId = featureId,
-        nodeManifest = nodeManifest,
-        documentationMarkdown = documentationMarkdown,
-        extensions = extensions,
-        registeredAt = registeredAt,
-        lastSeenAt = lastSeenAt,
-        expiresAt = expiresAt
+        name = registration.name,
+        nodeId = registration.nodeId,
+        taskQueue = registration.taskQueue,
+        workerId = registration.workerId,
+        featureId = registration.featureId,
+        nodeManifest = registration.nodeManifest,
+        documentationMarkdown = registration.documentationMarkdown,
+        extensions = registration.extensions,
+        registeredAt = registration.registeredAt,
+        lastSeenAt = registration.lastSeenAt,
+        expiresAt = registration.expiresAt,
       )
     }
 
@@ -80,11 +69,11 @@ class NodeTreeSyncService(
       val nonNullStale = staleParentIds.filterNotNull().toLongArray()
       val includeNullParent = staleParentIds.contains(null)
       repository.deleteStalePlacements(
-        nodeId = nodeId,
+        nodeId = registration.nodeId,
         nonNullStaleParentIds = nonNullStale,
-        includeNullParent = includeNullParent
+        includeNullParent = includeNullParent,
       )
-      pruneEmptyAncestors(seed = staleParentIds.filterNotNull().toSet())
+      emptyCategoryPruner.prune(seed = staleParentIds.filterNotNull().toSet())
     }
   }
 
@@ -105,26 +94,5 @@ class NodeTreeSyncService(
         ?: error(message = "Failed to resolve or create category '$segment' under parent $parentId")
     }
     return parentId ?: error(message = "Category path '$path' resolved to no segments")
-  }
-
-  /**
-   * Deletes the given categories if they are empty, then does the same for their parents, upwards, so a category
-   * left behind by a node that moved does not stay in the palette tree.
-   */
-  private fun pruneEmptyAncestors(seed: Set<Long>) {
-    var candidates = seed
-    // Each round handles one level; the parents of the deleted categories become the next candidates.
-    while (candidates.isNotEmpty()) {
-      val next = mutableSetOf<Long>()
-      for (categoryId in candidates) {
-        if (repository.countChildren(categoryId = categoryId) == 0L) {
-          val parentId = repository.findParentId(categoryId = categoryId)
-          repository.deleteCategoryById(categoryId = categoryId)
-          LOGGER.debug("Pruned empty category id={}", categoryId)
-          if (parentId != null) next.add(element = parentId)
-        }
-      }
-      candidates = next
-    }
   }
 }

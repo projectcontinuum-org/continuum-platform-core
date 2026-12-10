@@ -11,18 +11,17 @@ import org.projectcontinuum.core.commons.validation.WorkflowIssue
 internal object LoopBudgetRule {
 
   /** [maxIterationsByLoopKey]: each loop's `maxIterations` as validated (loops whose value is not a number are left out). */
-  fun warnings(scopes: LoopScopes, maxIterationsByLoopKey: Map<String, Int>): List<WorkflowIssue> =
-    maxIterationsByLoopKey.mapNotNull { (loopKey, maxIterations) ->
-      val memberCount = memberCount(scopes = scopes, loopKey = loopKey)
-      if (memberCount == 0 || !LoopBudget.exceeds(maxIterations = maxIterations, memberCount = memberCount)) return@mapNotNull null
-      WorkflowIssue(
-        message = "Loop '$loopKey': maxIterations $maxIterations x $memberCount nodes inside may exceed the run history " +
-          "limit (about ${LoopBudget.ceilingFor(memberCount = memberCount)} iterations with $memberCount nodes inside). " +
-          "The run stops with an error when the history is nearly full.",
-        node = loopKey,
-        property = LoopNodeDescriptor.MAX_ITERATIONS_PROPERTY
-      )
-    }
+  fun warnings(scopes: LoopScopes, maxIterationsByLoopKey: Map<String, Int>): List<WorkflowIssue> = maxIterationsByLoopKey.mapNotNull { (loopKey, maxIterations) ->
+    val memberCount = memberCount(scopes = scopes, loopKey = loopKey)
+    if (memberCount == 0 || !LoopBudget.exceeds(maxIterations = maxIterations, memberCount = memberCount)) return@mapNotNull null
+    WorkflowIssue(
+      message = "Loop '$loopKey': maxIterations $maxIterations x $memberCount nodes inside may exceed the run history " +
+        "limit (about ${LoopBudget.ceilingFor(memberCount = memberCount)} iterations with $memberCount nodes inside). " +
+        "The run stops with an error when the history is nearly full.",
+      node = loopKey,
+      property = LoopNodeDescriptor.MAX_ITERATIONS_PROPERTY,
+    )
+  }
 
   /** The non-loop nodes inside [loopKey] at any depth. */
   private fun memberCount(scopes: LoopScopes, loopKey: String): Int {

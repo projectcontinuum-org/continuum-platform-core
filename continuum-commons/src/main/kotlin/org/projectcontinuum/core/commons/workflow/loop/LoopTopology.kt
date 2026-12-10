@@ -15,7 +15,7 @@ class LoopTopology private constructor(
   private val nodeIdsInOrder: List<String>,
   private val edges: List<ContinuumWorkflowModel.Edge>,
   val loopIds: Set<String>,
-  private val parentByNodeId: Map<String, String>
+  private val parentByNodeId: Map<String, String>,
 ) {
 
   companion object {
@@ -24,7 +24,7 @@ class LoopTopology private constructor(
       nodeIdsInOrder = emptyList(),
       edges = emptyList(),
       loopIds = emptySet(),
-      parentByNodeId = emptyMap()
+      parentByNodeId = emptyMap(),
     )
 
     fun of(workflow: ContinuumWorkflowModel): LoopTopology {
@@ -36,7 +36,7 @@ class LoopTopology private constructor(
         nodeIdsInOrder = workflow.nodes.map { node -> node.id },
         edges = workflow.edges,
         loopIds = loopIds,
-        parentByNodeId = withoutCycles(parentByNodeId = candidateParents)
+        parentByNodeId = withoutCycles(parentByNodeId = candidateParents),
       )
     }
 
@@ -66,8 +66,7 @@ class LoopTopology private constructor(
   fun innermostLoopOf(nodeId: String): String? = parentByNodeId[nodeId]
 
   /** The nodes directly inside [loopId] (members and nested loops), in `nodes` order. */
-  fun directMembers(loopId: String): List<String> =
-    nodeIdsInOrder.filter { nodeId -> parentByNodeId[nodeId] == loopId }
+  fun directMembers(loopId: String): List<String> = nodeIdsInOrder.filter { nodeId -> parentByNodeId[nodeId] == loopId }
 
   /** Every node inside [loopId] at any depth, nested loops included, in `nodes` order. */
   fun descendants(loopId: String): List<String> {
@@ -89,16 +88,13 @@ class LoopTopology private constructor(
   }
 
   /** Edges with both endpoints inside [loopId], in `edges` order. */
-  fun edgesInside(loopId: String): List<ContinuumWorkflowModel.Edge> =
-    edges.filter { edge -> isInside(nodeId = edge.source, loopId = loopId) && isInside(nodeId = edge.target, loopId = loopId) }
+  fun edgesInside(loopId: String): List<ContinuumWorkflowModel.Edge> = edges.filter { edge -> isInside(nodeId = edge.source, loopId = loopId) && isInside(nodeId = edge.target, loopId = loopId) }
 
   /** Edges from outside [loopId] to a node inside it, in `edges` order. */
-  fun externalIncomingEdges(loopId: String): List<ContinuumWorkflowModel.Edge> =
-    edges.filter { edge -> !isInside(nodeId = edge.source, loopId = loopId) && isInside(nodeId = edge.target, loopId = loopId) }
+  fun externalIncomingEdges(loopId: String): List<ContinuumWorkflowModel.Edge> = edges.filter { edge -> !isInside(nodeId = edge.source, loopId = loopId) && isInside(nodeId = edge.target, loopId = loopId) }
 
   /** Edges from a node inside [loopId] to a node outside it, in `edges` order. */
-  fun outwardEdges(loopId: String): List<ContinuumWorkflowModel.Edge> =
-    edges.filter { edge -> isInside(nodeId = edge.source, loopId = loopId) && !isInside(nodeId = edge.target, loopId = loopId) }
+  fun outwardEdges(loopId: String): List<ContinuumWorkflowModel.Edge> = edges.filter { edge -> isInside(nodeId = edge.source, loopId = loopId) && !isInside(nodeId = edge.target, loopId = loopId) }
 
   /**
    * The nodes inside [loopId] that start an iteration: non-loop descendants with no incoming edge from another

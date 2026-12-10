@@ -27,11 +27,11 @@ import java.util.UUID
  */
 class WorkflowRunStarter(
   private val workflowClient: WorkflowClient,
-  private val workflowRunRepository: WorkflowRunRepository
+  private val workflowRunRepository: WorkflowRunRepository,
 ) {
 
   companion object {
-    private val LOGGER = LoggerFactory.getLogger(WorkflowRunStarter::class.java)
+    private val logger = LoggerFactory.getLogger(WorkflowRunStarter::class.java)
   }
 
   /**
@@ -46,13 +46,14 @@ class WorkflowRunStarter(
    * @param launch performs the asynchronous Temporal start on the given stub and returns its execution
    * @return the workflow id Temporal started
    */
+  @Suppress("LongParameterList")
   fun <T : Any> start(
     stubType: Class<T>,
     workflowType: String,
     workflow: ContinuumWorkflowModel,
     ownedBy: String,
     seededOutputs: Map<String, Any>,
-    launch: (T) -> WorkflowExecution
+    launch: (T) -> WorkflowExecution,
   ): String {
     // Build the stub with the run's id, queue and search attributes
     val workflowId = UUID.randomUUID().toString()
@@ -65,9 +66,9 @@ class WorkflowRunStarter(
           SearchAttributes.newBuilder()
             .set(IContinuumWorkflow.WORKFLOW_FILE_PATH, workflow.name)
             .set(IContinuumWorkflow.WORKFLOW_STATUS, ExecutionStatus.UNKNOWN.value)
-            .build()
+            .build(),
         )
-        .build()
+        .build(),
     )
 
     // Save the run before starting Temporal, so the owner row exists before the first event reaches the
@@ -81,18 +82,19 @@ class WorkflowRunStarter(
         workflowUri = URI.create(workflow.name),
         progressPercentage = 0,
         status = "PENDING",
-        data = WorkflowRunData(workflowSnapshot = workflow, nodeToOutputMap = seededOutputs)
-      )
+        data = WorkflowRunData(workflowSnapshot = workflow, nodeToOutputMap = seededOutputs),
+      ),
     )
 
     // Set the owner context so ContinuumContextPropagator carries it into Temporal headers
     ContinuumOwnerContext.set(ownerId = ownedBy)
     val execution: WorkflowExecution = try {
       launch(stub)
-    } catch (e: Exception) {
+    } catch (@Suppress("TooGenericExceptionCaught") e: Exception) {
       // The workflow never started, so the PENDING row would be an orphan that no event will ever update.
+      // Any exception type can come from Temporal (gRPC, timeout, etc.); all need the same cleanup.
       runCatching { workflowRunRepository.deleteById(workflowId) }
-        .onFailure { LOGGER.warn("Could not remove the run row of workflow $workflowId after a failed start", it) }
+        .onFailure { logger.warn("Could not remove the run row of workflow $workflowId after a failed start", it) }
       throw e
     } finally {
       ContinuumOwnerContext.clear()

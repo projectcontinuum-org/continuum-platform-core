@@ -10,7 +10,7 @@ class DocumentedSampleNodeModel : ContinuumNodeModel {
   override val metadata: ContinuumWorkflowModel.NodeData = ContinuumWorkflowModel.NodeData(
     description = "A documented sample",
     title = "Documented Sample",
-    nodeModel = DocumentedSampleNodeModel::class.java.name
+    nodeModel = DocumentedSampleNodeModel::class.java.name,
   )
 }
 
@@ -21,6 +21,6 @@ class UndocumentedSampleNodeModel : ContinuumNodeModel {
   override val metadata: ContinuumWorkflowModel.NodeData = ContinuumWorkflowModel.NodeData(
     description = "An undocumented sample",
     title = "Undocumented Sample",
-    nodeModel = UndocumentedSampleNodeModel::class.java.name
+    nodeModel = UndocumentedSampleNodeModel::class.java.name,
   )
 }

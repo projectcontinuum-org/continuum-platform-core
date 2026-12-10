@@ -1,9 +1,7 @@
 package org.projectcontinuum.core.credentials.service
 
-import tools.jackson.core.type.TypeReference
-import tools.jackson.databind.ObjectMapper
-import com.networknt.schema.JsonSchemaFactory
 import com.networknt.schema.InputFormat
+import com.networknt.schema.JsonSchemaFactory
 import com.networknt.schema.SpecVersion
 import org.projectcontinuum.core.credentials.entity.CredentialEntity
 import org.projectcontinuum.core.credentials.entity.JsonValue
@@ -18,6 +16,8 @@ import org.projectcontinuum.core.credentials.repository.CredentialRepository
 import org.projectcontinuum.core.credentials.repository.CredentialTypeRepository
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Service
+import tools.jackson.core.type.TypeReference
+import tools.jackson.databind.ObjectMapper
 import java.time.Instant
 import java.util.UUID
 
@@ -26,7 +26,7 @@ class CredentialService(
   private val credentialRepository: CredentialRepository,
   private val credentialTypeRepository: CredentialTypeRepository,
   private val encryptionService: EncryptionService,
-  private val objectMapper: ObjectMapper
+  private val objectMapper: ObjectMapper,
 ) {
 
   private val logger = LoggerFactory.getLogger(CredentialService::class.java)
@@ -36,14 +36,14 @@ class CredentialService(
   fun createCredential(userId: String, request: CredentialCreateRequest): CredentialResponse {
     val typeEntity = credentialTypeRepository.findByTypeAndVersion(request.type, request.typeVersion)
       ?: throw CredentialTypeNotFoundException(
-        "Credential type '${request.type}' version '${request.typeVersion}' does not exist"
+        "Credential type '${request.type}' version '${request.typeVersion}' does not exist",
       )
 
     validateDataAgainstSchema(request.data, typeEntity.schema)
 
     if (credentialRepository.existsByUserIdAndName(userId, request.name)) {
       throw CredentialAlreadyExistsException(
-        "Credential '${request.name}' already exists for user '$userId'"
+        "Credential '${request.name}' already exists for user '$userId'",
       )
     }
 
@@ -59,7 +59,7 @@ class CredentialService(
       createdBy = userId,
       updatedBy = userId,
       createdAt = now,
-      updatedAt = now
+      updatedAt = now,
     )
 
     val saved = credentialRepository.save(entity)
@@ -67,68 +67,32 @@ class CredentialService(
     return toResponse(saved)
   }
 
-  fun listCredentials(userId: String): List<CredentialResponse> {
-    val entities = credentialRepository.findAllByUserId(userId)
-    return entities.map { entity ->
-      val updated = entity.copy(lastAccessedAt = Instant.now())
-      credentialRepository.save(updated)
-      toResponse(updated)
-    }
-  }
+  fun listCredentials(userId: String): List<CredentialResponse> = touchAndRespond(credentialRepository.findAllByUserId(userId))
 
   fun getCredential(userId: String, name: String): CredentialResponse {
     val entity = credentialRepository.findByUserIdAndName(userId, name)
       ?: throw CredentialNotFoundException("Credential '$name' not found for user '$userId'")
-
-    val updated = entity.copy(lastAccessedAt = Instant.now())
-    credentialRepository.save(updated)
-    return toResponse(updated)
+    return touchAndRespond(listOf(entity)).first()
   }
 
-  fun getCredentialsByType(userId: String, type: String): List<CredentialResponse> {
-    val entities = credentialRepository.findAllByUserIdAndType(userId, type)
-    return entities.map { entity ->
-      val updated = entity.copy(lastAccessedAt = Instant.now())
-      credentialRepository.save(updated)
-      toResponse(updated)
-    }
-  }
+  fun getCredentialsByType(userId: String, type: String): List<CredentialResponse> = touchAndRespond(credentialRepository.findAllByUserIdAndType(userId, type))
 
-  fun getCredentialsByTypeAndVersion(userId: String, type: String, typeVersion: String): List<CredentialResponse> {
-    val entities = credentialRepository.findAllByUserIdAndTypeAndTypeVersion(userId, type, typeVersion)
-    return entities.map { entity ->
-      val updated = entity.copy(lastAccessedAt = Instant.now())
-      credentialRepository.save(updated)
-      toResponse(updated)
-    }
-  }
+  fun getCredentialsByTypeAndVersion(userId: String, type: String, typeVersion: String): List<CredentialResponse> = touchAndRespond(credentialRepository.findAllByUserIdAndTypeAndTypeVersion(userId, type, typeVersion))
 
   fun updateCredential(userId: String, name: String, request: CredentialUpdateRequest): CredentialResponse {
+    // Load the existing credential; a missing one is a 404.
     val entity = credentialRepository.findByUserIdAndName(userId, name)
       ?: throw CredentialNotFoundException("Credential '$name' not found for user '$userId'")
 
+    // Resolve the effective type and version, validating the (possibly new) type and data against its schema.
     val newType = request.type ?: entity.type
     val newTypeVersion = request.typeVersion ?: entity.typeVersion
+    validateTypeAndDataChange(request = request, newType = newType, newTypeVersion = newTypeVersion)
 
-    if (request.type != null || request.typeVersion != null || request.data != null) {
-      val typeEntity = credentialTypeRepository.findByTypeAndVersion(newType, newTypeVersion)
-        ?: throw CredentialTypeNotFoundException(
-          "Credential type '$newType' version '$newTypeVersion' does not exist"
-        )
+    // A rename must not collide with another credential the caller already has.
+    ensureRenameAvailable(userId = userId, request = request, existingName = entity.name)
 
-      if (request.data != null) {
-        validateDataAgainstSchema(request.data, typeEntity.schema)
-      }
-    }
-
-    if (request.name != null && request.name != entity.name) {
-      if (credentialRepository.existsByUserIdAndName(userId, request.name)) {
-        throw CredentialAlreadyExistsException(
-          "Credential '${request.name}' already exists for user '$userId'"
-        )
-      }
-    }
-
+    // Apply the patch: each field keeps its current value when the request omits it.
     val updatedEntity = entity.copy(
       name = request.name ?: entity.name,
       type = newType,
@@ -136,7 +100,7 @@ class CredentialService(
       data = if (request.data != null) encryptMap(request.data) else entity.data,
       description = request.description ?: entity.description,
       updatedBy = userId,
-      updatedAt = Instant.now()
+      updatedAt = Instant.now(),
     )
 
     val saved = credentialRepository.save(updatedEntity)
@@ -152,6 +116,46 @@ class CredentialService(
     logger.info("Deleted credential '{}' for user '{}'", name, userId)
   }
 
+  /**
+   * Stamps [entities] as accessed now (one update each), persists that, and returns them as responses. Every read
+   * (list, by type, by name) writes `lastAccessedAt`, so reads are not side-effect free.
+   */
+  private fun touchAndRespond(entities: List<CredentialEntity>): List<CredentialResponse> = entities.map { entity ->
+    val updated = entity.copy(lastAccessedAt = Instant.now())
+    credentialRepository.save(updated)
+    toResponse(updated)
+  }
+
+  /**
+   * When the update changes the type, the version or the data, the effective type version must exist and (when data
+   * is present) the data must satisfy its JSON Schema. No-op when none of type, version or data is supplied.
+   */
+  private fun validateTypeAndDataChange(request: CredentialUpdateRequest, newType: String, newTypeVersion: String) {
+    // Only a change to the type, version or data needs the type to exist and the data to be checked.
+    if (request.type == null && request.typeVersion == null && request.data == null) {
+      return
+    }
+    val typeEntity = credentialTypeRepository.findByTypeAndVersion(newType, newTypeVersion)
+      ?: throw CredentialTypeNotFoundException(
+        "Credential type '$newType' version '$newTypeVersion' does not exist",
+      )
+    if (request.data != null) {
+      validateDataAgainstSchema(request.data, typeEntity.schema)
+    }
+  }
+
+  /**
+   * When the update renames the credential, the new name must not already be used by the caller. No-op when the name
+   * is unchanged or absent.
+   */
+  private fun ensureRenameAvailable(userId: String, request: CredentialUpdateRequest, existingName: String) {
+    if (request.name != null && request.name != existingName && credentialRepository.existsByUserIdAndName(userId, request.name)) {
+      throw CredentialAlreadyExistsException(
+        "Credential '${request.name}' already exists for user '$userId'",
+      )
+    }
+  }
+
   private fun validateDataAgainstSchema(data: Map<String, String>, schema: JsonValue) {
     val schemaString = schema.value
     if (schemaString == "{}" || schemaString.isBlank()) return
@@ -163,7 +167,7 @@ class CredentialService(
     if (errors.isNotEmpty()) {
       val errorMessages = errors.joinToString("; ") { it.message }
       throw CredentialDataValidationException(
-        "Credential data does not match the schema: $errorMessages"
+        "Credential data does not match the schema: $errorMessages",
       )
     }
   }
@@ -181,21 +185,19 @@ class CredentialService(
     }
   }
 
-  private fun toResponse(entity: CredentialEntity): CredentialResponse {
-    return CredentialResponse(
-      userId = entity.userId,
-      name = entity.name,
-      type = entity.type,
-      typeVersion = entity.typeVersion,
-      data = decryptMap(entity.data),
-      description = entity.description,
-      createdBy = entity.createdBy,
-      updatedBy = entity.updatedBy,
-      createdAt = entity.createdAt,
-      updatedAt = entity.updatedAt,
-      lastAccessedAt = entity.lastAccessedAt
-    )
-  }
+  private fun toResponse(entity: CredentialEntity): CredentialResponse = CredentialResponse(
+    userId = entity.userId,
+    name = entity.name,
+    type = entity.type,
+    typeVersion = entity.typeVersion,
+    data = decryptMap(entity.data),
+    description = entity.description,
+    createdBy = entity.createdBy,
+    updatedBy = entity.updatedBy,
+    createdAt = entity.createdAt,
+    updatedAt = entity.updatedAt,
+    lastAccessedAt = entity.lastAccessedAt,
+  )
 
   companion object {
     private const val CIPHER_PREFIX = "{cipher}"

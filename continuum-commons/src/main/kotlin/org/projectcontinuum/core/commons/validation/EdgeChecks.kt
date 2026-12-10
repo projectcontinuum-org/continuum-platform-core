@@ -29,7 +29,7 @@ internal class EdgeChecks(private val resolvedNodes: Map<String, ResolvedNode>, 
 
   private fun checkEdge(index: Int, edge: GraphEdge) {
     val label = "${edge.from}.${edge.fromPort} -> ${edge.to}.${edge.toPort}"
-    if (edge.from.isNullOrBlank() || edge.fromPort.isNullOrBlank() || edge.to.isNullOrBlank() || edge.toPort.isNullOrBlank()) {
+    if (hasBlankEndpoint(edge = edge)) {
       errors += WorkflowIssue(message = "Edge #${index + 1} ($label) needs from, fromPort, to and toPort.", edge = label)
       return
     }
@@ -47,6 +47,10 @@ internal class EdgeChecks(private val resolvedNodes: Map<String, ResolvedNode>, 
     val inputFreeOk = checkInputIsFree(label = label, edge = edge)
     if (endpointsOk && portsOk && inputFreeOk) validEdges += edge
   }
+
+  /** True when any of the four required edge fields is null or blank. */
+  private fun hasBlankEndpoint(edge: GraphEdge): Boolean = edge.from.isNullOrBlank() || edge.fromPort.isNullOrBlank() ||
+    edge.to.isNullOrBlank() || edge.toPort.isNullOrBlank()
 
   /** Both keys exist and differ. Returns false after reporting what is wrong. */
   private fun checkEndpoints(label: String, edge: GraphEdge): Boolean {
@@ -86,7 +90,7 @@ internal class EdgeChecks(private val resolvedNodes: Map<String, ResolvedNode>, 
     errors += WorkflowIssue(
       message = "Edge $label: '${source.nodeId}' has no output port '${edge.fromPort}'. " +
         "Output ports: ${outputs.joinToString(", ").ifEmpty { "(none)" }}.",
-      edge = label
+      edge = label,
     )
     return false
   }
@@ -99,7 +103,7 @@ internal class EdgeChecks(private val resolvedNodes: Map<String, ResolvedNode>, 
     errors += WorkflowIssue(
       message = "Edge $label: '${target.nodeId}' has no input port '${edge.toPort}'. " +
         "Input ports: ${inputs.joinToString(", ").ifEmpty { "(none)" }}.",
-      edge = label
+      edge = label,
     )
     return false
   }
@@ -111,7 +115,7 @@ internal class EdgeChecks(private val resolvedNodes: Map<String, ResolvedNode>, 
     errors += WorkflowIssue(
       message = "Edge $label: input port '${edge.toPort}' of node '${edge.to}' is already fed by $previous. " +
         "Each input port takes exactly one edge.",
-      edge = label
+      edge = label,
     )
     return false
   }

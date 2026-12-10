@@ -11,13 +11,11 @@ import org.springframework.data.jdbc.repository.config.AbstractJdbcConfiguration
 @Configuration
 class JdbcConfig : AbstractJdbcConfiguration() {
 
-  override fun userConverters(): List<Any> {
-    return listOf(
-      JsonValueToPGobjectConverter(),
-      PGobjectToJsonValueConverter(),
-      StringToJsonValueConverter()
-    )
-  }
+  override fun userConverters(): List<Any> = listOf(
+    JsonValueToPGobjectConverter(),
+    PGobjectToJsonValueConverter(),
+    StringToJsonValueConverter(),
+  )
 
   /**
    * Writing converter for PostgreSQL: wraps JsonValue as PGobject with type "jsonb".
@@ -37,9 +35,7 @@ class JdbcConfig : AbstractJdbcConfiguration() {
    */
   @ReadingConverter
   class PGobjectToJsonValueConverter : Converter<PGobject, JsonValue> {
-    override fun convert(source: PGobject): JsonValue {
-      return JsonValue(source.value ?: "{}")
-    }
+    override fun convert(source: PGobject): JsonValue = JsonValue(source.value ?: "{}")
   }
 
   /**
@@ -47,8 +43,6 @@ class JdbcConfig : AbstractJdbcConfiguration() {
    */
   @ReadingConverter
   class StringToJsonValueConverter : Converter<String, JsonValue> {
-    override fun convert(source: String): JsonValue {
-      return JsonValue(source)
-    }
+    override fun convert(source: String): JsonValue = JsonValue(source)
   }
 }

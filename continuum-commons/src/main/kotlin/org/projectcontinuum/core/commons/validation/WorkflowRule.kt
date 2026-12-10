@@ -6,7 +6,7 @@ import org.projectcontinuum.core.commons.validation.loop.LoopScopes
 /** The errors and warnings one rule found, each in the order the rule found them. */
 internal class RuleIssues(
   val errors: List<WorkflowIssue> = emptyList(),
-  val warnings: List<WorkflowIssue> = emptyList()
+  val warnings: List<WorkflowIssue> = emptyList(),
 )
 
 /**
@@ -19,7 +19,7 @@ internal class ResolvedNode(
   val nodeId: String,
   val descriptor: ContinuumWorkflowModel.NodeData?,
   val properties: Map<String, Any?> = emptyMap(),
-  val propertyIssues: List<WorkflowIssue> = emptyList()
+  val propertyIssues: List<WorkflowIssue> = emptyList(),
 )
 
 /**
@@ -30,7 +30,7 @@ internal class CheckedGraph(
   val mode: ValidationMode,
   val nodes: CheckedNodes,
   val loopScopes: LoopScopes,
-  val edges: CheckedEdges
+  val edges: CheckedEdges,
 )
 
 /** One focused workflow rule. Pure: it reads the checked graph and returns what it found. */

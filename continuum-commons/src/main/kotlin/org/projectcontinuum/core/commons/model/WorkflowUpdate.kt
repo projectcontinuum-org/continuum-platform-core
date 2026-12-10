@@ -27,7 +27,7 @@ data class WorkflowUpdate(
   /** Events recorded in the run's Temporal history so far. Null on events published by an older orchestration service. */
   val historyEventCount: Long? = null,
   /** Temporal's hard cap on the events of one run's history ([HISTORY_EVENT_LIMIT]); the run fails beyond it. */
-  val historyEventLimit: Long? = null
+  val historyEventLimit: Long? = null,
 ) {
   companion object {
     const val HISTORY_EVENT_LIMIT: Long = 51_200

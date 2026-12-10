@@ -15,6 +15,5 @@ internal object InvalidPartialRequest {
    * Builds the failure for [violations]. The message is the violations joined with `; `; each one already names the
    * nodes it is about, so the caller sees exactly what to change.
    */
-  fun failure(violations: List<String>): ApplicationFailure =
-    ApplicationFailure.newNonRetryableFailure(violations.joinToString(separator = "; "), TYPE)
+  fun failure(violations: List<String>): ApplicationFailure = ApplicationFailure.newNonRetryableFailure(violations.joinToString(separator = "; "), TYPE)
 }

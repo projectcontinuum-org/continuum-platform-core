@@ -1,12 +1,12 @@
 package org.projectcontinuum.core.commons.node
 
+import jakarta.annotation.PostConstruct
 import org.projectcontinuum.core.commons.context.ExecutionContext
 import org.projectcontinuum.core.commons.model.ContinuumWorkflowModel
+import org.projectcontinuum.core.commons.protocol.progress.NodeProgress
 import org.projectcontinuum.core.commons.protocol.progress.NodeProgressCallback
 import org.projectcontinuum.core.commons.utils.NodeInputReader
 import org.projectcontinuum.core.commons.utils.NodeOutputWriter
-import jakarta.annotation.PostConstruct
-import org.projectcontinuum.core.commons.protocol.progress.NodeProgress
 
 abstract class ProcessNodeModel : ContinuumNodeModel {
   /**
@@ -34,7 +34,7 @@ abstract class ProcessNodeModel : ContinuumNodeModel {
     node: ContinuumWorkflowModel.Node,
     inputs: Map<String, NodeInputReader>,
     nodeOutputWriter: NodeOutputWriter,
-    nodeProgressCallback: NodeProgressCallback
+    nodeProgressCallback: NodeProgressCallback,
   ) {
     run(node, inputs, nodeOutputWriter, nodeProgressCallback, ExecutionContext.EMPTY)
   }
@@ -53,7 +53,7 @@ abstract class ProcessNodeModel : ContinuumNodeModel {
     inputs: Map<String, NodeInputReader>,
     nodeOutputWriter: NodeOutputWriter,
     nodeProgressCallback: NodeProgressCallback,
-    executionContext: ExecutionContext
+    executionContext: ExecutionContext,
   ) {
     validatePropertiesOrFail(node)
 
@@ -62,7 +62,7 @@ abstract class ProcessNodeModel : ContinuumNodeModel {
       inputs,
       nodeOutputWriter,
       nodeProgressCallback,
-      executionContext
+      executionContext,
     )
   }
 
@@ -71,9 +71,14 @@ abstract class ProcessNodeModel : ContinuumNodeModel {
     inputs: Map<String, NodeInputReader>,
     nodeOutputWriter: NodeOutputWriter,
     nodeProgressCallback: NodeProgressCallback = object : NodeProgressCallback {
-      override fun report(nodeProgress: NodeProgress) {}
-      override fun report(progressPercentage: Int) {}
-    }
+      override fun report(nodeProgress: NodeProgress) {
+        // No-op default: nodes that do not report progress use this callback.
+      }
+
+      override fun report(progressPercentage: Int) {
+        // No-op default: nodes that do not report progress use this callback.
+      }
+    },
   ) {
     // Default implementation does nothing. Override this method for nodes that don't need credentials.
   }
@@ -104,14 +109,18 @@ abstract class ProcessNodeModel : ContinuumNodeModel {
     properties: Map<String, Any>?,
     inputs: Map<String, NodeInputReader>,
     nodeOutputWriter: NodeOutputWriter,
-    nodeProgressCallback: NodeProgressCallback= object : NodeProgressCallback {
-      override fun report(nodeProgress: NodeProgress) {}
-      override fun report(progressPercentage: Int) {}
+    nodeProgressCallback: NodeProgressCallback = object : NodeProgressCallback {
+      override fun report(nodeProgress: NodeProgress) {
+        // No-op default: nodes that do not report progress use this callback.
+      }
+
+      override fun report(progressPercentage: Int) {
+        // No-op default: nodes that do not report progress use this callback.
+      }
     },
-    executionContext: ExecutionContext
+    executionContext: ExecutionContext,
   ) {
     // Default: delegate to the base execute() for backward compatibility
     execute(properties, inputs, nodeOutputWriter, nodeProgressCallback)
   }
-
 }

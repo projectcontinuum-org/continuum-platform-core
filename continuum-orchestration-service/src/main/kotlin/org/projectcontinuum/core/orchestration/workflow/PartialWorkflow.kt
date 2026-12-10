@@ -32,21 +32,21 @@ class PartialWorkflow : IPartialWorkflow {
   override fun runPartial(
     continuumWorkflow: ContinuumWorkflowModel,
     nodeToOutputsMap: Map<String, Map<String, PortData>>,
-    targetNodeId: String
+    targetNodeId: String,
   ): Map<String, Map<String, PortData>> {
     // Validate, plan and mark first: a rejected request throws before any stub or status update exists
     val prepared = try {
       preparer.prepare(
         workflow = continuumWorkflow,
         cachedOutputs = nodeToOutputsMap,
-        targetNodeId = targetNodeId
+        targetNodeId = targetNodeId,
       )
     } catch (rejection: ApplicationFailure) {
       // The run's own failure handling only covers what happens inside execute, so mark the run FAILED here;
       // otherwise run lists would show a rejected run as UNKNOWN forever. Deterministic, hence replay-safe.
       Workflow.upsertTypedSearchAttributes(
         IContinuumWorkflow.WORKFLOW_STATUS
-          .valueSet(ExecutionStatus.WORKFLOW_EXECUTION_FAILED.value)
+          .valueSet(ExecutionStatus.WORKFLOW_EXECUTION_FAILED.value),
       )
       throw rejection
     }
@@ -55,7 +55,7 @@ class PartialWorkflow : IPartialWorkflow {
     return run.execute(
       continuumWorkflow = continuumWorkflow,
       seededOutputs = prepared.seededOutputs,
-      executeNodeIds = prepared.executeNodeIds
+      executeNodeIds = prepared.executeNodeIds,
     )
   }
 
@@ -64,7 +64,7 @@ class PartialWorkflow : IPartialWorkflow {
 
   /** Signal: a worker reports the progress of a node it executes. */
   override fun updateNodeProgressSignal(
-    continuumNodeActivitySignal: ContinuumNodeActivitySignal
+    continuumNodeActivitySignal: ContinuumNodeActivitySignal,
   ) {
     run.updateNodeProgress(continuumNodeActivitySignal = continuumNodeActivitySignal)
   }

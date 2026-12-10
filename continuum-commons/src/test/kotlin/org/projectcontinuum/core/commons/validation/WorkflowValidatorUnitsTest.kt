@@ -8,6 +8,7 @@ import org.projectcontinuum.core.commons.model.LoopNode
 import org.projectcontinuum.core.commons.validation.loop.LoopScopes
 
 /** The units the workflow validator delegates to, each checked on its own. */
+@Suppress("LargeClass")
 class WorkflowValidatorUnitsTest {
 
   private val table = ContinuumWorkflowModel.NodePort(name = "table", contentType = "application/x-parquet")
@@ -23,26 +24,23 @@ class WorkflowValidatorUnitsTest {
       "type" to "object",
       "additionalProperties" to false,
       "properties" to mapOf("width" to mapOf("type" to "integer"), "name" to mapOf("type" to "string", "minLength" to 1)),
-      "required" to listOf("name")
-    )
+      "required" to listOf("name"),
+    ),
   )
 
-  private fun resolved(vararg keys: String): Map<String, ResolvedNode> =
-    keys.associateWith { key -> ResolvedNode(key = key, nodeId = "org.test.Step", descriptor = step) }
+  private fun resolved(vararg keys: String): Map<String, ResolvedNode> = keys.associateWith { key -> ResolvedNode(key = key, nodeId = "org.test.Step", descriptor = step) }
 
-  private fun edge(from: String, to: String, fromPort: String = "out", toPort: String = "in") =
-    GraphEdge(from = from, fromPort = fromPort, to = to, toPort = toPort)
+  private fun edge(from: String, to: String, fromPort: String = "out", toPort: String = "in") = GraphEdge(from = from, fromPort = fromPort, to = to, toPort = toPort)
 
-  private fun checkedGraph(resolvedNodes: Map<String, ResolvedNode>, validEdges: List<GraphEdge>, mode: ValidationMode = ValidationMode.RUN) =
-    CheckedGraph(
-      mode = mode,
-      nodes = CheckedNodes(resolvedNodes = resolvedNodes, issues = RuleIssues()),
-      loopScopes = LoopScopes.of(
-        graphNodes = resolvedNodes.values.map { node -> GraphNode(key = node.key, nodeId = node.nodeId) },
-        acceptedKeys = resolvedNodes.keys
-      ),
-      edges = CheckedEdges(validEdges = validEdges, issues = RuleIssues())
-    )
+  private fun checkedGraph(resolvedNodes: Map<String, ResolvedNode>, validEdges: List<GraphEdge>, mode: ValidationMode = ValidationMode.RUN) = CheckedGraph(
+    mode = mode,
+    nodes = CheckedNodes(resolvedNodes = resolvedNodes, issues = RuleIssues()),
+    loopScopes = LoopScopes.of(
+      graphNodes = resolvedNodes.values.map { node -> GraphNode(key = node.key, nodeId = node.nodeId) },
+      acceptedKeys = resolvedNodes.keys,
+    ),
+    edges = CheckedEdges(validEdges = validEdges, issues = RuleIssues()),
+  )
 
   @Test
   fun `authoring property checks report an empty required value once and leave additionalProperties to the unknown-key message`() {
@@ -50,15 +48,15 @@ class WorkflowValidatorUnitsTest {
       key = "a",
       given = mapOf("name" to "", "extra" to 1),
       descriptor = step,
-      mode = ValidationMode.AUTHORING
+      mode = ValidationMode.AUTHORING,
     )
 
     assertEquals(
       listOf(
         "Node 'a': unknown property 'extra'. Known properties: width, name.",
-        "Node 'a': required property 'name' has no value. Set it in properties."
+        "Node 'a': required property 'name' has no value. Set it in properties.",
       ),
-      issues.map { issue -> issue.message }
+      issues.map { issue -> issue.message },
     )
     assertEquals(listOf("extra", "name"), issues.map { issue -> issue.property })
   }
@@ -78,7 +76,7 @@ class WorkflowValidatorUnitsTest {
     assertTrue(PropertyRules.issues(key = "a", given = mapOf("anything" to 1), descriptor = schemaless, mode = ValidationMode.RUN).isEmpty())
     assertEquals(
       listOf("Node 'a': unknown property 'anything'. Known properties: (none)."),
-      PropertyRules.issues(key = "a", given = mapOf("anything" to 1), descriptor = schemaless, mode = ValidationMode.AUTHORING).map { issue -> issue.message }
+      PropertyRules.issues(key = "a", given = mapOf("anything" to 1), descriptor = schemaless, mode = ValidationMode.AUTHORING).map { issue -> issue.message },
     )
   }
 
@@ -90,7 +88,7 @@ class WorkflowValidatorUnitsTest {
 
     assertEquals(
       listOf("declares input port '\$in'", "declares output port '\$out'"),
-      issues.map { issue -> issue.message.substringAfter("submitted node ").substringBefore(".") }
+      issues.map { issue -> issue.message.substringAfter("submitted node ").substringBefore(".") },
     )
     assertTrue(ReservedIdRules.nodeKeyIssue(key = "plain") == null)
   }
@@ -103,7 +101,7 @@ class WorkflowValidatorUnitsTest {
       edge(from = "b", to = "a", fromPort = "nope"),
       edge(from = "a", to = "b"),
       edge(from = "c", to = "b"),
-      edge(from = "b", to = "c")
+      edge(from = "b", to = "c"),
     )
 
     val checked = EdgeChecks(resolvedNodes = resolved("a", "b", "c"), loopScopes = loopScopes).check(edges = edges)
@@ -123,7 +121,7 @@ class WorkflowValidatorUnitsTest {
     assertTrue(checked.validEdges.isEmpty())
     assertEquals(
       "Edge c.out -> b.in: input port 'in' of node 'b' is already fed by a.nope. Each input port takes exactly one edge.",
-      checked.issues.errors.last().message
+      checked.issues.errors.last().message,
     )
   }
 
@@ -144,14 +142,14 @@ class WorkflowValidatorUnitsTest {
   fun `the cycle rule names every node left over by Kahn's algorithm`() {
     val graph = checkedGraph(
       resolvedNodes = resolved("a", "b", "c", "d"),
-      validEdges = listOf(edge(from = "a", to = "b"), edge(from = "b", to = "c"), edge(from = "c", to = "b"), edge(from = "c", to = "d"))
+      validEdges = listOf(edge(from = "a", to = "b"), edge(from = "b", to = "c"), edge(from = "c", to = "b"), edge(from = "c", to = "d")),
     )
 
     val issues = CycleRule.check(graph = graph)
 
     assertEquals(
       listOf("The edges contain a cycle through nodes 'b', 'c', 'd'. A workflow must be a directed acyclic graph."),
-      issues.errors.map { issue -> issue.message }
+      issues.errors.map { issue -> issue.message },
     )
   }
 
@@ -169,16 +167,16 @@ class WorkflowValidatorUnitsTest {
 
     assertEquals(
       listOf("Node 'a': input port 'in' has no incoming edge. The node may fail if it needs this input."),
-      ConnectionWarningRule.check(graph = single).warnings.map { issue -> issue.message }
+      ConnectionWarningRule.check(graph = single).warnings.map { issue -> issue.message },
     )
     assertEquals(
       listOf(
         "Node 'a' is not connected to any other node.",
         "Node 'a': input port 'in' has no incoming edge. The node is skipped at run time, so nodes that depend on it do not run.",
         "Node 'b' is not connected to any other node.",
-        "Node 'b': input port 'in' has no incoming edge. The node is skipped at run time, so nodes that depend on it do not run."
+        "Node 'b': input port 'in' has no incoming edge. The node is skipped at run time, so nodes that depend on it do not run.",
       ),
-      ConnectionWarningRule.check(graph = pair).warnings.map { issue -> issue.message }
+      ConnectionWarningRule.check(graph = pair).warnings.map { issue -> issue.message },
     )
   }
 
@@ -190,7 +188,7 @@ class WorkflowValidatorUnitsTest {
       nodeId = LoopNode.NODE_MODEL,
       descriptor = loopDefinition,
       properties = mapOf("maxIterations" to 7),
-      propertyIssues = listOf(WorkflowIssue(message = "bad", node = "L", property = "condition"))
+      propertyIssues = listOf(WorkflowIssue(message = "bad", node = "L", property = "condition")),
     )
 
     val authoring = LoopWorkflowRules.loopProperties(graph = checkedGraph(resolvedNodes = mapOf("L" to loop), validEdges = emptyList(), mode = ValidationMode.AUTHORING)).single()

@@ -47,13 +47,13 @@ object FlowVariableMerger {
     val key: String,
     val targetNodeId: String,
     val keptFromNodeId: String,
-    val ignoredFromNodeId: String
+    val ignoredFromNodeId: String,
   )
 
   /** The inherited [variables] of one node, and the fan-in [conflicts] found at that node itself. */
   data class Result(
     val variables: Map<String, Any>,
-    val conflicts: List<Conflict>
+    val conflicts: List<Conflict>,
   )
 
   /** Where a value in a [DetailedResult] ultimately came from. */
@@ -63,7 +63,7 @@ object FlowVariableMerger {
 
     /** Replaced by the carried set of the loop named in [SourcedVariable.sourceId], because the node reading it is
      * one of that loop's entry members. */
-    LOOP_CARRIED
+    LOOP_CARRIED,
   }
 
   /** A merged variable's value together with the node ([VariableOrigin.ANCESTOR]) or loop ([VariableOrigin.LOOP_CARRIED]) it ultimately came from. */
@@ -72,7 +72,7 @@ object FlowVariableMerger {
   /** Same as [Result], but every value keeps its [SourcedVariable] provenance instead of being a plain value. */
   data class DetailedResult(
     val variables: Map<String, SourcedVariable>,
-    val conflicts: List<Conflict>
+    val conflicts: List<Conflict>,
   )
 
   /**
@@ -87,13 +87,13 @@ object FlowVariableMerger {
     node: ContinuumWorkflowModel.Node,
     nodeToOutputsMap: Map<String, Map<String, PortData>>,
     loopTopology: LoopTopology = LoopTopology.NONE,
-    carriedByLoopId: Map<String, Map<String, Any>> = emptyMap()
+    carriedByLoopId: Map<String, Map<String, Any>> = emptyMap(),
   ): Result = collectInputVariablesDetailed(
     continuumWorkflow = continuumWorkflow,
     node = node,
     nodeToOutputsMap = nodeToOutputsMap,
     loopTopology = loopTopology,
-    carriedByLoopId = carriedByLoopId
+    carriedByLoopId = carriedByLoopId,
   ).stripped()
 
   /** Same as [collectInputVariables], but keeps the provenance of every value (for the flow-variable preview endpoint). */
@@ -102,13 +102,13 @@ object FlowVariableMerger {
     node: ContinuumWorkflowModel.Node,
     nodeToOutputsMap: Map<String, Map<String, PortData>>,
     loopTopology: LoopTopology = LoopTopology.NONE,
-    carriedByLoopId: Map<String, Map<String, Any>> = emptyMap()
+    carriedByLoopId: Map<String, Map<String, Any>> = emptyMap(),
   ): DetailedResult {
     val context = MergeContext(
       continuumWorkflow = continuumWorkflow,
       nodeToOutputsMap = nodeToOutputsMap,
       loopTopology = loopTopology,
-      carriedByLoopId = carriedByLoopId
+      carriedByLoopId = carriedByLoopId,
     )
     return context.inherited(node = node)
   }
@@ -128,13 +128,13 @@ object FlowVariableMerger {
     loopId: String,
     nodeToOutputsMap: Map<String, Map<String, PortData>>,
     loopTopology: LoopTopology,
-    carriedByLoopId: Map<String, Map<String, Any>>
+    carriedByLoopId: Map<String, Map<String, Any>>,
   ): Result = endOfIterationVariablesDetailed(
     continuumWorkflow = continuumWorkflow,
     loopId = loopId,
     nodeToOutputsMap = nodeToOutputsMap,
     loopTopology = loopTopology,
-    carriedByLoopId = carriedByLoopId
+    carriedByLoopId = carriedByLoopId,
   ).stripped()
 
   /** Same as [endOfIterationVariables], but keeps the provenance of every value (for the flow-variable preview endpoint). */
@@ -143,13 +143,13 @@ object FlowVariableMerger {
     loopId: String,
     nodeToOutputsMap: Map<String, Map<String, PortData>>,
     loopTopology: LoopTopology,
-    carriedByLoopId: Map<String, Map<String, Any>>
+    carriedByLoopId: Map<String, Map<String, Any>>,
   ): DetailedResult {
     val context = MergeContext(
       continuumWorkflow = continuumWorkflow,
       nodeToOutputsMap = nodeToOutputsMap,
       loopTopology = loopTopology,
-      carriedByLoopId = carriedByLoopId
+      carriedByLoopId = carriedByLoopId,
     )
     val runPositionByNodeId = loopTopology.topologicalOrder(loopId = loopId).withIndex()
       .associate { (index, nodeId) -> nodeId to index }
@@ -159,8 +159,8 @@ object FlowVariableMerger {
           { edge -> runPositionByNodeId[edge.target] ?: Int.MAX_VALUE },
           { edge -> context.inputPortIndex(nodeId = edge.target, portId = edge.targetHandle) },
           { edge -> edge.targetHandle },
-          { edge -> edge.source }
-        )
+          { edge -> edge.source },
+        ),
       )
       .map { edge -> edge.source }
       .distinct()
@@ -172,15 +172,14 @@ object FlowVariableMerger {
   }
 
   /** Discards [DetailedResult.variables]' provenance, keeping only the plain values of the existing public contract. */
-  private fun DetailedResult.stripped(): Result =
-    Result(variables = variables.mapValues { (_, sourced) -> sourced.value }, conflicts = conflicts)
+  private fun DetailedResult.stripped(): Result = Result(variables = variables.mapValues { (_, sourced) -> sourced.value }, conflicts = conflicts)
 
   /** One merge: the inputs and the memo of `available(P)` per node. */
   private class MergeContext(
     private val continuumWorkflow: ContinuumWorkflowModel,
     private val nodeToOutputsMap: Map<String, Map<String, PortData>>,
     private val loopTopology: LoopTopology,
-    private val carriedByLoopId: Map<String, Map<String, Any>>
+    private val carriedByLoopId: Map<String, Map<String, Any>>,
   ) {
     private val nodesById = continuumWorkflow.nodes.associateBy { node -> node.id }
     private val availableByNodeId = HashMap<String, Map<String, SourcedVariable>>()
@@ -195,8 +194,8 @@ object FlowVariableMerger {
           compareBy<ContinuumWorkflowModel.Edge>(
             { edge -> inputPortIndex[edge.targetHandle] ?: Int.MAX_VALUE },
             { edge -> edge.targetHandle },
-            { edge -> edge.source }
-          )
+            { edge -> edge.source },
+          ),
         )
         .map { edge -> edge.source }
         .distinct()
@@ -227,12 +226,14 @@ object FlowVariableMerger {
               merged[key] = sourced
               immediateParentIdByKey[key] = parentId
             }
+
             FlowVariables.valuesEqual(first = existing.value, second = sourced.value) -> Unit
+
             else -> conflicts += Conflict(
               key = key,
               targetNodeId = targetNodeId,
               keptFromNodeId = immediateParentIdByKey.getValue(key),
-              ignoredFromNodeId = parentId
+              ignoredFromNodeId = parentId,
             )
           }
         }

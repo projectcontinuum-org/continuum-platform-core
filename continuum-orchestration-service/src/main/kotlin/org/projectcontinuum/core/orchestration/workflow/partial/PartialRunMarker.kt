@@ -28,7 +28,7 @@ internal class PartialRunMarker {
    */
   fun mark(
     workflow: ContinuumWorkflowModel,
-    plan: PartialRunPlan
+    plan: PartialRunPlan,
   ) {
     val notRequested = plan.notRequestedNodeIds.toSet()
     val cachedRequired = plan.cachedRequiredNodeIds.toSet()

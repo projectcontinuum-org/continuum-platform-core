@@ -17,15 +17,20 @@ class WorkflowSpecBuilderTest {
   private val table = ContinuumWorkflowModel.NodePort(name = "table", contentType = "application/x-parquet")
 
   private val reader = ContinuumWorkflowModel.NodeData(
-    description = "Creates a table", title = "Create Table", nodeModel = "org.test.Reader", icon = "<svg>reader</svg>",
+    description = "Creates a table",
+    title = "Create Table",
+    nodeModel = "org.test.Reader",
+    icon = "<svg>reader</svg>",
     outputs = mapOf("data" to table),
     properties = mapOf("rows" to "[]"),
     propertiesSchema = mapOf("type" to "object", "properties" to mapOf("rows" to mapOf("type" to "string"))),
-    propertiesUISchema = mapOf("type" to "VerticalLayout")
+    propertiesUISchema = mapOf("type" to "VerticalLayout"),
   )
 
   private val svg = ContinuumWorkflowModel.NodeData(
-    description = "Renders molecules", title = "RDKit to SVG", nodeModel = "org.test.Svg",
+    description = "Renders molecules",
+    title = "RDKit to SVG",
+    nodeModel = "org.test.Svg",
     inputs = mapOf("input" to table),
     outputs = mapOf("output" to table),
     properties = mapOf("width" to 300, "format" to "svg"),
@@ -34,10 +39,10 @@ class WorkflowSpecBuilderTest {
       "properties" to mapOf(
         "smilesColumn" to mapOf("type" to "string"),
         "width" to mapOf("type" to "integer"),
-        "format" to mapOf("type" to "string")
+        "format" to mapOf("type" to "string"),
       ),
-      "required" to listOf("smilesColumn")
-    )
+      "required" to listOf("smilesColumn"),
+    ),
   )
 
   private val service: NodeExplorerService = mock<NodeExplorerService>().also {
@@ -55,7 +60,7 @@ class WorkflowSpecBuilderTest {
     val result = builder.build(
       "  Render Molecules! ",
       listOf(node("r", "org.test.Reader"), node("s", "org.test.Svg", mapOf("smilesColumn" to "smiles", "width" to 500))),
-      listOf(edge("r", "data", "s", "input"))
+      listOf(edge("r", "data", "s", "input")),
     )
 
     assertTrue(result.valid, result.errors.toString())
@@ -81,11 +86,15 @@ class WorkflowSpecBuilderTest {
     assertEquals(
       listOf(
         ContinuumWorkflowModel.Edge(
-          id = "reactflow__edge-rdata-sinput", type = "BaseEdge",
-          source = "r", target = "s", sourceHandle = "data", targetHandle = "input"
-        )
+          id = "reactflow__edge-rdata-sinput",
+          type = "BaseEdge",
+          source = "r",
+          target = "s",
+          sourceHandle = "data",
+          targetHandle = "input",
+        ),
       ),
-      workflow.edges
+      workflow.edges,
     )
   }
 
@@ -98,9 +107,9 @@ class WorkflowSpecBuilderTest {
         node("b", "org.test.Reader"),
         node("s1", "org.test.Svg", mapOf("smilesColumn" to "x")),
         node("s2", "org.test.Svg", mapOf("smilesColumn" to "x")),
-        node("s3", "org.test.Svg", mapOf("smilesColumn" to "x"))
+        node("s3", "org.test.Svg", mapOf("smilesColumn" to "x")),
       ),
-      listOf(edge("a", "data", "s1", "input"), edge("s1", "output", "s2", "input"), edge("b", "data", "s3", "input"))
+      listOf(edge("a", "data", "s1", "input"), edge("s1", "output", "s2", "input"), edge("b", "data", "s3", "input")),
     )
 
     val positions = result.workflow!!.nodes.associate { it.id to (it.position.x to it.position.y) }

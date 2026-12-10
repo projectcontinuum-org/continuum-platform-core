@@ -18,10 +18,9 @@ internal object LoopStructureRules {
     return typeErrors + parentErrors + cycleErrors
   }
 
-  fun warnings(scopes: LoopScopes): List<WorkflowIssue> =
-    scopes.loopKeys
-      .filter { loopKey -> scopes.directChildren(scope = loopKey).isEmpty() && loopKey !in scopes.parentCycles.flatten() }
-      .map { loopKey -> WorkflowIssue(message = "Loop '$loopKey' has no nodes inside it.", node = loopKey) }
+  fun warnings(scopes: LoopScopes): List<WorkflowIssue> = scopes.loopKeys
+    .filter { loopKey -> scopes.directChildren(scope = loopKey).isEmpty() && loopKey !in scopes.parentCycles.flatten() }
+    .map { loopKey -> WorkflowIssue(message = "Loop '$loopKey' has no nodes inside it.", node = loopKey) }
 
   private fun typeMismatch(node: ScopedNode): WorkflowIssue? {
     val declaredType = node.type ?: return null
@@ -44,9 +43,11 @@ internal object LoopStructureRules {
       parentNode == null ->
         "Node '${node.key}': its parent '$parentKey' is not a node of this workflow. Set parent to the key of the loop " +
           "the node is inside, or remove it."
+
       !parentNode.isLoop ->
         "Node '${node.key}': its parent '$parentKey' is not a loop. Only a loop (nodeId '${LoopNode.NODE_MODEL}') can " +
           "contain nodes."
+
       else -> return null
     }
     return WorkflowIssue(message = message, node = node.key)
@@ -56,7 +57,7 @@ internal object LoopStructureRules {
     val chainText = (cycle + cycle.first()).joinToString(separator = " -> ") { key -> "'$key'" }
     return WorkflowIssue(
       message = "Node '${cycle.first()}': its parent chain $chainText is a cycle. A loop cannot be inside itself.",
-      node = cycle.first()
+      node = cycle.first(),
     )
   }
 }

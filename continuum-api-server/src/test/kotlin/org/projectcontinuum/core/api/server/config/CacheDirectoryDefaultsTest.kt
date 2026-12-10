@@ -26,7 +26,7 @@ class CacheDirectoryDefaultsTest {
   @Test
   fun `the api-server and the worker default to different cache folders, neither inside the other`() {
     val apiServerDefault = Path.of(
-      defaultOf(path = Path.of("src/main/resources/application.yml"), key = "cache-directory-base-path")
+      defaultOf(path = Path.of("src/main/resources/application.yml"), key = "cache-directory-base-path"),
     ).normalize()
     val workerConfig = Path.of(System.getProperty("continuum.test.worker-starter-config"))
     val workerDefault = Path.of(defaultOf(path = workerConfig, key = "cache-storage-path")).normalize()

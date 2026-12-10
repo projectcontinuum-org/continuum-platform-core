@@ -23,17 +23,17 @@ class WorkflowFixturePropertiesTest {
         "items" to mapOf(
           "type" to "object",
           "properties" to mapOf("columnName" to mapOf("type" to "string")),
-          "required" to listOf("columnName")
-        )
-      )
+          "required" to listOf("columnName"),
+        ),
+      ),
     ),
-    "required" to listOf("columnName")
+    "required" to listOf("columnName"),
   )
 
   private val workflow: ContinuumWorkflowModel =
     ObjectMapper().registerModule(KotlinModule.Builder().build()).readValue(
       javaClass.getResourceAsStream("/test-workflows/test-1.cwf.json"),
-      ContinuumWorkflowModel::class.java
+      ContinuumWorkflowModel::class.java,
     )
 
   private fun node(simpleName: String) = workflow.nodes.single { it.data.nodeModel.endsWith(".$simpleName") }

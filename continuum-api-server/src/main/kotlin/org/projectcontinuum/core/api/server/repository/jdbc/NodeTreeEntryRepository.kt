@@ -24,35 +24,41 @@ interface NodeTreeEntryRepository : CrudRepository<NodeTreeEntryEntity, Long> {
    * first (`type = 'CONTINUUM_NODE'` sorts false before true), then by name. The row alias must be `n` because the
    * visibility fragment refers to it.
    */
-  @Query("""
+  @Query(
+    """
     SELECT n.* FROM node_tree_entries n
     WHERE n.parent_id IS NULL
       AND (${NodeTreeVisibility.LISTED_ENTRY})
     ORDER BY n.type = 'CONTINUUM_NODE', n.name
-  """)
+  """,
+  )
   fun findRootChildren(): List<NodeTreeEntryEntity>
 
   /**
    * The direct children of one category with the same visibility rule and ordering as [findRootChildren]. A category
    * whose nodes have all expired has no listed children, so the result is empty (not an error).
    */
-  @Query("""
+  @Query(
+    """
     SELECT n.* FROM node_tree_entries n
     WHERE n.parent_id = :parentId
       AND (${NodeTreeVisibility.LISTED_ENTRY})
     ORDER BY n.type = 'CONTINUUM_NODE', n.name
-  """)
+  """,
+  )
   fun findChildrenByParentId(parentId: Long): List<NodeTreeEntryEntity>
 
   /**
    * Resolves one segment of a category path (null parent = root level). Used to turn a path from the palette into a
    * category id; it ignores expiry so the path of a category with only expired nodes still resolves.
    */
-  @Query("""
+  @Query(
+    """
     SELECT id FROM node_tree_entries
     WHERE type = 'CATEGORY' AND name = :name
       AND ((:parentId IS NULL AND parent_id IS NULL) OR parent_id = :parentId)
-  """)
+  """,
+  )
   fun findCategoryIdByParentAndName(parentId: Long?, name: String): Long?
 
   /**
@@ -60,14 +66,16 @@ interface NodeTreeEntryRepository : CrudRepository<NodeTreeEntryEntity, Long> {
    * `%table%`). Expired and expiry-less nodes are not matched; the categories on the path of a match are loaded
    * separately by their parent ids, and every ancestor of a live node is live, so no empty category appears.
    */
-  @Query("""
+  @Query(
+    """
     SELECT * FROM node_tree_entries
     WHERE ${NodeTreeVisibility.LIVE_NODE}
       AND (name ILIKE :pattern
        OR node_manifest->>'description' ILIKE :pattern
        OR documentation_markdown ILIKE :pattern
        OR node_id ILIKE :pattern)
-  """)
+  """,
+  )
   fun searchNodes(pattern: String): List<NodeTreeEntryEntity>
 
   /**
@@ -78,21 +86,25 @@ interface NodeTreeEntryRepository : CrudRepository<NodeTreeEntryEntity, Long> {
    * and `getDocumentation`, i.e. workflow property validation, the node documentation endpoints and the MCP tools.
    */
   @Cacheable(CacheConfig.REGISTERED_NODES, unless = "#result == null")
-  @Query("""
+  @Query(
+    """
     SELECT * FROM node_tree_entries
     WHERE type = 'CONTINUUM_NODE' AND node_id = :nodeId
     LIMIT 1
-  """)
+  """,
+  )
   fun findByNodeId(nodeId: String): NodeTreeEntryEntity?
 
   /**
    * Resolves several node ids at once (task-queue lookup, workflow and schedule validation). Expired and expiry-less
    * rows are returned like live ones, and an unknown id is simply absent from the result.
    */
-  @Query("""
+  @Query(
+    """
     SELECT * FROM node_tree_entries
     WHERE type = 'CONTINUUM_NODE' AND node_id IN (:nodeIds)
-  """)
+  """,
+  )
   fun findByNodeIdIn(nodeIds: List<String>): List<NodeTreeEntryEntity>
 
   /**
@@ -101,10 +113,12 @@ interface NodeTreeEntryRepository : CrudRepository<NodeTreeEntryEntity, Long> {
    * `live = false`, so the caller can tell "expired" from "never registered" (absent from the result).
    * Not cached: availability must reflect the current clock, not a 30 s old lookup.
    */
-  @Query("""
+  @Query(
+    """
     SELECT node_id AS node_id, (${NodeTreeVisibility.LIVE_NODE}) AS live
     FROM node_tree_entries
     WHERE type = 'CONTINUUM_NODE' AND node_id IN (:nodeIds)
-  """)
+  """,
+  )
   fun findAvailabilityByNodeIdIn(nodeIds: List<String>): List<NodeAvailabilityRow>
 }

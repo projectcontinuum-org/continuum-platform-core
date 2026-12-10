@@ -35,6 +35,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertSame
 import kotlin.test.assertTrue
 
+@Suppress("LargeClass")
 class WorkflowServiceTest {
 
   private lateinit var workflowClient: WorkflowClient
@@ -51,7 +52,7 @@ class WorkflowServiceTest {
       workflowClient = workflowClient,
       workflowRunRepository = workflowRunRepository,
       nodeExplorerService = nodeExplorerService,
-      stopScheduler = immediateStopScheduler
+      stopScheduler = immediateStopScheduler,
     )
   }
 
@@ -139,7 +140,7 @@ class WorkflowServiceTest {
     order.verify(workflowRunRepository).markTerminated(
       workflowId = eq("run-1"),
       ownedBy = eq("alice"),
-      terminatedAt = terminatedAt.capture()
+      terminatedAt = terminatedAt.capture(),
     )
     assertTrue(!terminatedAt.firstValue.isBefore(before), "the end time is when the terminate was confirmed")
   }
@@ -183,8 +184,7 @@ class WorkflowServiceTest {
   private val emptyWorkflow = ContinuumWorkflowModel(version = WORKFLOW_SUPPORTED_VERSION_MAX, name = "/systest/wf.cwf")
 
   /** What Temporal returns from a start: the execution of [workflowId]. */
-  private fun execution(workflowId: String): WorkflowExecution =
-    WorkflowExecution.newBuilder().setWorkflowId(workflowId).build()
+  private fun execution(workflowId: String): WorkflowExecution = WorkflowExecution.newBuilder().setWorkflowId(workflowId).build()
 
   /** Runs [block] with the static `WorkflowClient.start(...)` replaced by [onStart]. */
   private fun <T> withTemporalStart(onStart: () -> WorkflowExecution, block: () -> T): T {
@@ -219,9 +219,15 @@ class WorkflowServiceTest {
   @Test
   fun `the run row exists before the workflow is started`() {
     val order = mutableListOf<String>()
-    whenever(workflowRunRepository.save(any<WorkflowRunEntity>())).thenAnswer { order += "save"; it.arguments[0] }
+    whenever(workflowRunRepository.save(any<WorkflowRunEntity>())).thenAnswer {
+      order += "save"
+      it.arguments[0]
+    }
 
-    withTemporalStart(onStart = { order += "start"; execution(workflowId = "wf") }) {
+    withTemporalStart(onStart = {
+      order += "start"
+      execution(workflowId = "wf")
+    }) {
       service.startWorkflow(continuumWorkflowModel = emptyWorkflow, ownedBy = "alice")
     }
 
@@ -249,12 +255,12 @@ class WorkflowServiceTest {
   private val registeredSchema = mapOf(
     "type" to "object",
     "properties" to mapOf("width" to mapOf("type" to "integer")),
-    "required" to listOf("width")
+    "required" to listOf("width"),
   )
 
   private fun registerTypedNode() {
     whenever(nodeExplorerService.getNodeMetadata("org.test.Typed")).thenReturn(
-      ContinuumWorkflowModel.NodeData(description = "", title = "Typed", nodeModel = "org.test.Typed", propertiesSchema = registeredSchema)
+      ContinuumWorkflowModel.NodeData(description = "", title = "Typed", nodeModel = "org.test.Typed", propertiesSchema = registeredSchema),
     )
   }
 
@@ -263,7 +269,7 @@ class WorkflowServiceTest {
     id: String,
     properties: Map<String, Any>,
     nodeModel: String = "org.test.Typed",
-    sentSchema: Map<String, Any> = registeredSchema
+    sentSchema: Map<String, Any> = registeredSchema,
   ) = ContinuumWorkflowModel.Node(
     id = id,
     type = "default",
@@ -276,8 +282,8 @@ class WorkflowServiceTest {
       title = "Typed",
       nodeModel = nodeModel,
       properties = properties,
-      propertiesSchema = sentSchema
-    )
+      propertiesSchema = sentSchema,
+    ),
   )
 
   private fun assertRejectedBeforeStart(workflow: ContinuumWorkflowModel): InvalidRequestException {
@@ -350,14 +356,16 @@ class WorkflowServiceTest {
   private fun registerStepNode() {
     whenever(nodeExplorerService.getNodeMetadata("org.test.Step")).thenReturn(
       ContinuumWorkflowModel.NodeData(
-        description = "", title = "Step", nodeModel = "org.test.Step",
-        inputs = mapOf("in" to portType), outputs = mapOf("out" to portType)
-      )
+        description = "",
+        title = "Step",
+        nodeModel = "org.test.Step",
+        inputs = mapOf("in" to portType),
+        outputs = mapOf("out" to portType),
+      ),
     )
   }
 
-  private fun stepNode(id: String) =
-    nodeWith(id = id, properties = emptyMap(), nodeModel = "org.test.Step", sentSchema = emptyMap())
+  private fun stepNode(id: String) = nodeWith(id = id, properties = emptyMap(), nodeModel = "org.test.Step", sentSchema = emptyMap())
 
   @Test
   fun `a node with an unconnected input still starts, and the warning is returned and logged not thrown`() {
@@ -381,11 +389,11 @@ class WorkflowServiceTest {
       source = source,
       target = target,
       sourceHandle = "out",
-      targetHandle = "in"
+      targetHandle = "in",
     )
     val workflow = emptyWorkflow.copy(
       nodes = listOf(stepNode("a"), stepNode("b")),
-      edges = listOf(edge(source = "a", target = "b"), edge(source = "b", target = "a"))
+      edges = listOf(edge(source = "a", target = "b"), edge(source = "b", target = "a")),
     )
 
     val e = assertThrows<WorkflowValidationException> {
@@ -411,7 +419,7 @@ class WorkflowServiceTest {
           withTemporalStart(onStart = { error(message = "must not start") }) {
             service.startWorkflow(continuumWorkflowModel = workflow, ownedBy = "alice")
           }
-        }
+        },
       )
 
       val message = e.errors.single().message

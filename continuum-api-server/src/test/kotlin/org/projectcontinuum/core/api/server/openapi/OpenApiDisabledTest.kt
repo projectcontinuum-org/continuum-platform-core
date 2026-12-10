@@ -1,9 +1,10 @@
 package org.projectcontinuum.core.api.server.openapi
 
 import org.junit.jupiter.api.Test
-import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.context.SpringBootTest
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc
+import org.springframework.test.context.TestConstructor
+import org.springframework.test.context.TestConstructor.AutowireMode
 import org.springframework.test.web.servlet.MockMvc
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
@@ -21,14 +22,14 @@ import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
     FullContextWithoutExternalSystems.NO_MINIO_BUCKET_INIT,
     FullContextWithoutExternalSystems.TEMPORAL_TARGET,
     "CONTINUUM_API_DOCS_ENABLED=false",
-    "continuum.core.api-docs.internal-group-enabled=true"
-  ]
+    "continuum.core.api-docs.internal-group-enabled=true",
+  ],
 )
 @AutoConfigureMockMvc
-class OpenApiDisabledTest : FullContextWithoutExternalSystems() {
-
-  @Autowired
-  private lateinit var mockMvc: MockMvc
+@TestConstructor(autowireMode = AutowireMode.ALL)
+class OpenApiDisabledTest(
+  private val mockMvc: MockMvc,
+) : FullContextWithoutExternalSystems() {
 
   @Test
   fun `api docs and swagger ui are not served`() {

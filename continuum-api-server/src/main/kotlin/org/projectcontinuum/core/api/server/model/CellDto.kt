@@ -10,7 +10,7 @@ data class CellDto(
     description = "Raw cell bytes, base64-encoded. Decode them according to `contentType` (e.g. UTF-8 text for `text/plain`).",
     type = "string",
     format = "byte",
-    example = "aGVsbG8gd29ybGQ="
+    example = "aGVsbG8gd29ybGQ=",
   )
   val value: ByteArray,
   @field:Schema(description = "Media type of the cell value, as written by the node.", example = "text/plain")

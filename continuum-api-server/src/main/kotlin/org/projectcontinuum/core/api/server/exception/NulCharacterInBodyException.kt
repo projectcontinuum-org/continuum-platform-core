@@ -7,7 +7,8 @@ package org.projectcontinuum.core.api.server.exception
  *
  * @param location the printable JSON pointer of the first offending string or key (never the raw NUL)
  */
-class NulCharacterInBodyException(val location: String) : InvalidRequestException(
-  message = "The request body contains a NUL character (\\u0000) at '${location.ifEmpty { "/" }}'. " +
-    "NUL cannot be stored; remove it from every string value and object key."
-)
+class NulCharacterInBodyException(val location: String) :
+  InvalidRequestException(
+    message = "The request body contains a NUL character (\\u0000) at '${location.ifEmpty { "/" }}'. " +
+      "NUL cannot be stored; remove it from every string value and object key.",
+  )

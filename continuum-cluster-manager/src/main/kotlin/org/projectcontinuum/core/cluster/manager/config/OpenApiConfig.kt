@@ -9,11 +9,8 @@ import io.swagger.v3.oas.models.info.Contact
 import io.swagger.v3.oas.models.info.Info
 import io.swagger.v3.oas.models.info.License
 import io.swagger.v3.oas.models.media.Content
-import io.swagger.v3.oas.models.media.IntegerSchema
 import io.swagger.v3.oas.models.media.MediaType
-import io.swagger.v3.oas.models.media.ObjectSchema
 import io.swagger.v3.oas.models.media.Schema
-import io.swagger.v3.oas.models.media.StringSchema
 import io.swagger.v3.oas.models.responses.ApiResponse
 import io.swagger.v3.oas.models.responses.ApiResponses
 import io.swagger.v3.oas.models.security.SecurityScheme
@@ -28,17 +25,19 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnBooleanProp
 import org.springframework.boot.info.BuildProperties
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
-import org.springframework.http.HttpStatus
 
 /**
  * OpenAPI metadata, groups and the shared error contract of the cluster manager. Conventions:
  * `docs/api/CONVENTIONS.md`. Off when `springdoc.api-docs.enabled=false` (`CONTINUUM_API_DOCS_ENABLED`).
+ *
+ * The error-response schema and per-operation 400/406/500 response builders live in
+ * [ProblemDetailResponses] to keep this configuration class focused on metadata and grouping.
  */
 @Configuration
 @ConditionalOnBooleanProperty(name = ["springdoc.api-docs.enabled"], matchIfMissing = true)
 class OpenApiConfig(
   @param:Value("\${continuum.core.api-docs.server-url:}")
-  private val fixedServerUrl: String
+  private val fixedServerUrl: String,
 ) {
 
   companion object {
@@ -54,8 +53,6 @@ class OpenApiConfig(
     const val TAG_WORKBENCHES = "Workbenches"
     const val TAG_WORKBENCH_CATALOG = "Workbench catalog"
     const val TAG_ACCESS_CONTROL = "Workbench access control"
-
-    private const val COMPONENT_SCHEMAS_PREFIX = "#/components/schemas/"
   }
 
   @Bean
@@ -79,17 +76,17 @@ class OpenApiConfig(
 
             **Errors** are RFC 9457 problem details (`application/problem+json`). They also carry the message in a
             deprecated `error` property for clients of the former `{"error": "..."}` bodies.
-            """.trimIndent()
+            """.trimIndent(),
           )
           .license(License().name("Apache 2.0").url("https://www.apache.org/licenses/LICENSE-2.0"))
-          .contact(Contact().name("Project Continuum").url("https://github.com/projectcontinuum-org/continuum-platform-core"))
+          .contact(Contact().name("Project Continuum").url("https://github.com/projectcontinuum-org/continuum-platform-core")),
       )
       .externalDocs(ExternalDocumentation().description("Continuum documentation").url("https://docs.projectcontinuum.org"))
       .tags(
         listOf(
           Tag().name(TAG_WORKBENCHES).description("Create, inspect, suspend, resume, update and delete the caller's workbenches."),
-          Tag().name(TAG_WORKBENCH_CATALOG).description("Images and overlay variants a workbench can be created with. Not user-scoped.")
-        )
+          Tag().name(TAG_WORKBENCH_CATALOG).description("Images and overlay variants a workbench can be created with. Not user-scoped."),
+        ),
       )
       .components(
         Components()
@@ -103,13 +100,17 @@ class OpenApiConfig(
                 "Caller identity (owner of workbenches). Continuum has no built-in authentication: this header is set " +
                   "by the trusted reverse proxy in front of the service from the authenticated user, and the proxy " +
                   "must strip any value sent by the client. Without it the caller is `anonymous` (local development " +
-                  "only). 1-255 characters without control characters, quotes or backslashes."
-              )
+                  "only). 1-255 characters without control characters, quotes or backslashes.",
+              ),
           )
-          .addSchemas(PROBLEM_DETAIL_SCHEMA, problemDetailSchema())
+          .addSchemas(PROBLEM_DETAIL_SCHEMA, ProblemDetailResponses.problemDetailSchema()),
       )
   }
 
+  // The spread operators in the two group builders below are unavoidable: the Java API
+  // (GroupedOpenApi.Builder.pathsToExclude / pathsToMatch) takes a vararg Array<out String>,
+  // and INTERNAL_PATHS is an Array<String> that must be unpacked.
+  @Suppress("SpreadOperator")
   @Bean
   fun publicApiGroup(): GroupedOpenApi = GroupedOpenApi.builder()
     .group(PUBLIC_GROUP)
@@ -118,6 +119,7 @@ class OpenApiConfig(
     .pathsToExclude(*INTERNAL_PATHS)
     .build()
 
+  @Suppress("SpreadOperator")
   @Bean
   @ConditionalOnBooleanProperty(name = ["continuum.core.api-docs.internal-group-enabled"])
   fun internalApiGroup(): GroupedOpenApi = GroupedOpenApi.builder()
@@ -126,7 +128,7 @@ class OpenApiConfig(
     .pathsToMatch(*INTERNAL_PATHS)
     .addOpenApiCustomizer { openApi ->
       openApi.tags = listOf(
-        Tag().name(TAG_ACCESS_CONTROL).description("Called by the Traefik ForwardAuth middleware in front of every workbench.")
+        Tag().name(TAG_ACCESS_CONTROL).description("Called by the Traefik ForwardAuth middleware in front of every workbench."),
       )
     }
     .build()
@@ -151,80 +153,7 @@ class OpenApiConfig(
   /** Adds `406` and `500` to every operation and `400` (malformed request) to operations with parameters or a body. */
   @Bean
   fun sharedErrorResponses() = GlobalOperationCustomizer { operation, _ ->
-    val responses = operation.responses ?: ApiResponses().also { operation.responses = it }
-    if (takesInput(operation) && !responses.containsKey("400")) {
-      responses.addApiResponse(
-        "400",
-        problemResponse(
-          status = 400,
-          description = "Malformed request: an invalid `x-continuum-user-id`, a missing or unparsable parameter, or a body that is not valid JSON.",
-          exampleDetail = "Invalid user id: must be 1-255 characters without control characters, quotes or backslashes"
-        )
-      )
-    }
-    // Every operation declares the media type it produces, so an unsupported `Accept` is a real 406 (problem+json).
-    if (!responses.containsKey("406")) {
-      responses.addApiResponse(
-        "406",
-        problemResponse(
-          status = 406,
-          description = "The `Accept` header asks for a media type this operation does not produce.",
-          exampleDetail = "Acceptable representations: [application/json]."
-        )
-      )
-    }
-    if (!responses.containsKey("500")) {
-      responses.addApiResponse(
-        "500",
-        problemResponse(
-          status = 500,
-          description = "Kubernetes or the database failed, or an unexpected error occurred.",
-          exampleDetail = "Kubernetes operation failed: connection refused"
-        )
-      )
-    }
+    ProblemDetailResponses.addErrorResponses(operation)
     operation
   }
-
-  private fun takesInput(operation: Operation): Boolean =
-    !operation.parameters.isNullOrEmpty() || operation.requestBody != null || operation.security?.isNotEmpty() == true
-
-  private fun problemResponse(status: Int, description: String, exampleDetail: String): ApiResponse {
-    val example = mapOf(
-      "type" to "about:blank",
-      "title" to HttpStatus.valueOf(status).reasonPhrase,
-      "status" to status,
-      "detail" to exampleDetail,
-      "instance" to "/api/v1/workbench",
-      "error" to exampleDetail
-    )
-    return ApiResponse()
-      .description(description)
-      .content(
-        Content().addMediaType(
-          PROBLEM_JSON,
-          MediaType()
-            .schema(Schema<Any>().`$ref`(COMPONENT_SCHEMAS_PREFIX + PROBLEM_DETAIL_SCHEMA))
-            .addExamples("error", Example().value(example))
-        )
-      )
-  }
-
-  private fun problemDetailSchema(): Schema<*> = ObjectSchema()
-    .description("RFC 9457 problem detail, the error body of every Continuum service (`application/problem+json`).")
-    .addProperty(
-      "type",
-      StringSchema().format("uri-reference").example("about:blank")
-        .description("URI identifying the problem type; `about:blank` when only the status code matters.")
-    )
-    .addProperty("title", StringSchema().example("Not Found").description("Short summary of the problem type (the HTTP reason phrase by default)."))
-    .addProperty("status", IntegerSchema().format("int32").example(404).description("HTTP status code of this response."))
-    .addProperty("detail", StringSchema().example("Workbench 'analysis' not found for user 'alice'").description("Human-readable explanation of this occurrence."))
-    .addProperty("instance", StringSchema().format("uri-reference").example("/api/v1/workbench/analysis").description("Path of the request that produced the problem."))
-    .addProperty(
-      "error",
-      StringSchema().example("Workbench 'analysis' not found for user 'alice'").deprecated(true)
-        .description("Deprecated: the same text as `detail`, for clients of the former `{\"error\": \"...\"}` bodies.")
-    )
-    .required(listOf("type", "title", "status", "detail", "error"))
 }

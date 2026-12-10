@@ -11,7 +11,7 @@ data class CredentialTypeCreateRequest(
   @field:NotBlank(message = "Type is required")
   @field:Pattern(
     regexp = "^[a-zA-Z0-9_-]+$",
-    message = "Type must contain only alphanumeric characters, hyphens, and underscores"
+    message = "Type must contain only alphanumeric characters, hyphens, and underscores",
   )
   @field:Size(max = 50, message = "Type must be at most 50 characters")
   val type: String,
@@ -25,5 +25,5 @@ data class CredentialTypeCreateRequest(
   @field:Schema(description = "Version, at most 50 characters.", requiredMode = Schema.RequiredMode.NOT_REQUIRED, defaultValue = "1.0.0", example = "1.0.0")
   @field:NotBlank(message = "Version is required")
   @field:Size(max = 50, message = "Version must be at most 50 characters")
-  val version: String = "1.0.0"
+  val version: String = "1.0.0",
 )

@@ -35,7 +35,7 @@ class CompiledLoopCondition(
   val resultType: LoopConditionResultType?,
   val readVariables: Set<String>,
   val engineHandle: Any?,
-  val invalid: LoopConditionCheckResult.Invalid? = null
+  val invalid: LoopConditionCheckResult.Invalid? = null,
 )
 
 /** The outcome of one condition check. */
@@ -61,6 +61,6 @@ sealed interface LoopConditionOutcome {
     val code: LoopConditionIssueCode,
     val message: String,
     val variableName: String? = null,
-    val column: Int? = null
+    val column: Int? = null,
   ) : LoopConditionOutcome
 }

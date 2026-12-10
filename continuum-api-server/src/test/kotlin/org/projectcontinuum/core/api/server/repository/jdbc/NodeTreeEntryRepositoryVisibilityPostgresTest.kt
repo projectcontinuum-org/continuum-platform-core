@@ -23,6 +23,7 @@ import kotlin.test.assertTrue
  * listed, with the categories that hold one; looking a node up by its exact id ignores expiry.
  */
 @Testcontainers(disabledWithoutDocker = true)
+@Suppress("LargeClass")
 class NodeTreeEntryRepositoryVisibilityPostgresTest {
 
   private val future: Instant = Instant.now().plus(1, ChronoUnit.HOURS)
@@ -45,7 +46,7 @@ class NodeTreeEntryRepositoryVisibilityPostgresTest {
 
     // When availability is read for those ids plus an unregistered one
     val rows = fixture.repository.findAvailabilityByNodeIdIn(
-      nodeIds = listOf("node.live", "node.expired", "node.legacy", "node.unknown")
+      nodeIds = listOf("node.live", "node.expired", "node.legacy", "node.unknown"),
     ).associate { it.nodeId to it.live }
 
     // Then only the live row is live, and the unknown id has no row
@@ -84,9 +85,9 @@ class NodeTreeEntryRepositoryVisibilityPostgresTest {
       expected = mapOf(
         "node.liveFirst" to NodeAvailabilityStatus.LIVE,
         "node.expiredFirst" to NodeAvailabilityStatus.LIVE,
-        "node.bothExpired" to NodeAvailabilityStatus.EXPIRED
+        "node.bothExpired" to NodeAvailabilityStatus.EXPIRED,
       ),
-      actual = statusById
+      actual = statusById,
     )
   }
 
@@ -292,7 +293,7 @@ class NodeTreeEntryRepositoryVisibilityPostgresTest {
     assertEquals(expected = NodeTreeEntryType.CONTINUUM_NODE, actual = legacy.type)
     assertEquals(
       expected = setOf("node.expired", "node.legacy", "node.live"),
-      actual = many.map { it.nodeId }.toSet()
+      actual = many.map { it.nodeId }.toSet(),
     )
     assertNull(actual = fixture.repository.findByNodeId(nodeId = "none"))
   }
@@ -332,7 +333,7 @@ class NodeTreeEntryRepositoryVisibilityPostgresTest {
       """
         INSERT INTO node_tree_entries (type, name, node_id, node_manifest)
         VALUES ('CONTINUUM_NODE', 'Old', 'old.node', '{"title":"Old"}')
-      """.trimIndent()
+      """.trimIndent(),
     )
     assertFalse(actual = columnExists(), message = "precondition: the previous table has no expires_at")
 
@@ -364,18 +365,16 @@ class NodeTreeEntryRepositoryVisibilityPostgresTest {
     .filter { it.type == NodeTreeEntryType.CONTINUUM_NODE }
     .mapNotNull { it.nodeId }
 
-  private fun childNames(parentId: Long): List<String> =
-    fixture.repository.findChildrenByParentId(parentId = parentId).map { it.name }
+  private fun childNames(parentId: Long): List<String> = fixture.repository.findChildrenByParentId(parentId = parentId).map { it.name }
 
-  private fun childNodeIds(parentId: Long): List<String> =
-    fixture.repository.findChildrenByParentId(parentId = parentId)
-      .filter { it.type == NodeTreeEntryType.CONTINUUM_NODE }
-      .mapNotNull { it.nodeId }
+  private fun childNodeIds(parentId: Long): List<String> = fixture.repository.findChildrenByParentId(parentId = parentId)
+    .filter { it.type == NodeTreeEntryType.CONTINUUM_NODE }
+    .mapNotNull { it.nodeId }
 
   private fun rowCount(): Int = fixture.jdbc.queryForObject(
     "SELECT COUNT(*) FROM node_tree_entries",
     emptyMap<String, Any>(),
-    Int::class.javaObjectType
+    Int::class.javaObjectType,
   ) ?: 0
 
   private fun columnExists(): Boolean = fixture.jdbc.queryForObject(
@@ -384,13 +383,13 @@ class NodeTreeEntryRepositoryVisibilityPostgresTest {
       WHERE table_name = 'node_tree_entries' AND column_name = 'expires_at'
     """.trimIndent(),
     emptyMap<String, Any>(),
-    Boolean::class.javaObjectType
+    Boolean::class.javaObjectType,
   ) ?: false
 
   private fun tableExists(): Boolean = fixture.jdbc.queryForObject(
     "SELECT to_regclass('node_tree_entries') IS NOT NULL",
     emptyMap<String, Any>(),
-    Boolean::class.javaObjectType
+    Boolean::class.javaObjectType,
   ) ?: false
 
   companion object {

@@ -35,7 +35,10 @@ class WorkflowVersionDeserializer : ValueDeserializer<Int>() {
     if (p.currentToken() != JsonToken.VALUE_NUMBER_INT) {
       throw WorkflowVersionNotIntegerException(parser = p)
     }
-    // An integer token that does not fit in an Int (for example 2147483648) is refused too, with the same message
+    // An integer token that does not fit in an Int (for example 2147483648) is refused too, with the same message.
+    // The cause is intentionally dropped: the fixed message never echoes the offending value, which is the whole
+    // point of this deserializer.
+    @Suppress("SwallowedException")
     try {
       return p.intValue
     } catch (overflow: InputCoercionException) {
@@ -49,7 +52,5 @@ class WorkflowVersionDeserializer : ValueDeserializer<Int>() {
    *
    * @throws WorkflowVersionNotIntegerException always
    */
-  override fun getNullValue(ctxt: DeserializationContext): Nothing {
-    throw WorkflowVersionNotIntegerException(parser = ctxt.parser)
-  }
+  override fun getNullValue(ctxt: DeserializationContext): Nothing = throw WorkflowVersionNotIntegerException(parser = ctxt.parser)
 }

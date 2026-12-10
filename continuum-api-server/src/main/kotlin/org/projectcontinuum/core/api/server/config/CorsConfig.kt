@@ -11,22 +11,20 @@ import org.springframework.web.servlet.config.annotation.WebMvcConfigurer
 class CorsConfig(
   /** `/` opens Swagger UI only while it is served; with the docs disabled (production) `/` is a plain 404. */
   @param:Value("\${springdoc.swagger-ui.enabled:true}")
-  private val swaggerUiEnabled: Boolean
+  private val swaggerUiEnabled: Boolean,
 ) {
   @Bean
-  fun corsConfigurer(): WebMvcConfigurer {
-    return object : WebMvcConfigurer {
-      override fun addCorsMappings(registry: CorsRegistry) {
-        registry.addMapping("/**")
-          .allowedOrigins("*")
-          .allowedMethods("GET", "POST", "PUT", "DELETE", "OPTIONS")
-          .allowedHeaders("*")
-      }
+  fun corsConfigurer(): WebMvcConfigurer = object : WebMvcConfigurer {
+    override fun addCorsMappings(registry: CorsRegistry) {
+      registry.addMapping("/**")
+        .allowedOrigins("*")
+        .allowedMethods("GET", "POST", "PUT", "DELETE", "OPTIONS")
+        .allowedHeaders("*")
+    }
 
-      override fun addViewControllers(registry: ViewControllerRegistry) {
-        if (swaggerUiEnabled) {
-          registry.addRedirectViewController("/", "/swagger-ui/index.html")
-        }
+    override fun addViewControllers(registry: ViewControllerRegistry) {
+      if (swaggerUiEnabled) {
+        registry.addRedirectViewController("/", "/swagger-ui/index.html")
       }
     }
   }

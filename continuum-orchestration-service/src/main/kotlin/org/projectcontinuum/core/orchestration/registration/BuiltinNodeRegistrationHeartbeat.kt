@@ -23,7 +23,7 @@ class BuiltinNodeRegistrationHeartbeat(
   private val timing: RegistrationTiming,
   private val scheduler: DelayedTaskScheduler,
   private val clock: Clock = Clock.systemUTC(),
-  private val logger: Logger = LoggerFactory.getLogger(BuiltinNodeRegistrationHeartbeat::class.java)
+  private val logger: Logger = LoggerFactory.getLogger(BuiltinNodeRegistrationHeartbeat::class.java),
 ) {
 
   /** The running heartbeat; null until [start]. Doubles as the "already started" marker. */
@@ -42,7 +42,7 @@ class BuiltinNodeRegistrationHeartbeat(
       timing = timing,
       scheduler = scheduler,
       beat = { announce(definitions = definitions, workerId = workerId) },
-      logger = logger
+      logger = logger,
     )
     heartbeat = newHeartbeat
     // First beat one interval from now: the start-up registration already announced the nodes just before this.
@@ -63,7 +63,7 @@ class BuiltinNodeRegistrationHeartbeat(
         definition = definition,
         workerId = workerId,
         registeredAt = now,
-        ttlSeconds = timing.ttlSeconds
+        ttlSeconds = timing.ttlSeconds,
       )
       // A failed send is not retried within the beat: the next beat, one interval later, is the retry.
       if (result == RegistrationSendResult.Sent) {
@@ -73,7 +73,7 @@ class BuiltinNodeRegistrationHeartbeat(
           "Renewing built-in node registration '{}' failed ({}); trying again in {} s",
           definition.nodeId,
           result.describe(),
-          timing.intervalSeconds
+          timing.intervalSeconds,
         )
       }
     }

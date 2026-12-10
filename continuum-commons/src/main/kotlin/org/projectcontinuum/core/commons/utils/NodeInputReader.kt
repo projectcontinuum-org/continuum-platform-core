@@ -1,10 +1,10 @@
 package org.projectcontinuum.core.commons.utils
 
-import org.projectcontinuum.core.protocol.data.table.DataRow
 import org.apache.parquet.avro.AvroParquetReader
 import org.apache.parquet.hadoop.ParquetFileReader
 import org.apache.parquet.hadoop.ParquetReader
 import org.apache.parquet.io.LocalInputFile
+import org.projectcontinuum.core.protocol.data.table.DataRow
 import java.io.Closeable
 import java.nio.file.Path
 
@@ -20,7 +20,7 @@ import java.nio.file.Path
  * @param inputFilePath Path to the Parquet file to read
  */
 class NodeInputReader(
-  private val inputFilePath: Path
+  private val inputFilePath: Path,
 ) : Closeable {
   private var parquetReader: ParquetReader<DataRow>? = createReader()
   private val dataRowToMapConverter = DataRowToMapConverter()
@@ -102,7 +102,7 @@ class NodeInputReader(
    */
   fun reset() {
     check(!closed) { "Cannot reset a closed NodeInputReader" }
-  
+
     // Close existing reader if not null
     parquetReader?.close()
 

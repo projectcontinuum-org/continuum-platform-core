@@ -22,7 +22,7 @@ fun interface WorkflowStopScheduler {
 class TimerWorkflowStopScheduler : WorkflowStopScheduler {
 
   companion object {
-    private val LOGGER = LoggerFactory.getLogger(TimerWorkflowStopScheduler::class.java)
+    private val logger = LoggerFactory.getLogger(TimerWorkflowStopScheduler::class.java)
   }
 
   private val timer = Timer("workflow-stop-scheduler", true)
@@ -32,8 +32,9 @@ class TimerWorkflowStopScheduler : WorkflowStopScheduler {
       override fun run() {
         try {
           stop()
-        } catch (e: Exception) {
-          LOGGER.warn("A delayed workflow stop failed", e)
+        } catch (@Suppress("TooGenericExceptionCaught") e: Exception) {
+          // Any exception from the stop callback must not kill the timer thread.
+          logger.warn("A delayed workflow stop failed", e)
         }
       }
     }

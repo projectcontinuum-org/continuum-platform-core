@@ -15,12 +15,10 @@ import org.springframework.stereotype.Service
 @Service
 class WorkflowRunService(
   val workflowRunRepository: WorkflowRunRepository,
-  val workflowRunSummaryRepository: WorkflowRunSummaryRepository
+  val workflowRunSummaryRepository: WorkflowRunSummaryRepository,
 ) {
 
-  private fun <T : Any> ownedBySpec(ownedBy: String): Specification<T> {
-    return Specification { root, _, cb -> cb.equal(root.get<String>("ownedBy"), ownedBy) }
-  }
+  private fun <T : Any> ownedBySpec(ownedBy: String): Specification<T> = Specification { root, _, cb -> cb.equal(root.get<String>("ownedBy"), ownedBy) }
 
   /**
    * List workflow runs WITHOUT the heavy `data` column.

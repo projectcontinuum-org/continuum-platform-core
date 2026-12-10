@@ -10,6 +10,8 @@ on:
       - 'settings.gradle.kts'
       - 'build.gradle.kts'
       - 'gradle/**'
+      - 'config/detekt/detekt.yml'
+      - '.editorconfig'
       - '.github/workflows/pr-unit-tests.yml'
   push:
     branches: [main]
@@ -20,6 +22,8 @@ concurrency:
 
 permissions:
   contents: read
+  security-events: write
+  actions: read
 
 jobs:
   test:
@@ -48,6 +52,16 @@ jobs:
           restore-keys: |
             gradle-${{ runner.os }}-
 
+      - name: Check code formatting
+        run: |
+          chmod +x ./gradlew
+          ./gradlew spotlessCheck --no-daemon
+
+      - name: Run static analysis (Detekt)
+        run: |
+          chmod +x ./gradlew
+          ./gradlew detekt --no-daemon
+
       - name: Run unit tests
         run: |
           chmod +x ./gradlew
@@ -63,3 +77,47 @@ jobs:
             */build/test-results/
           if-no-files-found: ignore
           retention-days: 14
+
+      - name: Upload Detekt reports
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: detekt-reports
+          path: |
+            **/build/reports/detekt/*.xml
+            **/build/reports/detekt/*.sarif
+          if-no-files-found: ignore
+          retention-days: 14
+
+      - name: Merge SARIF reports
+        if: always()
+        # Code scanning accepts only one SARIF run per category, so fold the per-module runs into one.
+        run: |
+          python3 - <<'PY'
+          import json, glob
+          tool, rules, rule_index, results = None, [], {}, []
+          for f in sorted(glob.glob('**/build/reports/detekt/detekt.sarif', recursive=True)):
+            for run in json.load(open(f)).get('runs', []):
+              tool = tool or run['tool']
+              local_rules = run['tool']['driver'].get('rules', [])
+              for rule in local_rules:
+                if rule['id'] not in rule_index:
+                  rule_index[rule['id']] = len(rules)
+                  rules.append(rule)
+              for result in run.get('results', []):
+                if result.get('ruleIndex', -1) in range(len(local_rules)):
+                  result['ruleIndex'] = rule_index[local_rules[result['ruleIndex']]['id']]
+                results.append(result)
+          runs = []
+          if tool:
+            tool['driver']['rules'] = rules
+            runs.append({'tool': tool, 'results': results})
+          json.dump({'$schema': 'https://raw.githubusercontent.com/oasis-tcs/sarif-spec/master/Schemata/sarif-schema-2.1.0.json', 'version': '2.1.0', 'runs': runs}, open('detekt-merged.sarif', 'w'))
+          PY
+
+      - name: Upload SARIF to GitHub code scanning
+        if: always()
+        uses: github/codeql-action/upload-sarif@v3
+        with:
+          sarif_file: detekt-merged.sarif
+          category: detekt

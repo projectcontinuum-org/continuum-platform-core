@@ -23,7 +23,7 @@ internal class WorkflowSpecLayout(
   private val keys: List<String>,
   private val parentByKey: Map<String, String>,
   private val loopKeys: Set<String>,
-  private val edges: List<Pair<String, String>>
+  private val edges: List<Pair<String, String>>,
 ) {
 
   companion object {
@@ -45,7 +45,7 @@ internal class WorkflowSpecLayout(
     val position: ContinuumWorkflowModel.Position,
     val absolutePosition: ContinuumWorkflowModel.Position,
     val width: Int,
-    val height: Int
+    val height: Int,
   )
 
   data class Result(val orderedKeys: List<String>, val placements: Map<String, Placement>)
@@ -65,7 +65,7 @@ internal class WorkflowSpecLayout(
       scopeLayout(scope = scope).offsets.forEach { (child, offset) ->
         relativePositions[child] = ContinuumWorkflowModel.Position(
           x = contentOrigin.first + offset.first,
-          y = contentOrigin.second + offset.second
+          y = contentOrigin.second + offset.second,
         )
       }
     }
@@ -75,7 +75,7 @@ internal class WorkflowSpecLayout(
         position = relativePositions.getValue(key),
         absolutePosition = absolutePosition(key = key, relativePositions = relativePositions),
         width = size.width,
-        height = size.height
+        height = size.height,
       )
     }
     return Result(orderedKeys = parentFirstOrder(), placements = placements)
@@ -101,7 +101,7 @@ internal class WorkflowSpecLayout(
     val contentHeight = if (hasMembers) content.contentHeight else 0.0
     Size(
       width = maxOf(LOOP_MIN_WIDTH, (LOOP_SIDE_PADDING + contentWidth + LOOP_SIDE_PADDING).toInt()),
-      height = maxOf(LOOP_MIN_HEIGHT, (LOOP_HEADER_HEIGHT + contentHeight + LOOP_SIDE_PADDING).toInt())
+      height = maxOf(LOOP_MIN_HEIGHT, (LOOP_HEADER_HEIGHT + contentHeight + LOOP_SIDE_PADDING).toInt()),
     )
   }
 
@@ -157,7 +157,7 @@ internal class WorkflowSpecLayout(
 
   private fun absolutePosition(
     key: String,
-    relativePositions: Map<String, ContinuumWorkflowModel.Position>
+    relativePositions: Map<String, ContinuumWorkflowModel.Position>,
   ): ContinuumWorkflowModel.Position {
     var x = 0.0
     var y = 0.0

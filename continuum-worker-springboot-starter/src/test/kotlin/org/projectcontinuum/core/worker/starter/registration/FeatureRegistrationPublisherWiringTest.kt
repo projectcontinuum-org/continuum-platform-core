@@ -42,14 +42,14 @@ class FeatureRegistrationPublisherWiringTest {
         FeatureRegistrationSchedulerConfig::class.java,
         RegistrationTimingProperties::class.java,
         NodeRegistrationSnapshots::class.java,
-        FeatureRegistrationPublisher::class.java
+        FeatureRegistrationPublisher::class.java,
       )
       .withBean(FeatureRegistrationSender::class.java, { recordingSender })
       .withPropertyValues(
         "continuum.core.worker.registration.interval-seconds=1",
         "continuum.core.worker.registration.ttl-seconds=3",
         "continuum.core.worker.registration.jitter-percent=0",
-        "continuum.core.worker.node-task-queue=WIRED_QUEUE"
+        "continuum.core.worker.node-task-queue=WIRED_QUEUE",
       )
   }
 

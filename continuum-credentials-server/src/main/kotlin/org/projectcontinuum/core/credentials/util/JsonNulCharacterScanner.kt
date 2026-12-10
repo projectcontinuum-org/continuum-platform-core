@@ -5,6 +5,7 @@ import tools.jackson.core.JsonParser
 import tools.jackson.core.JsonToken
 import tools.jackson.core.ObjectReadContext
 import tools.jackson.core.json.JsonFactory
+import java.util.Locale
 
 /**
  * Finds the first NUL character (`U+0000`) in a JSON document, in any string value or object key at any depth.
@@ -48,8 +49,7 @@ object JsonNulCharacterScanner {
    * @param json the raw request body
    * @return the printable JSON pointer of the first string or key containing NUL, or null
    */
-  fun findFirstNul(json: ByteArray): String? =
-    scan(openParser = { jsonFactory.createParser(ObjectReadContext.empty(), json) })
+  fun findFirstNul(json: ByteArray): String? = scan(openParser = { jsonFactory.createParser(ObjectReadContext.empty(), json) })
 
   /**
    * The location of the first NUL in [json], text that was already decoded from the body's declared charset, or null
@@ -58,36 +58,43 @@ object JsonNulCharacterScanner {
    * @param json the request body as text
    * @return the printable JSON pointer of the first string or key containing NUL, or null
    */
-  fun findFirstNul(json: String): String? =
-    scan(openParser = { jsonFactory.createParser(ObjectReadContext.empty(), json) })
+  fun findFirstNul(json: String): String? = scan(openParser = { jsonFactory.createParser(ObjectReadContext.empty(), json) })
 
   /**
    * Walks every token of the parser [openParser] creates and returns the printable pointer of the first key or string
    * value holding NUL. Malformed JSON gives null.
    */
-  private fun scan(openParser: () -> JsonParser): String? {
-    return try {
-      openParser().use { parser ->
-        // Walk every token; only keys and string values can carry text
-        var token = parser.nextToken()
-        while (token != null) {
-          val text = when (token) {
-            JsonToken.PROPERTY_NAME -> parser.currentName()
-            JsonToken.VALUE_STRING -> parser.getString()
-            else -> null
-          }
-          if (text != null && text.indexOf(char = NUL) >= 0) {
-            // The pointer of the current token names the key itself, or the value's place
-            return printable(location = parser.streamReadContext().pathAsPointer().toString())
-          }
-          token = parser.nextToken()
-        }
-        null
+  private fun scan(openParser: () -> JsonParser): String? = try {
+    openParser().use { parser -> firstNulPointer(parser) }
+  } catch (_: JacksonException) {
+    // Not valid JSON: leave it to the body converter, which answers with its usual 400
+    null
+  }
+
+  /**
+   * Iterates the tokens of [parser] and returns the printable pointer of the first key or string value that contains
+   * NUL, or null when the document has none. Only keys and string values can carry text, so every other token is
+   * skipped.
+   */
+  private fun firstNulPointer(parser: JsonParser): String? {
+    var token = parser.nextToken()
+    while (token != null) {
+      // Inspect only the tokens that decode to text: object keys and string values.
+      val text = textOf(token = token, parser = parser)
+      if (text != null && text.indexOf(char = NUL) >= 0) {
+        // The pointer of the current token names the key itself, or the value's place
+        return printable(location = parser.streamReadContext().pathAsPointer().toString())
       }
-    } catch (malformed: JacksonException) {
-      // Not valid JSON: leave it to the body converter, which answers with its usual 400
-      null
+      token = parser.nextToken()
     }
+    return null
+  }
+
+  /** The decoded text of [token] when it is a key or a string value, otherwise null. */
+  private fun textOf(token: JsonToken, parser: JsonParser): String? = when (token) {
+    JsonToken.PROPERTY_NAME -> parser.currentName()
+    JsonToken.VALUE_STRING -> parser.getString()
+    else -> null
   }
 
   /** [location] with control characters escaped and cut to [MAX_LOCATION_LENGTH] characters. */
@@ -99,7 +106,8 @@ object JsonNulCharacterScanner {
     return buildString {
       shortened.forEach { character ->
         if (character.isISOControl()) {
-          append("\\u").append(String.format("%04X", character.code))
+          // Locale.ROOT keeps the hex digits ASCII regardless of the JVM's default locale.
+          append("\\u").append(String.format(Locale.ROOT, "%04X", character.code))
         } else {
           append(character)
         }

@@ -262,6 +262,35 @@ without Docker they are skipped:
 ./gradlew :continuum-api-server:test
 ```
 
+### Code formatting
+
+Kotlin sources and Gradle scripts are formatted with **Spotless** + **ktlint** (versions in `gradle/libs.versions.toml`,
+rules in the root `build.gradle.kts`). `spotlessCheck` runs as part of `./gradlew check`/`build` and the Unit Tests CI
+workflow, so a build or PR fails on any unformatted file.
+
+```bash
+./gradlew spotlessApply   # reformat every module's .kt and .gradle.kts files
+./gradlew spotlessCheck   # verify; part of check/build, and run in CI
+```
+
+### Static analysis (Detekt)
+
+Kotlin sources are also analyzed with **Detekt** 1.23.8 (`io.gitlab.arturbosch.detekt`, catalog alias `libs.plugins.detekt`)
+for code-quality issues (complexity, potential bugs, naming, exceptions, etc.). The `detekt-formatting` ruleset is
+not used — Spotless/ktlint owns formatting. The config is in `config/detekt/detekt.yml`, tuned for Spring Boot
+idioms (constructor injection preferred over `@Autowired`, `LargeClass` excludes test sources, `LongParameterList`
+thresholds accommodate Spring constructors and MVC controllers).
+
+`detekt` is part of `./gradlew check`/`build` and the Unit Tests CI workflow, so a PR fails on any violation. Run it
+on demand:
+
+```bash
+./gradlew detekt   # run static analysis; part of check/build and CI
+```
+
+Fix violations in the code, or adjust `config/detekt/detekt.yml` if a rule is a false positive. Never suppress with
+`@Suppress` without an explanatory comment.
+
 ### Node registration (heartbeat and expiry)
 
 Every feature worker announces its nodes to the node registry when it is ready and **again every interval**, and each

@@ -6,7 +6,7 @@ import io.swagger.v3.oas.annotations.media.Schema
 data class WorkbenchCreateRequest(
   @field:Schema(
     description = "Name of the workbench, unique among the caller's active (running or suspended) workbenches.",
-    example = "analysis"
+    example = "analysis",
   )
   val instanceName: String,
   @field:Schema(description = "Compute and storage; defaults apply when omitted.", requiredMode = Schema.RequiredMode.NOT_REQUIRED, nullable = true)
@@ -16,7 +16,7 @@ data class WorkbenchCreateRequest(
       "`WORKBENCH_ALLOWED_IMAGE_PREFIXES`). Default `projectcontinuum/continuum-workbench:0.0.5`.",
     requiredMode = Schema.RequiredMode.NOT_REQUIRED,
     nullable = true,
-    example = "projectcontinuum/continuum-workbench:0.0.14"
+    example = "projectcontinuum/continuum-workbench:0.0.14",
   )
   val image: String? = null,
   @field:Schema(
@@ -24,9 +24,9 @@ data class WorkbenchCreateRequest(
       "Must match `^[A-Za-z0-9][A-Za-z0-9._-]{0,62}\$` without `--`.",
     requiredMode = Schema.RequiredMode.NOT_REQUIRED,
     nullable = true,
-    example = "GPU"
+    example = "GPU",
   )
-  val variant: String? = null
+  val variant: String? = null,
 ) {
   fun resolvedResources(): ResourceSpec = resources ?: ResourceSpec()
   fun resolvedImage(): String = image ?: "projectcontinuum/continuum-workbench:0.0.5"

@@ -16,7 +16,7 @@ class CachedOutputLocationCheckerTest {
     runOwnership = RunOwnershipLookup { workflowId, ownedBy ->
       lookedUp += workflowId to ownedBy
       workflowId == "run-alice" && ownedBy == "alice"
-    }
+    },
   )
 
   private val folder = "20261203T142501123Z-6f1c2a3b-4d5e-4f60-8a7b-9c0d1e2f3a4b"
@@ -25,21 +25,19 @@ class CachedOutputLocationCheckerTest {
     status = status,
     contentType = "application/parquet",
     tableSpec = emptyList(),
-    data = location
+    data = location,
   )
 
   private fun variables() = PortData(
     status = PortDataStatus.SUCCESS,
     contentType = "application/json",
     tableSpec = emptyList(),
-    data = mapOf("x" to 1)
+    data = mapOf("x" to 1),
   )
 
-  private fun check(nodeId: String = "A", portId: String = "out", data: PortData, owner: String = "alice") =
-    checker.check(nodeToOutputsMap = mapOf(nodeId to mapOf(portId to data)), ownedBy = owner)
+  private fun check(nodeId: String = "A", portId: String = "out", data: PortData, owner: String = "alice") = checker.check(nodeToOutputsMap = mapOf(nodeId to mapOf(portId to data)), ownedBy = owner)
 
-  private fun location(workflowId: String = "run-alice", nodeId: String = "A", port: String = "out") =
-    "{remote}$workflowId/$nodeId/$folder/output.$port.parquet"
+  private fun location(workflowId: String = "run-alice", nodeId: String = "A", port: String = "out") = "{remote}$workflowId/$nodeId/$folder/output.$port.parquet"
 
   @Test
   fun `a table output of the caller's own run is accepted`() {
@@ -130,7 +128,7 @@ class CachedOutputLocationCheckerTest {
     val byStatus = check(data = table(location = location(), status = PortDataStatus.FAILED))
     val byPort = check(
       portId = "\$error",
-      data = PortData(status = PortDataStatus.SUCCESS, contentType = "text/plain", tableSpec = emptyList(), data = "boom")
+      data = PortData(status = PortDataStatus.SUCCESS, contentType = "text/plain", tableSpec = emptyList(), data = "boom"),
     )
 
     assertTrue(actual = "failed node" in byStatus.single().message)
@@ -143,9 +141,9 @@ class CachedOutputLocationCheckerTest {
     val issues = checker.check(
       nodeToOutputsMap = mapOf(
         "A" to mapOf("out" to table(location = location()), "second" to table(location = location(port = "second"))),
-        "B" to mapOf("out" to table(location = location(nodeId = "B")))
+        "B" to mapOf("out" to table(location = location(nodeId = "B"))),
       ),
-      ownedBy = "alice"
+      ownedBy = "alice",
     )
 
     // Then all pass and the run was looked up once, for the caller
@@ -158,9 +156,9 @@ class CachedOutputLocationCheckerTest {
     val issues = checker.check(
       nodeToOutputsMap = mapOf(
         "A" to mapOf("out" to table(location = location(workflowId = "run-bob"))),
-        "B" to mapOf("out" to table(location = "nonsense"))
+        "B" to mapOf("out" to table(location = "nonsense")),
       ),
-      ownedBy = "alice"
+      ownedBy = "alice",
     )
 
     assertEquals(expected = listOf("A", "B"), actual = issues.map { it.node })

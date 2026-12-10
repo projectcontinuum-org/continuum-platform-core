@@ -11,8 +11,7 @@ class ConditionOutcomePolicyTest {
   private val iteration2 = ConditionCheckPoint.AfterIteration(iteration = 2)
   private val strategies = listOf(NonBooleanResultStrategy.Fail, NonBooleanResultStrategy.TreatAsFalse)
 
-  private fun decide(outcome: LoopConditionOutcome, strategy: NonBooleanResultStrategy, checkPoint: ConditionCheckPoint = iteration2) =
-    ConditionOutcomePolicy.decide(loopId = "L", outcome = outcome, onNonBooleanResult = strategy, checkPoint = checkPoint)
+  private fun decide(outcome: LoopConditionOutcome, strategy: NonBooleanResultStrategy, checkPoint: ConditionCheckPoint = iteration2) = ConditionOutcomePolicy.decide(loopId = "L", outcome = outcome, onNonBooleanResult = strategy, checkPoint = checkPoint)
 
   @Test
   fun `true continues and false stops with success under both settings`() {
@@ -42,11 +41,11 @@ class ConditionOutcomePolicyTest {
 
     assertEquals(
       LoopDecision.StopWithWarning(message = "Condition returned string in iteration 2; treated as false."),
-      decide(outcome = nonBoolean, strategy = NonBooleanResultStrategy.TreatAsFalse)
+      decide(outcome = nonBoolean, strategy = NonBooleanResultStrategy.TreatAsFalse),
     )
     assertEquals(
       LoopDecision.StopWithWarning(message = "Condition returned string before the first iteration; treated as false."),
-      decide(outcome = nonBoolean, strategy = NonBooleanResultStrategy.TreatAsFalse, checkPoint = ConditionCheckPoint.BeforeFirstIteration)
+      decide(outcome = nonBoolean, strategy = NonBooleanResultStrategy.TreatAsFalse, checkPoint = ConditionCheckPoint.BeforeFirstIteration),
     )
   }
 
@@ -56,13 +55,13 @@ class ConditionOutcomePolicyTest {
       code = LoopConditionIssueCode.MISSING_VARIABLE,
       message = "reads a flow variable that is not set: 'hasMore' (column 1)",
       variableName = "hasMore",
-      column = 1
+      column = 1,
     )
 
     strategies.forEach { strategy ->
       assertEquals(
         LoopDecision.Fail(message = "Loop 'L': flow variable 'hasMore' is not set when the condition is checked in iteration 2 (column 1)."),
-        decide(outcome = failed, strategy = strategy)
+        decide(outcome = failed, strategy = strategy),
       )
     }
   }
@@ -71,15 +70,15 @@ class ConditionOutcomePolicyTest {
   fun `other failures name the code and the CEL message`() {
     val failed = LoopConditionOutcome.Failed(
       code = LoopConditionIssueCode.LIMIT_EXCEEDED,
-      message = "exceeded a cost limit: a value has 1000000 elements in a list, at most 10000 are allowed (column 12)"
+      message = "exceeded a cost limit: a value has 1000000 elements in a list, at most 10000 are allowed (column 12)",
     )
 
     assertEquals(
       LoopDecision.Fail(
         message = "Loop 'L': the condition check in iteration 2 failed with LIMIT_EXCEEDED: the condition exceeded a cost limit: " +
-          "a value has 1000000 elements in a list, at most 10000 are allowed (column 12)."
+          "a value has 1000000 elements in a list, at most 10000 are allowed (column 12).",
       ),
-      decide(outcome = failed, strategy = NonBooleanResultStrategy.TreatAsFalse)
+      decide(outcome = failed, strategy = NonBooleanResultStrategy.TreatAsFalse),
     )
   }
 

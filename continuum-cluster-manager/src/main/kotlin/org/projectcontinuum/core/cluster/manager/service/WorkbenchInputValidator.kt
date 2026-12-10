@@ -57,8 +57,13 @@ class WorkbenchInputValidator(private val workbenchProperties: WorkbenchProperti
     }
     try {
       Quantity.getAmountInBytes(Quantity.parse(value))
-    } catch (ex: RuntimeException) {
-      throw IllegalArgumentException("Invalid $field '${sanitizeForMessage(value)}': not a parseable Kubernetes quantity")
+    } catch (ex: IllegalArgumentException) {
+      // The regex passed but Fabric8 still rejected it: rethrow with a clearer message
+      // and chain the original cause so it is not lost.
+      throw IllegalArgumentException(
+        "Invalid $field '${sanitizeForMessage(value)}': not a parseable Kubernetes quantity",
+        ex,
+      )
     }
   }
 
@@ -111,19 +116,23 @@ class WorkbenchInputValidator(private val workbenchProperties: WorkbenchProperti
   fun validateUserId(value: String) {
     require(
       value.isNotEmpty() && value.length <= MAX_USER_ID_LENGTH &&
-        value.none { Character.isISOControl(it) || it == '"' || it == '\\' || it == '\u2028' || it == '\u2029' }
+        value.none { Character.isISOControl(it) || it == '"' || it == '\\' || it == '\u2028' || it == '\u2029' },
     ) {
       "Invalid user id: must be 1-$MAX_USER_ID_LENGTH characters without control characters, quotes or backslashes"
     }
   }
 
+  // Each parameter is a distinct resource quantity that must be validated independently.
+  // Grouping them into a data class would add indirection without improving readability,
+  // since the callers already have the values as individual strings.
+  @Suppress("LongParameterList")
   fun validateResources(
     cpuRequest: String,
     cpuLimit: String,
     memoryRequest: String,
     memoryLimit: String,
     storageSize: String,
-    storageClassName: String?
+    storageClassName: String?,
   ) {
     validateQuantity("cpuRequest", cpuRequest)
     validateQuantity("cpuLimit", cpuLimit)
@@ -157,10 +166,8 @@ class WorkbenchInputValidator(private val workbenchProperties: WorkbenchProperti
     }
   }
 
-  private fun isRegistryHost(component: String): Boolean =
-    component.contains('.') || component.contains(':') || component == "localhost"
+  private fun isRegistryHost(component: String): Boolean = component.contains('.') || component.contains(':') || component == "localhost"
 
   /** Error messages are returned to the caller; strip control characters and truncate. */
-  private fun sanitizeForMessage(value: String): String =
-    value.take(64).map { if (Character.isISOControl(it)) '?' else it }.joinToString("")
+  private fun sanitizeForMessage(value: String): String = value.take(64).map { if (Character.isISOControl(it)) '?' else it }.joinToString("")
 }

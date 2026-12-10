@@ -3,10 +3,10 @@ package org.projectcontinuum.core.credentials.openapi
 import org.hamcrest.Matchers.containsString
 import org.junit.jupiter.api.Test
 import org.projectcontinuum.core.credentials.config.H2JdbcConfig
-import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.context.SpringBootTest
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc
 import org.springframework.context.annotation.Import
+import org.springframework.test.context.TestConstructor
 import org.springframework.test.web.servlet.MockMvc
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.header
@@ -25,15 +25,15 @@ import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
     "spring.datasource.password=",
     "spring.sql.init.schema-locations=classpath:schema-h2.sql",
     "continuum.core.credentials.encryption.master-key=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
-    "CONTINUUM_API_DOCS_ENABLED=false"
-  ]
+    "CONTINUUM_API_DOCS_ENABLED=false",
+  ],
 )
 @Import(H2JdbcConfig::class)
 @AutoConfigureMockMvc
-class OpenApiDisabledTest {
-
-  @Autowired
-  private lateinit var mockMvc: MockMvc
+@TestConstructor(autowireMode = TestConstructor.AutowireMode.ALL)
+class OpenApiDisabledTest(
+  private val mockMvc: MockMvc,
+) {
 
   @Test
   fun `api docs and swagger ui are not served`() {

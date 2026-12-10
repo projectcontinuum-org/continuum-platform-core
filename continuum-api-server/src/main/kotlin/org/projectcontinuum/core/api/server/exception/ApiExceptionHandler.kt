@@ -34,32 +34,29 @@ import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExcep
 class ApiExceptionHandler : ResponseEntityExceptionHandler() {
 
   companion object {
-    private val LOGGER = LoggerFactory.getLogger(ApiExceptionHandler::class.java)
+    private val log = LoggerFactory.getLogger(ApiExceptionHandler::class.java)
   }
 
   @ExceptionHandler(WorkflowValidationException::class)
-  fun handleInvalidWorkflow(e: WorkflowValidationException): ProblemDetail =
-    ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, e.message ?: "Invalid workflow").also {
-      it.title = "Invalid workflow"
-      it.setProperty("errors", e.errors)
-      it.setProperty("warnings", e.warnings)
-    }
+  fun handleInvalidWorkflow(e: WorkflowValidationException): ProblemDetail = ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, e.message ?: "Invalid workflow").also {
+    it.title = "Invalid workflow"
+    it.setProperty("errors", e.errors)
+    it.setProperty("warnings", e.warnings)
+  }
 
   /**
    * A JSON body with a NUL character, refused before binding because PostgreSQL cannot store it. The detail names
    * the place as a JSON pointer, never the raw NUL; `pointer` repeats it for clients.
    */
   @ExceptionHandler(NulCharacterInBodyException::class)
-  fun handleNulInBody(e: NulCharacterInBodyException): ProblemDetail =
-    invalidRequestBody(message = e.message ?: "The request body contains a NUL character", pointer = e.location)
+  fun handleNulInBody(e: NulCharacterInBodyException): ProblemDetail = invalidRequestBody(message = e.message ?: "The request body contains a NUL character", pointer = e.location)
 
   /**
    * A JSON body that its declared charset cannot decode, so the NUL check cannot read it: the same 400 as a NUL in
    * the body, without `pointer`, and without any part of the body.
    */
   @ExceptionHandler(UndecodableRequestBodyException::class)
-  fun handleUndecodableBody(e: UndecodableRequestBodyException): ProblemDetail =
-    invalidRequestBody(message = e.message ?: "The request body cannot be decoded", pointer = null)
+  fun handleUndecodableBody(e: UndecodableRequestBodyException): ProblemDetail = invalidRequestBody(message = e.message ?: "The request body cannot be decoded", pointer = null)
 
   /**
    * Spring answers 415 "Could not parse Content-Type" before any body check when the `charset` parameter names a
@@ -72,7 +69,7 @@ class ApiExceptionHandler : ResponseEntityExceptionHandler() {
     ex: HttpMediaTypeNotSupportedException,
     headers: HttpHeaders,
     status: HttpStatusCode,
-    request: WebRequest
+    request: WebRequest,
   ): ResponseEntity<Any>? {
     // Only an unusable charset on a JSON type turns the 415 into a 400; the client's charset name is not echoed
     val contentType = request.getHeader(HttpHeaders.CONTENT_TYPE)
@@ -106,7 +103,7 @@ class ApiExceptionHandler : ResponseEntityExceptionHandler() {
     ex: HttpMessageNotReadableException,
     headers: HttpHeaders,
     status: HttpStatusCode,
-    request: WebRequest
+    request: WebRequest,
   ): ResponseEntity<Any>? {
     // Let Spring build its usual problem (status, title, fixed detail, instance)
     val response = super.handleHttpMessageNotReadable(ex, headers, status, request)
@@ -125,10 +122,9 @@ class ApiExceptionHandler : ResponseEntityExceptionHandler() {
    * other reason. The reader's exception can sit behind wrappers (Jackson, then Spring), so the cause chain is
    * searched rather than only the first cause.
    */
-  private fun workflowVersionRefusal(ex: Throwable): WorkflowVersionNotIntegerException? =
-    generateSequence(seed = ex, nextFunction = { error -> error.cause })
-      .filterIsInstance<WorkflowVersionNotIntegerException>()
-      .firstOrNull()
+  private fun workflowVersionRefusal(ex: Throwable): WorkflowVersionNotIntegerException? = generateSequence(seed = ex, nextFunction = { error -> error.cause })
+    .filterIsInstance<WorkflowVersionNotIntegerException>()
+    .firstOrNull()
 
   /**
    * The 400 for a request body that is refused before it is bound (title "Invalid request body").
@@ -140,33 +136,30 @@ class ApiExceptionHandler : ResponseEntityExceptionHandler() {
    * @param message the detail; it names at most the place in the body, never its content
    * @param pointer the printable JSON pointer of the offending string or key, or null when there is no single place
    */
-  private fun invalidRequestBody(message: String, pointer: String?): ProblemDetail =
-    ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, message).also {
-      it.title = "Invalid request body"
-      if (pointer != null) {
-        it.setProperty("pointer", pointer)
-      }
-      it.setProperty("errors", listOf(WorkflowIssue(message = message)))
-      it.setProperty("warnings", emptyList<WorkflowIssue>())
+  private fun invalidRequestBody(message: String, pointer: String?): ProblemDetail = ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, message).also {
+    it.title = "Invalid request body"
+    if (pointer != null) {
+      it.setProperty("pointer", pointer)
     }
+    it.setProperty("errors", listOf(WorkflowIssue(message = message)))
+    it.setProperty("warnings", emptyList<WorkflowIssue>())
+  }
 
   @ExceptionHandler(InvalidRequestException::class)
-  fun handleInvalidRequest(e: InvalidRequestException): ProblemDetail =
-    ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, e.message ?: "Invalid request")
+  fun handleInvalidRequest(e: InvalidRequestException): ProblemDetail = ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, e.message ?: "Invalid request")
 
   @ExceptionHandler(ResourceNotFoundException::class)
-  fun handleNotFound(e: ResourceNotFoundException): ProblemDetail =
-    ProblemDetail.forStatusAndDetail(HttpStatus.NOT_FOUND, e.message ?: "Not found")
+  fun handleNotFound(e: ResourceNotFoundException): ProblemDetail = ProblemDetail.forStatusAndDetail(HttpStatus.NOT_FOUND, e.message ?: "Not found")
 
   /** Unknown workflow, or one the caller does not own: the same 404, so ids of other tenants cannot be probed. */
   @ExceptionHandler(WorkflowNotFoundException::class)
-  fun handleWorkflowNotFound(e: WorkflowNotFoundException): ProblemDetail =
-    ProblemDetail.forStatusAndDetail(HttpStatus.NOT_FOUND, "Workflow not found")
+  @Suppress("UNUSED_PARAMETER")
+  fun handleWorkflowNotFound(e: WorkflowNotFoundException): ProblemDetail = ProblemDetail.forStatusAndDetail(HttpStatus.NOT_FOUND, "Workflow not found")
 
   /** Unknown schedule, or one the caller does not own: the same 404. The owner is not echoed back. */
   @ExceptionHandler(WorkflowScheduleNotFoundException::class)
-  fun handleScheduleNotFound(e: WorkflowScheduleNotFoundException): ProblemDetail =
-    ProblemDetail.forStatusAndDetail(HttpStatus.NOT_FOUND, "Schedule not found")
+  @Suppress("UNUSED_PARAMETER")
+  fun handleScheduleNotFound(e: WorkflowScheduleNotFoundException): ProblemDetail = ProblemDetail.forStatusAndDetail(HttpStatus.NOT_FOUND, "Schedule not found")
 
   /**
    * The Temporal SDK wraps every schedule failure (create, describe, pause, trigger, delete, ...) in a
@@ -179,10 +172,10 @@ class ApiExceptionHandler : ResponseEntityExceptionHandler() {
   @ExceptionHandler(ScheduleException::class)
   fun handleScheduleFailure(e: ScheduleException): ProblemDetail {
     if (TemporalErrors.grpcStatusCode(e) == Status.Code.INVALID_ARGUMENT) {
-      LOGGER.info("Temporal rejected a schedule: {}", e.message)
+      log.info("Temporal rejected a schedule: {}", e.message)
       return ProblemDetail.forStatusAndDetail(
         HttpStatus.BAD_REQUEST,
-        "The schedule was rejected by Temporal; check cronExpression and timeZone"
+        "The schedule was rejected by Temporal; check cronExpression and timeZone",
       )
     }
     return handleUnexpected(e)
@@ -220,7 +213,7 @@ class ApiExceptionHandler : ResponseEntityExceptionHandler() {
 
   @ExceptionHandler(Exception::class)
   fun handleUnexpected(e: Exception): ProblemDetail {
-    LOGGER.error("Unhandled exception", e)
+    log.error("Unhandled exception", e)
     return ProblemDetail.forStatusAndDetail(HttpStatus.INTERNAL_SERVER_ERROR, "Internal server error")
   }
 }

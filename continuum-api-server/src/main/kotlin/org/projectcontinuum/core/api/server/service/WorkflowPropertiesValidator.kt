@@ -15,7 +15,7 @@ import org.springframework.stereotype.Component
  */
 @Component
 class WorkflowPropertiesValidator(
-  private val nodeExplorerService: NodeExplorerService
+  private val nodeExplorerService: NodeExplorerService,
 ) {
 
   /** One node that fails the check. */
@@ -25,7 +25,7 @@ class WorkflowPropertiesValidator(
       INVALID_PROPERTIES,
 
       /** No node with this `nodeModel` is registered, so its properties cannot be checked. */
-      UNREGISTERED_NODE
+      UNREGISTERED_NODE,
     }
 
     override fun toString() = "node '$nodeId' ($nodeModel): $detail"

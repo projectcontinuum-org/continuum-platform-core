@@ -31,19 +31,22 @@ class RecordedConditionOutcome(
   var code: String? = null,
   var message: String? = null,
   var variableName: String? = null,
-  var column: Int? = null
+  var column: Int? = null,
 ) {
 
   fun toOutcome(): LoopConditionOutcome = when (kind) {
     TRUE -> LoopConditionOutcome.True
+
     FALSE -> LoopConditionOutcome.False
+
     NON_BOOLEAN -> LoopConditionOutcome.NonBoolean(typeName = typeName.orEmpty(), preview = preview.orEmpty())
+
     else -> LoopConditionOutcome.Failed(
       code = code?.let { name -> LoopConditionIssueCode.entries.firstOrNull { entry -> entry.name == name } }
         ?: LoopConditionIssueCode.EVALUATION_ERROR,
       message = message.orEmpty(),
       variableName = variableName,
-      column = column
+      column = column,
     )
   }
 
@@ -55,14 +58,17 @@ class RecordedConditionOutcome(
 
     fun of(outcome: LoopConditionOutcome): RecordedConditionOutcome = when (outcome) {
       LoopConditionOutcome.True -> RecordedConditionOutcome(kind = TRUE)
+
       LoopConditionOutcome.False -> RecordedConditionOutcome(kind = FALSE)
+
       is LoopConditionOutcome.NonBoolean -> RecordedConditionOutcome(kind = NON_BOOLEAN, typeName = outcome.typeName, preview = outcome.preview)
+
       is LoopConditionOutcome.Failed -> RecordedConditionOutcome(
         kind = FAILED,
         code = outcome.code.name,
         message = outcome.message,
         variableName = outcome.variableName,
-        column = outcome.column
+        column = outcome.column,
       )
     }
   }
@@ -77,14 +83,14 @@ class RecordedConditionOutcome(
  */
 class LoopConditionCheck(
   private val recorder: ConditionOutcomeRecorder,
-  private val runner: () -> ConditionEvaluationRunner = { LoopConditionEvaluators.runner }
+  private val runner: () -> ConditionEvaluationRunner = { LoopConditionEvaluators.runner },
 ) {
 
   fun evaluate(
     evaluator: LoopConditionEvaluator,
     compiled: CompiledLoopCondition,
     variables: Map<String, Any?>,
-    check: ConditionCheckLabel
+    check: ConditionCheckLabel,
   ): LoopConditionOutcome {
     val recorded = recorder.record {
       val outcome = runner().run(check = check) {
@@ -95,17 +101,19 @@ class LoopConditionCheck(
     return recorded.toOutcome()
   }
 
+  // The evaluator is not expected to throw, but a broad catch is intentional: any exception from the condition
+  // engine is turned into a failed check rather than a failed workflow task, so a replay records the failure outcome.
+  @Suppress("TooGenericExceptionCaught")
   private fun evaluateNeverThrowing(
     evaluator: LoopConditionEvaluator,
     compiled: CompiledLoopCondition,
-    variables: Map<String, Any?>
-  ): LoopConditionOutcome =
-    try {
-      evaluator.evaluate(compiled = compiled, variables = variables)
-    } catch (unexpected: RuntimeException) {
-      LoopConditionOutcome.Failed(
-        code = LoopConditionIssueCode.EVALUATION_ERROR,
-        message = "${LoopConditionIssueCode.EVALUATION_ERROR.reasonText}: ${unexpected.message ?: unexpected.javaClass.simpleName}"
-      )
-    }
+    variables: Map<String, Any?>,
+  ): LoopConditionOutcome = try {
+    evaluator.evaluate(compiled = compiled, variables = variables)
+  } catch (unexpected: RuntimeException) {
+    LoopConditionOutcome.Failed(
+      code = LoopConditionIssueCode.EVALUATION_ERROR,
+      message = "${LoopConditionIssueCode.EVALUATION_ERROR.reasonText}: ${unexpected.message ?: unexpected.javaClass.simpleName}",
+    )
+  }
 }

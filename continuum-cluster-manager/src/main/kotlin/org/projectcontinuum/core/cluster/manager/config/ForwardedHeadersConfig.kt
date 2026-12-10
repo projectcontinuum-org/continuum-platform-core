@@ -27,8 +27,7 @@ class ForwardedHeadersConfig {
   @Bean
   fun forwardedHeaderFilter(): FilterRegistrationBean<ForwardedHeaderFilter> {
     val filter: ForwardedHeaderFilter = object : ForwardedHeaderFilter() {
-      override fun shouldNotFilter(request: HttpServletRequest): Boolean =
-        request.requestURI.removePrefix(request.contextPath) == AUTHORIZE_PATH
+      override fun shouldNotFilter(request: HttpServletRequest): Boolean = request.requestURI.removePrefix(request.contextPath) == AUTHORIZE_PATH
     }
     return FilterRegistrationBean(filter).apply {
       setDispatcherTypes(DispatcherType.REQUEST, DispatcherType.ASYNC, DispatcherType.ERROR)

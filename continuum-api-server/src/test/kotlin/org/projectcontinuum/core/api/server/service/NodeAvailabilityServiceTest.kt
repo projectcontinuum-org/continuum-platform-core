@@ -33,8 +33,8 @@ class NodeAvailabilityServiceTest {
     whenever(methodCall = repository.findAvailabilityByNodeIdIn(nodeIds = listOf("a.Live", "b.Expired", "c.Missing"))).thenReturn(
       listOf(
         NodeAvailabilityRow(nodeId = "b.Expired", live = false),
-        NodeAvailabilityRow(nodeId = "a.Live", live = true)
-      )
+        NodeAvailabilityRow(nodeId = "a.Live", live = true),
+      ),
     )
 
     // When the three ids are checked
@@ -45,9 +45,9 @@ class NodeAvailabilityServiceTest {
       expected = listOf(
         NodeAvailabilityItem(nodeId = "a.Live", status = NodeAvailabilityStatus.LIVE),
         NodeAvailabilityItem(nodeId = "b.Expired", status = NodeAvailabilityStatus.EXPIRED),
-        NodeAvailabilityItem(nodeId = "c.Missing", status = NodeAvailabilityStatus.UNKNOWN)
+        NodeAvailabilityItem(nodeId = "c.Missing", status = NodeAvailabilityStatus.UNKNOWN),
       ),
-      actual = response.nodes
+      actual = response.nodes,
     )
   }
 
@@ -55,7 +55,7 @@ class NodeAvailabilityServiceTest {
   fun `duplicate ids are answered once and queried once, keeping first-seen order`() {
     // Given a repeated id
     whenever(methodCall = repository.findAvailabilityByNodeIdIn(nodeIds = listOf("b", "a"))).thenReturn(
-      listOf(NodeAvailabilityRow(nodeId = "a", live = true))
+      listOf(NodeAvailabilityRow(nodeId = "a", live = true)),
     )
 
     // When it is checked
@@ -70,7 +70,7 @@ class NodeAvailabilityServiceTest {
   fun `an id with several registry rows is LIVE when any row is live`() {
     // Given two rows for one id, one expired and one live
     whenever(methodCall = repository.findAvailabilityByNodeIdIn(nodeIds = listOf("a"))).thenReturn(
-      listOf(NodeAvailabilityRow(nodeId = "a", live = false), NodeAvailabilityRow(nodeId = "a", live = true))
+      listOf(NodeAvailabilityRow(nodeId = "a", live = false), NodeAvailabilityRow(nodeId = "a", live = true)),
     )
 
     // When it is checked, then it is LIVE

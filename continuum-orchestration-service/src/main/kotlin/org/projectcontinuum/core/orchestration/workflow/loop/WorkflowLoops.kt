@@ -36,17 +36,17 @@ interface WorkflowLoops {
 class WorkflowLoopsFactory(
   private val startCheck: LoopStartCheck = LoopStartCheck(
     validator = LoopConditionValidators.default,
-    recorder = LoopStartCheckRecorder.TEMPORAL
+    recorder = LoopStartCheckRecorder.TEMPORAL,
   ),
   private val conditionCheck: LoopConditionCheck = LoopConditionCheck(recorder = ConditionOutcomeRecorder.TEMPORAL),
-  private val historyGuard: () -> LoopHistoryGuard = { LoopHistoryGuard() }
+  private val historyGuard: () -> LoopHistoryGuard = { LoopHistoryGuard() },
 ) {
 
   fun create(
     workflow: ContinuumWorkflowModel,
     nodeToOutputsMap: MutableMap<String, Map<String, PortData>>,
     nodeErrorsMap: MutableMap<String, Map<String, PortData>>,
-    setNodeStatus: (ContinuumWorkflowModel.Node, ContinuumWorkflowModel.NodeStatus) -> Unit
+    setNodeStatus: (ContinuumWorkflowModel.Node, ContinuumWorkflowModel.NodeStatus) -> Unit,
   ): WorkflowLoops {
     val topology = LoopTopology.of(workflow = workflow)
     if (!topology.hasLoops()) return WorkflowLoops.NONE
@@ -55,14 +55,14 @@ class WorkflowLoopsFactory(
       topology = topology,
       nodeToOutputsMap = nodeToOutputsMap,
       nodeErrorsMap = nodeErrorsMap,
-      setNodeStatus = setNodeStatus
+      setNodeStatus = setNodeStatus,
     )
     val runner = LoopRunner(
       context = context,
       evaluator = { LoopConditionEvaluators.current },
       startCheck = startCheck,
       conditionCheck = conditionCheck,
-      historyGuard = historyGuard()
+      historyGuard = historyGuard(),
     )
     return object : WorkflowLoops {
       override val topology: LoopTopology = topology

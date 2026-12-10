@@ -94,7 +94,7 @@ internal class LoopCelEnvironment private constructor() {
     encodersLibrary,
     bindingsLibrary,
     optionalLibrary,
-    comprehensionsLibrary
+    comprehensionsLibrary,
   )
 
   private val cel: Cel = CelFactory.standardCelBuilder()
@@ -109,7 +109,7 @@ internal class LoopCelEnvironment private constructor() {
       encodersLibrary,
       bindingsLibrary,
       optionalLibrary,
-      comprehensionsLibrary
+      comprehensionsLibrary,
     )
     .addRuntimeLibraries(
       stringsLibrary,
@@ -119,7 +119,7 @@ internal class LoopCelEnvironment private constructor() {
       regexLibrary,
       encodersLibrary,
       optionalLibrary,
-      comprehensionsLibrary
+      comprehensionsLibrary,
     )
     .addVar(LoopConditionVariables.IDENTIFIER, MapType.create(SimpleType.STRING, SimpleType.DYN))
     .build()

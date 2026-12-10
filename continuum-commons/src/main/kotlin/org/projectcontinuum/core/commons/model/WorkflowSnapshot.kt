@@ -7,5 +7,5 @@ data class WorkflowSnapshot @JsonCreator constructor(
   @param:JsonProperty("workflow_snapshot")
   val workflowSnapshot: ContinuumWorkflowModel? = null,
   @param:JsonProperty("nodeToInputsMap")
-  val nodeToOutputsMap: Map<String, Map<String, PortData>>
+  val nodeToOutputsMap: Map<String, Map<String, PortData>>,
 )

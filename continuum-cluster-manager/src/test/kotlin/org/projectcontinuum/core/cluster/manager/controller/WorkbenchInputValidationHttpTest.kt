@@ -5,11 +5,11 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.projectcontinuum.core.cluster.manager.repository.WorkbenchInstanceRepository
-import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.context.SpringBootTest
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc
 import org.springframework.http.MediaType
 import org.springframework.test.context.ActiveProfiles
+import org.springframework.test.context.TestConstructor
 import org.springframework.test.web.servlet.MockMvc
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.content
@@ -22,15 +22,13 @@ import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
  * so the (unreachable) real client in this context is never contacted.
  */
 @SpringBootTest
+@TestConstructor(autowireMode = TestConstructor.AutowireMode.ALL)
 @AutoConfigureMockMvc
 @ActiveProfiles("test")
-class WorkbenchInputValidationHttpTest {
-
-  @Autowired
-  private lateinit var mockMvc: MockMvc
-
-  @Autowired
-  private lateinit var repository: WorkbenchInstanceRepository
+class WorkbenchInputValidationHttpTest(
+  private val mockMvc: MockMvc,
+  private val repository: WorkbenchInstanceRepository,
+) {
 
   @BeforeEach
   fun setUp() {
@@ -42,26 +40,29 @@ class WorkbenchInputValidationHttpTest {
     cpuRequest: String = "500m",
     memoryLimit: String = "1Gi",
     storageSize: String = "5Gi",
-    storageClassName: String? = null
+    storageClassName: String? = null,
   ): String = jacksonObjectMapper().writeValueAsString(
     mapOf(
-      "cpuRequest" to cpuRequest, "cpuLimit" to "2", "memoryRequest" to "512Mi",
-      "memoryLimit" to memoryLimit, "storageSize" to storageSize, "storageClassName" to storageClassName
-    )
+      "cpuRequest" to cpuRequest,
+      "cpuLimit" to "2",
+      "memoryRequest" to "512Mi",
+      "memoryLimit" to memoryLimit,
+      "storageSize" to storageSize,
+      "storageClassName" to storageClassName,
+    ),
   )
 
-  private fun postCreate(body: String) =
-    mockMvc.perform(
-      post("/api/v1/workbench")
-        .header("x-continuum-user-id", "user-1")
-        .contentType(MediaType.APPLICATION_JSON)
-        .content(body)
-    )
+  private fun postCreate(body: String) = mockMvc.perform(
+    post("/api/v1/workbench")
+      .header("x-continuum-user-id", "user-1")
+      .contentType(MediaType.APPLICATION_JSON)
+      .content(body),
+  )
 
   @Test
   fun `POST with Secret injected into memoryLimit returns 400`() {
     postCreate(
-      """{"instanceName":"wb","resources":${resources(memoryLimit = "1Gi\n---\napiVersion: v1\nkind: Secret\nmetadata:\n  name: x")}}"""
+      """{"instanceName":"wb","resources":${resources(memoryLimit = "1Gi\n---\napiVersion: v1\nkind: Secret\nmetadata:\n  name: x")}}""",
     )
       .andExpect(status().isBadRequest)
       .andExpect(jsonPath("$.error").value(org.hamcrest.Matchers.containsString("memoryLimit")))

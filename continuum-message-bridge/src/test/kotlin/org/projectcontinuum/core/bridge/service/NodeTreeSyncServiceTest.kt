@@ -11,6 +11,7 @@ import org.mockito.kotlin.never
 import org.mockito.kotlin.times
 import org.mockito.kotlin.verify
 import org.mockito.kotlin.whenever
+import org.projectcontinuum.core.bridge.model.NodeRegistration
 import org.projectcontinuum.core.bridge.repository.NodeTreeEntryRepository
 import java.time.Instant
 import kotlin.test.assertEquals
@@ -51,7 +52,7 @@ class NodeTreeSyncServiceTest {
       extensions = any(),
       registeredAt = any(),
       lastSeenAt = any(),
-      expiresAt = expiries.capture()
+      expiresAt = expiries.capture(),
     )
     assertEquals(expected = listOf<Instant?>(expiresAt, expiresAt), actual = expiries.allValues as List<Instant?>)
   }
@@ -75,7 +76,7 @@ class NodeTreeSyncServiceTest {
       extensions = any(),
       registeredAt = any(),
       lastSeenAt = any(),
-      expiresAt = expiries.capture()
+      expiresAt = expiries.capture(),
     )
     assertEquals(expected = listOf<Instant?>(null), actual = expiries.allValues as List<Instant?>)
   }
@@ -112,25 +113,27 @@ class NodeTreeSyncServiceTest {
       extensions = any(),
       registeredAt = any(),
       lastSeenAt = any(),
-      expiresAt = anyOrNull()
+      expiresAt = anyOrNull(),
     )
   }
 
   /** Syncs the sample node ("node-1") with the given categories and expiry through the service under test. */
   private fun sync(categories: List<String>, expiresAt: Instant?) {
     service.sync(
-      nodeId = "node-1",
-      name = "Node 1",
-      taskQueue = "queue-1",
-      workerId = "worker-1",
-      featureId = "org.example.feature",
-      nodeManifest = "{}",
-      documentationMarkdown = "# Docs",
+      registration = NodeRegistration(
+        nodeId = "node-1",
+        name = "Node 1",
+        taskQueue = "queue-1",
+        workerId = "worker-1",
+        featureId = "org.example.feature",
+        nodeManifest = "{}",
+        documentationMarkdown = "# Docs",
+        extensions = "{}",
+        registeredAt = registeredAt,
+        lastSeenAt = registeredAt,
+        expiresAt = expiresAt,
+      ),
       categories = categories,
-      extensions = "{}",
-      registeredAt = registeredAt,
-      lastSeenAt = registeredAt,
-      expiresAt = expiresAt
     )
   }
 }

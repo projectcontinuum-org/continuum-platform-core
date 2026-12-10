@@ -17,22 +17,22 @@ import org.gradle.kotlin.dsl.*
  */
 class ContinuumFeatureJavaPlugin : Plugin<Project> {
 
-    override fun apply(project: Project) {
-        val ext = ContinuumFeatureBase.getOrCreateExtension(project, isKotlin = false)
+  override fun apply(project: Project) {
+    val ext = ContinuumFeatureBase.getOrCreateExtension(project, isKotlin = false)
 
-        // Apply Java plugin
-        project.pluginManager.apply("java-library")
+    // Apply Java plugin
+    project.pluginManager.apply("java-library")
 
-        // Apply common plugins (dependency-management, maven-publish, jreleaser)
-        ContinuumFeatureBase.applyCommonPlugins(project)
+    // Apply common plugins (dependency-management, maven-publish, jreleaser)
+    ContinuumFeatureBase.applyCommonPlugins(project)
 
-        // Configure toolchain, repos, JUnit, annotation validation
-        ContinuumFeatureBase.configureCommon(project)
+    // Configure toolchain, repos, JUnit, annotation validation
+    ContinuumFeatureBase.configureCommon(project)
 
-        // Configure dependencies and publishing after evaluation
-        project.afterEvaluate {
-            ContinuumFeatureBase.configureDependencies(project, ext)
-            ContinuumFeatureBase.configurePublishingAndRelease(project, ext)
-        }
+    // Configure dependencies and publishing after evaluation
+    project.afterEvaluate {
+      ContinuumFeatureBase.configureDependencies(project, ext)
+      ContinuumFeatureBase.configurePublishingAndRelease(project, ext)
     }
+  }
 }

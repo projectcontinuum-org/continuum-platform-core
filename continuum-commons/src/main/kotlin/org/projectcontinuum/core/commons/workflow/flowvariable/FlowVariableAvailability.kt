@@ -37,7 +37,7 @@ object FlowVariableAvailability {
     BUILTIN,
 
     /** The target node set this value itself (found in its own cached output), not inherited from anywhere. */
-    OWN
+    OWN,
   }
 
   /** Whether the target node set this value itself, only inherited it, or did both (and so overrode the inherited one). */
@@ -49,7 +49,7 @@ object FlowVariableAvailability {
     INHERITED,
 
     /** The target set this value itself, replacing a different one it would otherwise have inherited. */
-    OVERRIDDEN
+    OVERRIDDEN,
   }
 
   /** One flow variable the target node has, with enough provenance for either the CEL picker or the Flow Variables tab. */
@@ -60,14 +60,14 @@ object FlowVariableAvailability {
     val scope: VariableScope,
     val origin: VariableOrigin,
     /** Only set for [VariableOrigin.OVERRIDDEN]: the value the target would have inherited had it not set its own. */
-    val inheritedValue: Any? = null
+    val inheritedValue: Any? = null,
   )
 
   /** A name reached the target through two parents with different values; [keptFromNodeId]'s (lower port) was used. */
   data class VariableConflict(
     val name: String,
     val keptFromNodeId: String,
-    val ignoredFromNodeId: String
+    val ignoredFromNodeId: String,
   )
 
   /** The full answer for one target node: its variables, the fan-in conflicts found, and two hints for the picker UI. */
@@ -78,7 +78,7 @@ object FlowVariableAvailability {
     val onlyBuiltIn: Boolean,
     /** True when a direct or transitive ancestor of the target has no entry at all in `nodeToOutputsMap`, so the
      * variables it may set are unknown and the list could be incomplete. */
-    val someAncestorNotRun: Boolean
+    val someAncestorNotRun: Boolean,
   )
 
   /**
@@ -114,7 +114,7 @@ object FlowVariableAvailability {
   fun of(
     workflow: ContinuumWorkflowModel,
     targetNodeId: String,
-    nodeToOutputsMap: Map<String, Map<String, PortData>>
+    nodeToOutputsMap: Map<String, Map<String, PortData>>,
   ): Availability {
     // Build the loop structure once; every lookup below (carry, entry membership, enclosing loops) is served from it.
     val topology = LoopTopology.of(workflow = workflow)
@@ -129,7 +129,7 @@ object FlowVariableAvailability {
         loopId = targetNodeId,
         nodeToOutputsMap = nodeToOutputsMap,
         loopTopology = topology,
-        carriedByLoopId = carriedByLoopId
+        carriedByLoopId = carriedByLoopId,
       )
     } else {
       val targetNode = workflow.nodes.firstOrNull { node -> node.id == targetNodeId }
@@ -139,13 +139,53 @@ object FlowVariableAvailability {
         node = targetNode,
         nodeToOutputsMap = nodeToOutputsMap,
         loopTopology = topology,
-        carriedByLoopId = carriedByLoopId
+        carriedByLoopId = carriedByLoopId,
       )
     }
 
     // The target's own cached output, read raw (not stripped of `iteration`): see KDoc above.
     val own = FlowVariables.extract(ports = nodeToOutputsMap[targetNodeId].orEmpty())
 
+    // Build the three kinds of variable rows (inherited, set-only, built-in) from the merge result and the
+    // target's own output, then assemble the final Availability.
+    val rows = buildVariableRows(
+      detailed = detailed,
+      own = own,
+      isLoopTarget = isLoopTarget,
+      targetNodeId = targetNodeId,
+      topology = topology,
+    )
+
+    val conflicts = detailed.conflicts.map { conflict ->
+      VariableConflict(name = conflict.key, keptFromNodeId = conflict.keptFromNodeId, ignoredFromNodeId = conflict.ignoredFromNodeId)
+    }
+    val onlyBuiltIn = rows.inheritedRows.isEmpty() && rows.setOnlyRows.isEmpty()
+    return Availability(
+      variables = rows.inheritedRows + rows.setOnlyRows + rows.builtinRows,
+      conflicts = conflicts,
+      onlyBuiltIn = onlyBuiltIn,
+      someAncestorNotRun = hasUncachedAncestor(workflow = workflow, topology = topology, targetNodeId = targetNodeId, nodeToOutputsMap = nodeToOutputsMap),
+    )
+  }
+
+  /** The three variable-row lists built from the merge result and the target's own output. */
+  private data class VariableRows(
+    val inheritedRows: List<AvailableVariable>,
+    val setOnlyRows: List<AvailableVariable>,
+    val builtinRows: List<AvailableVariable>,
+  )
+
+  /**
+   * Builds the inherited, set-only and built-in variable rows. Each row is an [AvailableVariable] with the
+   * right origin (INHERITED, OVERRIDDEN, SET or BUILTIN) and scope.
+   */
+  private fun buildVariableRows(
+    detailed: FlowVariableMerger.DetailedResult,
+    own: Map<String, Any>,
+    isLoopTarget: Boolean,
+    targetNodeId: String,
+    topology: LoopTopology,
+  ): VariableRows {
     // Every inherited name, folded with the target's own value where it set one too.
     val inheritedRows = detailed.variables.map { (name, sourced) ->
       val ownValue = own[name]
@@ -174,21 +214,11 @@ object FlowVariableAvailability {
           value = realIteration ?: 1,
           sourceNodeId = if (realIteration == null) innermostLoopId else targetNodeId,
           scope = VariableScope.BUILTIN,
-          origin = if (realIteration == null) VariableOrigin.INHERITED else VariableOrigin.SET
-        )
+          origin = if (realIteration == null) VariableOrigin.INHERITED else VariableOrigin.SET,
+        ),
       )
     }
-
-    val conflicts = detailed.conflicts.map { conflict ->
-      VariableConflict(name = conflict.key, keptFromNodeId = conflict.keptFromNodeId, ignoredFromNodeId = conflict.ignoredFromNodeId)
-    }
-    val onlyBuiltIn = inheritedRows.isEmpty() && setOnlyRows.isEmpty()
-    return Availability(
-      variables = inheritedRows + setOnlyRows + builtinRows,
-      conflicts = conflicts,
-      onlyBuiltIn = onlyBuiltIn,
-      someAncestorNotRun = hasUncachedAncestor(workflow = workflow, topology = topology, targetNodeId = targetNodeId, nodeToOutputsMap = nodeToOutputsMap)
-    )
+    return VariableRows(inheritedRows = inheritedRows, setOnlyRows = setOnlyRows, builtinRows = builtinRows)
   }
 
   private fun FlowVariableMerger.VariableOrigin.toScope(): VariableScope = when (this) {
@@ -204,7 +234,7 @@ object FlowVariableAvailability {
       loopId = loopId,
       loopTopology = topology,
       previouslyCarried = emptyMap(),
-      nodeToOutputsMap = nodeToOutputsMap
+      nodeToOutputsMap = nodeToOutputsMap,
     )
   }
 
@@ -217,7 +247,7 @@ object FlowVariableAvailability {
     workflow: ContinuumWorkflowModel,
     topology: LoopTopology,
     targetNodeId: String,
-    nodeToOutputsMap: Map<String, Map<String, PortData>>
+    nodeToOutputsMap: Map<String, Map<String, PortData>>,
   ): Boolean {
     val parentsByNodeId = workflow.edges.groupBy({ edge -> edge.target }, { edge -> edge.source })
     val startIds = if (topology.isLoop(nodeId = targetNodeId)) {

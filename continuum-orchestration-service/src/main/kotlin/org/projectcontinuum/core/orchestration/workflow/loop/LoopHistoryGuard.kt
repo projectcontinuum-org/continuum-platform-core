@@ -24,7 +24,7 @@ fun interface RunHistory {
 class LoopHistoryGuard(
   private val history: RunHistory = RunHistory.TEMPORAL,
   private val maxHistoryEvents: Long = MAX_HISTORY_EVENTS,
-  private val maxHistoryBytes: Long = MAX_HISTORY_BYTES
+  private val maxHistoryBytes: Long = MAX_HISTORY_BYTES,
 ) {
 
   companion object {

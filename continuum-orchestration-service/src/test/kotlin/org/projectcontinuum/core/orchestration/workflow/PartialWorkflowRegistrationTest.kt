@@ -22,8 +22,7 @@ import kotlin.test.assertTrue
  */
 class PartialWorkflowRegistrationTest {
 
-  private fun samplePortData(value: String): PortData =
-    PortData(status = PortDataStatus.SUCCESS, contentType = "text/plain", tableSpec = emptyList(), data = value)
+  private fun samplePortData(value: String): PortData = PortData(status = PortDataStatus.SUCCESS, contentType = "text/plain", tableSpec = emptyList(), data = value)
 
   private fun awaitInvoked(env: PartialWorkflowEnv, nodeId: String) {
     val deadline = System.currentTimeMillis() + 5000
@@ -40,10 +39,9 @@ class PartialWorkflowRegistrationTest {
    * @param workflowId the id of the execution whose registered type is being checked
    * @return the interface-derived Temporal workflow type name
    */
-  private fun temporalWorkflowType(env: PartialWorkflowEnv, workflowId: String): String =
-    env.client.fetchHistory(workflowId).history.eventsList
-      .first(predicate = { event -> event.eventType == EventType.EVENT_TYPE_WORKFLOW_EXECUTION_STARTED })
-      .workflowExecutionStartedEventAttributes.workflowType.name
+  private fun temporalWorkflowType(env: PartialWorkflowEnv, workflowId: String): String = env.client.fetchHistory(workflowId).history.eventsList
+    .first(predicate = { event -> event.eventType == EventType.EVENT_TYPE_WORKFLOW_EXECUTION_STARTED })
+    .workflowExecutionStartedEventAttributes.workflowType.name
 
   @Test
   fun `both interface-named workflow types register on one worker and each runs to completion`() {
@@ -60,9 +58,9 @@ class PartialWorkflowRegistrationTest {
         model = WorkflowFixtures.loadWorkflow(classpathResource = "/test-workflows/linear-3node.cwf.json"),
         cachedOutputs = mapOf(
           "A" to mapOf("out-1" to samplePortData(value = "cached-A")),
-          "B" to mapOf("out-1" to samplePortData(value = "cached-B"))
+          "B" to mapOf("out-1" to samplePortData(value = "cached-B")),
         ),
-        targetNodeId = "C"
+        targetNodeId = "C",
       )
 
       // Then: both runs complete with every node output and Temporal records each interface's simple name
@@ -115,8 +113,8 @@ class PartialWorkflowRegistrationTest {
         continuumNodeActivitySignal = ContinuumNodeActivitySignal(
           nodeId = "A",
           nodeProgress = NodeProgress(progressPercentage = 50),
-          nodeStatus = ContinuumWorkflowModel.NodeStatus.BUSY
-        )
+          nodeStatus = ContinuumWorkflowModel.NodeStatus.BUSY,
+        ),
       )
       signalStub.notifyCancelling(reason = "test cancel")
       latch.countDown()

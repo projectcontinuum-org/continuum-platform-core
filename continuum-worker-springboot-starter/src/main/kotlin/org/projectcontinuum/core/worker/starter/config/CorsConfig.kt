@@ -25,14 +25,12 @@ class CorsConfig {
    * @return A [WebMvcConfigurer] with CORS mappings configured
    */
   @Bean
-  fun corsConfigurer(): WebMvcConfigurer {
-    return object : WebMvcConfigurer {
-      override fun addCorsMappings(registry: CorsRegistry) {
-        registry.addMapping("/**")
-          .allowedOrigins("*")
-          .allowedMethods("GET", "POST", "PUT", "DELETE", "OPTIONS")
-          .allowedHeaders("*")
-      }
+  fun corsConfigurer(): WebMvcConfigurer = object : WebMvcConfigurer {
+    override fun addCorsMappings(registry: CorsRegistry) {
+      registry.addMapping("/**")
+        .allowedOrigins("*")
+        .allowedMethods("GET", "POST", "PUT", "DELETE", "OPTIONS")
+        .allowedHeaders("*")
     }
   }
 }

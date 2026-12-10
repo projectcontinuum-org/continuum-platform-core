@@ -9,6 +9,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 
 /** Backtracking rules of [PartialRunPlanner], as a pure function: no Temporal involved. */
+@Suppress("LargeClass")
 class PartialRunPlannerTest {
 
   private val planner = PartialRunPlanner()
@@ -25,21 +26,19 @@ class PartialRunPlannerTest {
     .edge(from = "A", to = "m1").edge(from = "m1", to = "m2").edge(from = "m2", to = "Z")
     .build()
 
-  private fun plan(model: ContinuumWorkflowModel, cached: Set<String>, target: String): PartialRunPlan =
-    plan(model = model, outputs = cached.associateWith { nodeId -> mapOf("out" to output(nodeId = nodeId)) }, target = target)
+  private fun plan(model: ContinuumWorkflowModel, cached: Set<String>, target: String): PartialRunPlan = plan(model = model, outputs = cached.associateWith { nodeId -> mapOf("out" to output(nodeId = nodeId)) }, target = target)
 
   private fun plan(
     model: ContinuumWorkflowModel,
     outputs: Map<String, Map<String, PortData>>,
-    target: String
-  ): PartialRunPlan =
-    planner.plan(workflow = model, cachedOutputs = outputs, targetNodeId = target)
+    target: String,
+  ): PartialRunPlan = planner.plan(workflow = model, cachedOutputs = outputs, targetNodeId = target)
 
   private fun output(nodeId: String): PortData = PortData(
     status = PortDataStatus.SUCCESS,
     contentType = "application/parquet",
     tableSpec = emptyList(),
-    data = "{remote}source/$nodeId/folder/output.out.parquet"
+    data = "{remote}source/$nodeId/folder/output.out.parquet",
   )
 
   @Test
@@ -178,7 +177,7 @@ class PartialRunPlannerTest {
     val model = loopWorkflow()
     assertEquals(
       expected = plan(model = model, cached = setOf("A"), target = "Z"),
-      actual = plan(model = model, cached = setOf("A"), target = "Z")
+      actual = plan(model = model, cached = setOf("A"), target = "Z"),
     )
   }
 
@@ -194,7 +193,7 @@ class PartialRunPlannerTest {
     // Given A→B→C with A cached normally and B cached with only an unrelated port
     val outputs = mapOf(
       "A" to mapOf("out" to output(nodeId = "A")),
-      "B" to mapOf("other" to output(nodeId = "B"))
+      "B" to mapOf("other" to output(nodeId = "B")),
     )
 
     // When the target is C
@@ -212,7 +211,7 @@ class PartialRunPlannerTest {
     // so this is only reachable by calling the planner directly)
     val outputs = mapOf(
       "A" to mapOf("other" to output(nodeId = "A")),
-      "B" to mapOf("other" to output(nodeId = "B"))
+      "B" to mapOf("other" to output(nodeId = "B")),
     )
 
     val plan = plan(model = branchingWorkflow(), outputs = outputs, target = "C")
@@ -247,7 +246,7 @@ class PartialRunPlannerTest {
     // Given A → L { m1 → m2 } → Z with A cached under an unrelated port only and the loop member m1 cached
     val outputs = mapOf(
       "A" to mapOf("other" to output(nodeId = "A")),
-      "m1" to mapOf("out" to output(nodeId = "m1"))
+      "m1" to mapOf("out" to output(nodeId = "m1")),
     )
 
     // When the target is Z, so the loop is required and re-runs fully, reading A's 'out' port again
@@ -327,7 +326,7 @@ class PartialRunPlannerTest {
       "A" to mapOf("out" to output(nodeId = "A")),
       "L" to mapOf("out" to output(nodeId = "L").copy(status = PortDataStatus.FAILED)),
       "m1" to mapOf("out" to output(nodeId = "m1")),
-      "m2" to mapOf("out" to output(nodeId = "m2"))
+      "m2" to mapOf("out" to output(nodeId = "m2")),
     )
 
     // Then the loop runs fully
@@ -352,7 +351,7 @@ class PartialRunPlannerTest {
       "A" to mapOf("other" to output(nodeId = "A")),
       "L" to mapOf("out" to output(nodeId = "L")),
       "m1" to mapOf("out" to output(nodeId = "m1")),
-      "m2" to mapOf("out" to output(nodeId = "m2"))
+      "m2" to mapOf("out" to output(nodeId = "m2")),
     )
 
     // When the target is Z
@@ -371,7 +370,7 @@ class PartialRunPlannerTest {
       "A" to mapOf("out" to output(nodeId = "A")),
       "L" to mapOf("out" to output(nodeId = "L")),
       "m1" to mapOf("out" to output(nodeId = "m1")),
-      "m2" to mapOf("other" to output(nodeId = "m2"))
+      "m2" to mapOf("other" to output(nodeId = "m2")),
     )
 
     // When the target is Z
@@ -421,7 +420,7 @@ class PartialRunPlannerTest {
       model = nestedLoopWorkflow(),
       outputs = all.associateWith { nodeId -> mapOf("out" to output(nodeId = nodeId)) } +
         ("N" to mapOf("out" to output(nodeId = "N").copy(status = PortDataStatus.FAILED))),
-      target = "Z"
+      target = "Z",
     )
     assertEquals(expected = listOf("L", "m1", "N", "n1", "Z"), actual = innerFailed.executeNodeIds)
     assertEquals(expected = listOf("Z"), actual = reused.executeNodeIds)

@@ -23,13 +23,14 @@ import java.util.concurrent.TimeUnit
  */
 internal class LoopConditionTimeBudget(
   private val budgetMillis: Long = LoopConditionLimits.MAX_EVALUATION_MILLIS,
-  private val nanoClock: () -> Long = System::nanoTime
+  private val nanoClock: () -> Long = System::nanoTime,
 ) : CelEvaluationListener {
 
   /** Thrown from the listener once the budget is spent. */
-  class TimeBudgetExceeded(budgetMillis: Long) : EvaluationLimitExceeded(
-    limitDescription = LoopConditionLimits.evaluationTimeExceededDetail(budgetMillis = budgetMillis)
-  )
+  class TimeBudgetExceeded(budgetMillis: Long) :
+    EvaluationLimitExceeded(
+      limitDescription = LoopConditionLimits.evaluationTimeExceededDetail(budgetMillis = budgetMillis),
+    )
 
   private val startNanos: Long = nanoClock()
   private val budgetNanos: Long = TimeUnit.MILLISECONDS.toNanos(budgetMillis)

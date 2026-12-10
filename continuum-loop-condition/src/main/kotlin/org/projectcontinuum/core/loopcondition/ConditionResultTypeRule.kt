@@ -22,13 +22,15 @@ internal object ConditionResultTypeRule {
     val resultType = checkedAst.resultType
     return when (resultType.kind()) {
       CelKind.BOOL -> Verdict.Accepted(resultType = LoopConditionResultType.BOOL)
+
       CelKind.DYN -> Verdict.Accepted(resultType = LoopConditionResultType.DYN)
+
       else -> Verdict.Rejected(
         issue = LoopConditionIssues.invalid(
           code = LoopConditionIssueCode.NOT_BOOLEAN,
           detail = "its type is ${resultType.name()}",
-          zeroBasedOffset = 0
-        )
+          zeroBasedOffset = 0,
+        ),
       )
     }
   }

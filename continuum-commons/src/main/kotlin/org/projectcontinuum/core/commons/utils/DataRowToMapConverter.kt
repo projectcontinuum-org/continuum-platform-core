@@ -1,8 +1,8 @@
 package org.projectcontinuum.core.commons.utils
 
+import com.fasterxml.jackson.databind.ObjectMapper
 import org.projectcontinuum.core.protocol.data.table.DataCell
 import org.projectcontinuum.core.protocol.data.table.DataRow
-import com.fasterxml.jackson.databind.ObjectMapper
 import org.w3c.dom.Document
 import org.xml.sax.InputSource
 import java.io.StringReader
@@ -24,7 +24,7 @@ class DataRowToMapConverter {
 
   fun toDataRow(
     rowNumber: Long,
-    data: Map<String, Any>
+    data: Map<String, Any>,
   ): DataRow {
     val dataCells = data.entries.map {
       createDataCell(it.key, it.value)
@@ -36,15 +36,13 @@ class DataRowToMapConverter {
   }
 
   fun toMap(
-    dataRow: DataRow
-  ): Map<String, Any> {
-    return dataRow.cells.associate { dataCell ->
-      createMapEntry(dataCell)
-    }
+    dataRow: DataRow,
+  ): Map<String, Any> = dataRow.cells.associate { dataCell ->
+    createMapEntry(dataCell)
   }
 
   private fun createMapEntry(
-    dataCell: DataCell
+    dataCell: DataCell,
   ): Pair<String, Any> {
     val name = dataCell.name
     val valueString = String(dataCell.value.array(), StandardCharsets.UTF_8)
@@ -64,37 +62,44 @@ class DataRowToMapConverter {
 
   private fun createDataCell(
     cellName: String,
-    cellValue: Any
+    cellValue: Any,
   ): DataCell {
-    val mimeType = when {
-      cellValue is Document && isSvgDocument(cellValue) -> MIME_SVG
-      cellValue is String -> "application/vnd.continuum.x-string"
-      cellValue is Int -> "application/vnd.continuum.x-int"
-      cellValue is Long -> "application/vnd.continuum.x-long"
-      cellValue is Float -> "application/vnd.continuum.x-float"
-      cellValue is Double -> "application/vnd.continuum.x-double"
-      cellValue is Boolean -> "application/vnd.continuum.x-boolean"
-      cellValue is List<*> -> "application/json"
-      cellValue is Map<*, *> -> "application/json"
-      else -> throw IllegalArgumentException("Unsupported type: ${cellValue::class.java.name}")
-    }
-    val value = when {
-      cellValue is Document && isSvgDocument(cellValue) -> serializeSvgDocument(cellValue)
-      cellValue is String -> cellValue
-      cellValue is Int -> cellValue.toString()
-      cellValue is Long -> "$cellValue"
-      cellValue is Float -> "$cellValue"
-      cellValue is Double -> cellValue.toString()
-      cellValue is Boolean -> cellValue.toString()
-      cellValue is List<*> -> objectMapper.writeValueAsString(cellValue)
-      cellValue is Map<*, *> -> objectMapper.writeValueAsString(cellValue)
-      else -> throw IllegalArgumentException("Unsupported type: ${cellValue::class.java.name}")
-    }
+    // Determine the MIME type and the serialised value for the cell in two separate steps.
+    val mimeType = resolveMimeType(cellValue = cellValue)
+    val value = resolveStringValue(cellValue = cellValue)
     return DataCell.newBuilder()
       .setName(cellName)
       .setValue(ByteBuffer.wrap(value.toString().toByteArray()))
       .setContentType(mimeType)
       .build()
+  }
+
+  /** Maps a cell value's Kotlin type to the Continuum MIME type string. */
+  private fun resolveMimeType(cellValue: Any): String = when {
+    cellValue is Document && isSvgDocument(cellValue) -> MIME_SVG
+    cellValue is String -> "application/vnd.continuum.x-string"
+    cellValue is Int -> "application/vnd.continuum.x-int"
+    cellValue is Long -> "application/vnd.continuum.x-long"
+    cellValue is Float -> "application/vnd.continuum.x-float"
+    cellValue is Double -> "application/vnd.continuum.x-double"
+    cellValue is Boolean -> "application/vnd.continuum.x-boolean"
+    cellValue is List<*> -> "application/json"
+    cellValue is Map<*, *> -> "application/json"
+    else -> throw IllegalArgumentException("Unsupported type: ${cellValue::class.java.name}")
+  }
+
+  /** Serialises a cell value to the string representation stored in the Parquet cell. */
+  private fun resolveStringValue(cellValue: Any): String = when {
+    cellValue is Document && isSvgDocument(cellValue) -> serializeSvgDocument(cellValue)
+    cellValue is String -> cellValue
+    cellValue is Int -> cellValue.toString()
+    cellValue is Long -> "$cellValue"
+    cellValue is Float -> "$cellValue"
+    cellValue is Double -> cellValue.toString()
+    cellValue is Boolean -> cellValue.toString()
+    cellValue is List<*> -> objectMapper.writeValueAsString(cellValue)
+    cellValue is Map<*, *> -> objectMapper.writeValueAsString(cellValue)
+    else -> throw IllegalArgumentException("Unsupported type: ${cellValue::class.java.name}")
   }
 
   /**

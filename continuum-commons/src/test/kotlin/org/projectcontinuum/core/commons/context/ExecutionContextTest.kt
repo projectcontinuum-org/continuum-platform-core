@@ -8,6 +8,7 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
 
+@Suppress("LargeClass")
 class ExecutionContextTest {
 
   data class Threshold(val column: String, val limit: Int)
@@ -18,8 +19,8 @@ class ExecutionContextTest {
       inputFlowVariables = mapOf(
         "count" to 3,
         "label" to "batch",
-        "threshold" to mapOf("column" to "score", "limit" to 10)
-      )
+        "threshold" to mapOf("column" to "score", "limit" to 10),
+      ),
     )
 
     assertEquals(3, executionContext.getFlowVariable("count"))
@@ -136,7 +137,7 @@ class ExecutionContextTest {
   private val sampleExecution = NodeExecution(
     workflowId = "wf-1",
     nodeId = "node_1",
-    folderName = "20261203T142501123Z-6f1c2a3b-4d5e-4f60-8a7b-9c0d1e2f3a4b"
+    folderName = "20261203T142501123Z-6f1c2a3b-4d5e-4f60-8a7b-9c0d1e2f3a4b",
   )
 
   @Test
@@ -147,7 +148,7 @@ class ExecutionContextTest {
     val threeParameterContext = ExecutionContext(
       ownerId = "alice",
       credentialFetcher = CredentialFetcher { null },
-      inputFlowVariables = mapOf("x" to 1)
+      inputFlowVariables = mapOf("x" to 1),
     )
 
     // Then none of them claims to belong to a worker execution
@@ -162,7 +163,7 @@ class ExecutionContextTest {
     val executionContext = ExecutionContext(
       ownerId = "alice",
       inputFlowVariables = mapOf("x" to 1),
-      nodeExecution = sampleExecution
+      nodeExecution = sampleExecution,
     )
 
     // Then the node sees the execution and the usual values
@@ -210,7 +211,7 @@ class ExecutionContextTest {
     assertTrue(constructorParameterTypes.contains(element = threeParameterSignature), constructorParameterTypes.toString())
     assertTrue(
       constructorParameterTypes.contains(element = threeParameterSignature + NodeExecution::class.java),
-      constructorParameterTypes.toString()
+      constructorParameterTypes.toString(),
     )
   }
 }

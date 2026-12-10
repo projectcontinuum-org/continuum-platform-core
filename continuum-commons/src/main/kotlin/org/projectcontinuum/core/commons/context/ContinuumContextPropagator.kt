@@ -1,8 +1,8 @@
 package org.projectcontinuum.core.commons.context
 
+import com.google.protobuf.ByteString
 import io.temporal.api.common.v1.Payload
 import io.temporal.common.context.ContextPropagator
-import com.google.protobuf.ByteString
 
 /**
  * Temporal context propagator that carries the owner (user) id and, when present, the id of the
@@ -33,9 +33,7 @@ class ContinuumContextPropagator : ContextPropagator {
   /**
    * Called on the client/workflow thread to capture the current context.
    */
-  override fun getCurrentContext(): Any? {
-    return PropagatedContext(ContinuumOwnerContext.get(), ContinuumScheduleContext.get())
-  }
+  override fun getCurrentContext(): Any? = PropagatedContext(ContinuumOwnerContext.get(), ContinuumScheduleContext.get())
 
   /**
    * Called on the activity/workflow thread to restore the context from a deserialized object.
@@ -67,10 +65,8 @@ class ContinuumContextPropagator : ContextPropagator {
    * Deserializes Temporal header payloads back into the context object.
    * The returned object is passed to [setCurrentContext] on the receiving side.
    */
-  override fun deserializeContext(context: Map<String, Payload>): Any? {
-    return PropagatedContext(
-      ownerId = context[ContinuumOwnerContext.HEADER_KEY]?.data?.toStringUtf8(),
-      scheduleId = context[ContinuumScheduleContext.HEADER_KEY]?.data?.toStringUtf8()
-    )
-  }
+  override fun deserializeContext(context: Map<String, Payload>): Any? = PropagatedContext(
+    ownerId = context[ContinuumOwnerContext.HEADER_KEY]?.data?.toStringUtf8(),
+    scheduleId = context[ContinuumScheduleContext.HEADER_KEY]?.data?.toStringUtf8(),
+  )
 }

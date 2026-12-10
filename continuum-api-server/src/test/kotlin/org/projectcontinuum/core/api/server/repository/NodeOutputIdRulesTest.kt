@@ -28,7 +28,7 @@ class NodeOutputIdRulesTest {
       "x\"y",
       "a\\b",
       "",
-    ]
+    ],
   )
   fun `a workflow id that could leave its folder or break a path is rejected`(hostile: String) {
     // Given a hostile workflow id, when it is validated, then it is a client error
@@ -51,7 +51,7 @@ class NodeOutputIdRulesTest {
       "6b1f0e4e-8f4a-4d8c-9d61-3c2b7f1a9e10",
       "1d0f3c52-7a3b-4c8e-9d4f-2b6a8e1f0c3d-2026-11-22T01:00:00Z",
       "wf_1.v2",
-    ]
+    ],
   )
   fun `a UUID or a scheduled run's id with colons is an accepted workflow id`(workflowId: String) {
     // Given the id shapes the platform creates (a UUID, or a schedule id plus an RFC 3339 time), they pass

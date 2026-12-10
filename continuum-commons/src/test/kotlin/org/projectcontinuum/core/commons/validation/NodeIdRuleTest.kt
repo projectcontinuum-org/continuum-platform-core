@@ -25,8 +25,8 @@ class NodeIdRuleTest {
   @ValueSource(
     strings = [
       "", ".", "..", "a/b", "../escape", "a\\b", "a\u0000b", "a\u0001b", "a\tb", "a\nb", "node-2", "a.b", "trigger:1",
-      "a b", " a", "ä", "\$error", "5f2c9a1e-0d4b-4a7e-9c3f-1b2a3c4d5e6f"
-    ]
+      "a b", " a", "ä", "\$error", "5f2c9a1e-0d4b-4a7e-9c3f-1b2a3c4d5e6f",
+    ],
   )
   fun `ids with any other character, or empty, are invalid`(nodeId: String) {
     // Given an id with a separator, dot, control character, hyphen, colon, space or non-ASCII letter

@@ -32,6 +32,7 @@ import kotlin.test.assertSame
 import kotlin.test.assertTrue
 
 /** Tests `WorkflowService.startPartialWorkflow`: the stages run before anything is stored or started. */
+@Suppress("LargeClass")
 class WorkflowServicePartialTest {
 
   private lateinit var workflowClient: WorkflowClient
@@ -51,14 +52,17 @@ class WorkflowServicePartialTest {
       workflowClient = workflowClient,
       workflowRunRepository = workflowRunRepository,
       nodeExplorerService = nodeExplorerService,
-      stopScheduler = WorkflowStopScheduler { _, stop -> stop() }
+      stopScheduler = WorkflowStopScheduler { _, stop -> stop() },
     )
     // One registered node type with an input and an output port, no required properties
     whenever(methodCall = nodeExplorerService.getNodeMetadata(nodeId = "org.test.Step")).thenReturn(
       ContinuumWorkflowModel.NodeData(
-        description = "", title = "Step", nodeModel = "org.test.Step",
-        inputs = mapOf("in" to port), outputs = mapOf("out" to port)
-      )
+        description = "",
+        title = "Step",
+        nodeModel = "org.test.Step",
+        inputs = mapOf("in" to port),
+        outputs = mapOf("out" to port),
+      ),
     )
   }
 
@@ -69,11 +73,15 @@ class WorkflowServicePartialTest {
     width = 1,
     height = 1,
     selected = false,
-    data = ContinuumWorkflowModel.NodeData(description = "", title = id, nodeModel = "org.test.Step")
+    data = ContinuumWorkflowModel.NodeData(description = "", title = id, nodeModel = "org.test.Step"),
   )
 
   private fun edge(source: String, target: String) = ContinuumWorkflowModel.Edge(
-    id = "$source-$target", source = source, target = target, sourceHandle = "out", targetHandle = "in"
+    id = "$source-$target",
+    source = source,
+    target = target,
+    sourceHandle = "out",
+    targetHandle = "in",
   )
 
   /** A -> B -> C */
@@ -81,7 +89,7 @@ class WorkflowServicePartialTest {
     version = WORKFLOW_SUPPORTED_VERSION_MAX,
     name = "/systest/wf.cwf",
     nodes = listOf(node(id = "A"), node(id = "B"), node(id = "C")),
-    edges = listOf(edge(source = "A", target = "B"), edge(source = "B", target = "C"))
+    edges = listOf(edge(source = "A", target = "B"), edge(source = "B", target = "C")),
   )
 
   /** The cached output of [nodeId] as a run of [workflowId] stored it. */
@@ -90,12 +98,11 @@ class WorkflowServicePartialTest {
       status = PortDataStatus.SUCCESS,
       contentType = "application/parquet",
       tableSpec = emptyList(),
-      data = "{remote}$workflowId/$nodeId/$folder/output.out.parquet"
-    )
+      data = "{remote}$workflowId/$nodeId/$folder/output.out.parquet",
+    ),
   )
 
-  private fun execution(workflowId: String): WorkflowExecution =
-    WorkflowExecution.newBuilder().setWorkflowId(workflowId).build()
+  private fun execution(workflowId: String): WorkflowExecution = WorkflowExecution.newBuilder().setWorkflowId(workflowId).build()
 
   /** Runs [block] with the static `WorkflowClient.start(...)` of the three-argument partial method replaced. */
   private fun <T> withTemporalStart(onStart: () -> WorkflowExecution, block: () -> T): T {
@@ -107,7 +114,7 @@ class WorkflowServicePartialTest {
           any<Functions.Func3<ContinuumWorkflowModel, Map<String, Map<String, PortData>>, String, Map<String, Map<String, PortData>>>>(),
           any(),
           any(),
-          any()
+          any(),
         )
       }.thenAnswer { onStart() }
       return block()
@@ -132,7 +139,7 @@ class WorkflowServicePartialTest {
     whenever(methodCall = workflowRunRepository.existsByWorkflowIdAndOwnedBy(workflowId = "run-1", ownedBy = "alice")).thenReturn(true)
     val cachedOutputs = mapOf(
       "A" to cached(nodeId = "A", workflowId = "run-1"),
-      "B" to cached(nodeId = "B", workflowId = "run-1")
+      "B" to cached(nodeId = "B", workflowId = "run-1"),
     )
     var ownerWhileStarting: String? = null
 
@@ -143,7 +150,7 @@ class WorkflowServicePartialTest {
     }) {
       service.startPartialWorkflow(
         request = StartPartialWorkflowRequest(workflow = chain, targetNodeId = "C", nodeToOutputsMap = cachedOutputs),
-        ownedBy = "alice"
+        ownedBy = "alice",
       )
     }
 
@@ -168,7 +175,7 @@ class WorkflowServicePartialTest {
     val response = withTemporalStart(onStart = { execution(workflowId = "wf-all") }) {
       service.startPartialWorkflow(
         request = StartPartialWorkflowRequest(workflow = chain, targetNodeId = "C"),
-        ownedBy = "alice"
+        ownedBy = "alice",
       )
     }
 
@@ -186,8 +193,8 @@ class WorkflowServicePartialTest {
       targetNodeId = "B",
       nodeToOutputsMap = mapOf(
         "A" to cached(nodeId = "A", workflowId = "run-1"),
-        "B" to cached(nodeId = "B", workflowId = "run-1")
-      )
+        "B" to cached(nodeId = "B", workflowId = "run-1"),
+      ),
     )
 
     val rejection = assertRejectedBeforeAnything(request = request)
@@ -198,12 +205,12 @@ class WorkflowServicePartialTest {
   @Test
   fun `an unknown target is rejected`() {
     val rejection = assertRejectedBeforeAnything(
-      request = StartPartialWorkflowRequest(workflow = chain, targetNodeId = "nope")
+      request = StartPartialWorkflowRequest(workflow = chain, targetNodeId = "nope"),
     )
 
     assertEquals(
       expected = listOf("Target 'nope' is not a node of the workflow"),
-      actual = rejection.errors.map { it.message }
+      actual = rejection.errors.map { it.message },
     )
   }
 
@@ -212,14 +219,18 @@ class WorkflowServicePartialTest {
     // Given a workflow with a node whose type is not registered
     val bad = chain.copy(
       nodes = chain.nodes + ContinuumWorkflowModel.Node(
-        id = "X", type = "default", position = ContinuumWorkflowModel.Position(x = 0.0, y = 0.0),
-        width = 1, height = 1, selected = false,
-        data = ContinuumWorkflowModel.NodeData(description = "", title = "X", nodeModel = "org.test.Unknown")
-      )
+        id = "X",
+        type = "default",
+        position = ContinuumWorkflowModel.Position(x = 0.0, y = 0.0),
+        width = 1,
+        height = 1,
+        selected = false,
+        data = ContinuumWorkflowModel.NodeData(description = "", title = "X", nodeModel = "org.test.Unknown"),
+      ),
     )
 
     val rejection = assertRejectedBeforeAnything(
-      request = StartPartialWorkflowRequest(workflow = bad, targetNodeId = "C")
+      request = StartPartialWorkflowRequest(workflow = bad, targetNodeId = "C"),
     )
 
     assertTrue(actual = rejection.errors.isNotEmpty())
@@ -235,8 +246,8 @@ class WorkflowServicePartialTest {
       targetNodeId = "C",
       nodeToOutputsMap = mapOf(
         "A" to cached(nodeId = "A", workflowId = "run-bob"),
-        "B" to cached(nodeId = "B", workflowId = "run-1")
-      )
+        "B" to cached(nodeId = "B", workflowId = "run-1"),
+      ),
     )
 
     val rejection = assertRejectedBeforeAnything(request = request)
@@ -249,7 +260,7 @@ class WorkflowServicePartialTest {
     val request = StartPartialWorkflowRequest(
       workflow = chain,
       targetNodeId = "C",
-      nodeToOutputsMap = mapOf("C" to cached(nodeId = "C", workflowId = "run-bob"))
+      nodeToOutputsMap = mapOf("C" to cached(nodeId = "C", workflowId = "run-bob")),
     )
 
     // The target already having an output breaks the rules
@@ -271,10 +282,10 @@ class WorkflowServicePartialTest {
             targetNodeId = "C",
             nodeToOutputsMap = mapOf(
               "A" to cached(nodeId = "A", workflowId = "run-1"),
-              "B" to cached(nodeId = "B", workflowId = "run-1")
-            )
+              "B" to cached(nodeId = "B", workflowId = "run-1"),
+            ),
           ),
-          ownedBy = "alice"
+          ownedBy = "alice",
         )
       }
     })

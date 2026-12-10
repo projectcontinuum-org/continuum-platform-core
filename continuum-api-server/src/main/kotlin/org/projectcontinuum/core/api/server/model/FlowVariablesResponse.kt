@@ -28,7 +28,7 @@ data class FlowVariableInfo(
       "target is one of the loop's entry members), `builtin` (the orchestrator's own `iteration` counter, always " +
       "offered inside a loop), or `own` (the target node set this value itself, in its own cached output).",
     example = "upstream",
-    allowableValues = ["upstream", "loop-carried", "builtin", "own"]
+    allowableValues = ["upstream", "loop-carried", "builtin", "own"],
   )
   val scope: String,
   @field:Schema(
@@ -37,14 +37,14 @@ data class FlowVariableInfo(
       "itself) or `overridden` (the target set its own value, replacing a different one it would otherwise have " +
       "inherited; see `inheritedValue`).",
     example = "inherited",
-    allowableValues = ["set", "inherited", "overridden"]
+    allowableValues = ["set", "inherited", "overridden"],
   )
   val origin: String,
   @field:Schema(
     description = "Only present for `origin: overridden`: the value the target would have inherited had it not set its own.",
-    requiredMode = Schema.RequiredMode.NOT_REQUIRED
+    requiredMode = Schema.RequiredMode.NOT_REQUIRED,
   )
-  val inheritedValue: Any? = null
+  val inheritedValue: Any? = null,
 )
 
 /** A name reached the target through two different parents; `keptFromNodeId`'s (the lower input port) was used. */
@@ -55,7 +55,7 @@ data class FlowVariableConflictInfo(
   @field:Schema(description = "Id of the parent whose value was kept (it feeds the lower-indexed, or otherwise earlier, input port).", example = "create")
   val keptFromNodeId: String,
   @field:Schema(description = "Id of the parent whose value was ignored.", example = "normalize")
-  val ignoredFromNodeId: String
+  val ignoredFromNodeId: String,
 )
 
 /** Response of `POST /api/v1/workflow/flow-variables`. */
@@ -68,5 +68,5 @@ data class FlowVariablesResponse(
   @field:Schema(description = "True when nothing but the built-in `iteration` is known: every ancestor is either uncached or set nothing.", example = "false")
   val onlyBuiltIn: Boolean,
   @field:Schema(description = "True when a direct or transitive ancestor of the target has no entry at all in `nodeToOutputsMap`, so the variables it may set are unknown and this list could be incomplete.", example = "false")
-  val someAncestorNotRun: Boolean
+  val someAncestorNotRun: Boolean,
 )

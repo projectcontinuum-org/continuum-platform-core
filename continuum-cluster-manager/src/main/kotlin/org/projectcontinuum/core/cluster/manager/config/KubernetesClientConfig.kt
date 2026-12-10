@@ -11,7 +11,7 @@ class KubernetesClientConfig(
   @param:Value("\${continuum.core.cluster-manager.kubernetes.master-url:}")
   private val masterUrl: String,
   @param:Value("\${continuum.core.cluster-manager.kubernetes.kubeconfig:}")
-  private val kubeconfig: String
+  private val kubeconfig: String,
 ) {
 
   @Bean

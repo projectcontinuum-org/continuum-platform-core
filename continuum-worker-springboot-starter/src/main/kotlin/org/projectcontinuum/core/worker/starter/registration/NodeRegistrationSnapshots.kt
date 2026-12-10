@@ -23,7 +23,7 @@ data class NodeRegistrationSnapshot(
   val nodeManifestJson: String,
   val documentationMarkdown: String,
   val categories: List<String>,
-  val title: String
+  val title: String,
 )
 
 /**
@@ -35,7 +35,7 @@ data class NodeRegistrationSnapshot(
  */
 @Component
 class NodeRegistrationSnapshots(
-  private val nodeModels: ObjectProvider<ContinuumNodeModel>
+  private val nodeModels: ObjectProvider<ContinuumNodeModel>,
 ) {
 
   /**
@@ -43,31 +43,31 @@ class NodeRegistrationSnapshots(
    *
    * @return one snapshot per readable node; a node that throws while being read is logged and left out.
    */
+  @Suppress("TooGenericExceptionCaught") // one broken node must not stop the others; any runtime error is logged
   fun capture(): List<NodeRegistrationSnapshot> {
     val snapshots = mutableListOf<NodeRegistrationSnapshot>()
     // Iterating the provider creates one instance of each prototype node bean, once per capture.
     nodeModels.forEach { nodeModel ->
       try {
         snapshots.add(element = snapshotOf(nodeModel = nodeModel))
-      } catch (e: Exception) {
+      } catch (e: RuntimeException) {
         // One broken node must not keep the rest of the worker's nodes out of the palette.
-        LOGGER.error("Could not read the registration data of node: ${nodeModel.javaClass.name}", e)
+        logger.error("Could not read the registration data of node: ${nodeModel.javaClass.name}", e)
       }
     }
     return snapshots
   }
 
   /** Extracts the fields the registry needs from one node model. */
-  private fun snapshotOf(nodeModel: ContinuumNodeModel): NodeRegistrationSnapshot =
-    NodeRegistrationSnapshot(
-      nodeId = nodeModel.javaClass.name,
-      featureId = deriveFeatureId(nodeModel = nodeModel),
-      nodeManifestJson = manifestMapper.writeValueAsString(nodeModel.metadata),
-      // A node without documentation still needs a non-empty text: the message field is always present.
-      documentationMarkdown = nodeModel.documentationMarkdown ?: NO_DOCUMENTATION,
-      categories = nodeModel.categories,
-      title = nodeModel.metadata.title
-    )
+  private fun snapshotOf(nodeModel: ContinuumNodeModel): NodeRegistrationSnapshot = NodeRegistrationSnapshot(
+    nodeId = nodeModel.javaClass.name,
+    featureId = deriveFeatureId(nodeModel = nodeModel),
+    nodeManifestJson = manifestMapper.writeValueAsString(nodeModel.metadata),
+    // A node without documentation still needs a non-empty text: the message field is always present.
+    documentationMarkdown = nodeModel.documentationMarkdown ?: NO_DOCUMENTATION,
+    categories = nodeModel.categories,
+    title = nodeModel.metadata.title,
+  )
 
   /**
    * Derives the feature ID from the node's package name by stripping the trailing ".node" segment.
@@ -90,7 +90,7 @@ class NodeRegistrationSnapshots(
   companion object {
     /** Text announced for a node that has no documentation of its own. */
     const val NO_DOCUMENTATION = "No documentation available"
-    private val LOGGER = LoggerFactory.getLogger(NodeRegistrationSnapshots::class.java)
+    private val logger = LoggerFactory.getLogger(NodeRegistrationSnapshots::class.java)
 
     /** Serializes the node metadata exactly as the registry's `nodeManifest` field expects it. */
     private val manifestMapper = ObjectMapper()

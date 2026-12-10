@@ -14,7 +14,7 @@ internal object LoopConditionIssues {
   fun invalid(
     code: LoopConditionIssueCode,
     detail: String? = null,
-    zeroBasedOffset: Int? = null
+    zeroBasedOffset: Int? = null,
   ): LoopConditionCheckResult.Invalid {
     val column = columnOf(zeroBasedOffset = zeroBasedOffset)
     return LoopConditionCheckResult.Invalid(code = code, message = message(code = code, detail = detail, column = column), column = column)
@@ -24,23 +24,21 @@ internal object LoopConditionIssues {
     code: LoopConditionIssueCode,
     detail: String? = null,
     zeroBasedOffset: Int? = null,
-    variableName: String? = null
+    variableName: String? = null,
   ): LoopConditionOutcome.Failed {
     val column = columnOf(zeroBasedOffset = zeroBasedOffset)
     return LoopConditionOutcome.Failed(
       code = code,
       message = message(code = code, detail = detail, column = column),
       variableName = variableName,
-      column = column
+      column = column,
     )
   }
 
   /** An invalid text, reported as a failed check (the evaluator never runs it). */
-  fun failedFrom(invalid: LoopConditionCheckResult.Invalid): LoopConditionOutcome.Failed =
-    LoopConditionOutcome.Failed(code = invalid.code, message = invalid.message, column = invalid.column)
+  fun failedFrom(invalid: LoopConditionCheckResult.Invalid): LoopConditionOutcome.Failed = LoopConditionOutcome.Failed(code = invalid.code, message = invalid.message, column = invalid.column)
 
-  private fun columnOf(zeroBasedOffset: Int?): Int? =
-    zeroBasedOffset?.takeIf { offset -> offset >= 0 }?.let { offset -> offset + 1 }
+  private fun columnOf(zeroBasedOffset: Int?): Int? = zeroBasedOffset?.takeIf { offset -> offset >= 0 }?.let { offset -> offset + 1 }
 
   private fun message(code: LoopConditionIssueCode, detail: String?, column: Int?): String {
     val singleLineDetail = detail?.replace(Regex("\\s+"), " ")?.trim()

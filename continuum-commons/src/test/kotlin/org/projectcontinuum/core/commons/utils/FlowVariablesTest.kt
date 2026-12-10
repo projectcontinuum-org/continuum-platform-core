@@ -14,7 +14,7 @@ class FlowVariablesTest {
     status = PortDataStatus.SUCCESS,
     contentType = "application/parquet",
     tableSpec = emptyList(),
-    data = "{remote}run/node/output.out.parquet"
+    data = "{remote}run/node/output.out.parquet",
   )
 
   @Test
@@ -41,7 +41,7 @@ class FlowVariablesTest {
     val rawVariables = linkedMapOf<Any?, Any?>("x" to 1, "y" to null, null to "orphan", 7 to "seven")
     val ports = mapOf(
       "out" to dataPort,
-      NodeOutputSystemPort.VARIABLE.key to dataPort.copy(data = rawVariables)
+      NodeOutputSystemPort.VARIABLE.key to dataPort.copy(data = rawVariables),
     )
 
     assertEquals(mapOf("x" to 1, "7" to "seven"), FlowVariables.extract(ports = ports))
@@ -87,7 +87,7 @@ class FlowVariablesTest {
     val ports = mapOf(
       "out" to dataPort,
       NodeOutputSystemPort.VARIABLE.key to FlowVariables.toPortData(variables = mapOf("x" to 1)),
-      NodeOutputSystemPort.ERROR.key to dataPort
+      NodeOutputSystemPort.ERROR.key to dataPort,
     )
 
     assertEquals(setOf("out"), FlowVariables.withoutSystemPorts(ports = ports).keys)

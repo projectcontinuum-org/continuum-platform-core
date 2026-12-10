@@ -7,11 +7,11 @@ import org.mockito.kotlin.eq
 import org.mockito.kotlin.verify
 import org.mockito.kotlin.whenever
 import org.projectcontinuum.core.cluster.manager.service.WorkbenchService
-import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.context.SpringBootTest
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc
 import org.springframework.http.MediaType
 import org.springframework.test.context.ActiveProfiles
+import org.springframework.test.context.TestConstructor
 import org.springframework.test.context.bean.override.mockito.MockitoBean
 import org.springframework.test.web.servlet.MockMvc
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get
@@ -31,21 +31,21 @@ import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
     "spring.datasource.driver-class-name=org.h2.Driver",
     "spring.datasource.username=sa",
     "spring.datasource.password=",
-    "spring.sql.init.schema-locations=classpath:schema-h2.sql"
-  ]
+    "spring.sql.init.schema-locations=classpath:schema-h2.sql",
+  ],
 )
+@TestConstructor(autowireMode = TestConstructor.AutowireMode.ALL)
 @AutoConfigureMockMvc
 @ActiveProfiles("test")
-class ForwardedHeadersTest {
-
+class ForwardedHeadersTest(
+  private val mockMvc: MockMvc,
+  // Mocked so the real WorkbenchService (which needs Kubernetes and Postgres) is not instantiated.
+  @Suppress("UnusedPrivateProperty")
   @MockitoBean
-  lateinit var kubernetesClient: KubernetesClient
-
+  private val kubernetesClient: KubernetesClient,
   @MockitoBean
-  lateinit var workbenchService: WorkbenchService
-
-  @Autowired
-  private lateinit var mockMvc: MockMvc
+  private val workbenchService: WorkbenchService,
+) {
 
   @Test
   fun `authorize still receives X-Forwarded-Host and allows the owner`() {
@@ -56,7 +56,7 @@ class ForwardedHeadersTest {
         .header("x-continuum-user-id", "alice")
         .header("X-Forwarded-Host", "wb-1.continuum.example.com")
         .header("X-Forwarded-Prefix", "/cluster-manager")
-        .header("X-Forwarded-Proto", "https")
+        .header("X-Forwarded-Proto", "https"),
     ).andExpect(status().isOk)
 
     verify(workbenchService).authorizeAccess(eq("alice"), eq("wb-1.continuum.example.com"))
@@ -71,7 +71,7 @@ class ForwardedHeadersTest {
       get("/api/v1/workbench/authorize")
         .header("x-continuum-user-id", "alice")
         .header("X-Forwarded-Host", "wb-1.continuum.example.com")
-        .accept(MediaType.TEXT_HTML)
+        .accept(MediaType.TEXT_HTML),
     ).andExpect(status().isOk)
   }
 
@@ -82,7 +82,7 @@ class ForwardedHeadersTest {
     mockMvc.perform(
       get("/api/v1/workbench/authorize")
         .header("x-continuum-user-id", "mallory")
-        .header("X-Forwarded-Host", "wb-1.continuum.example.com")
+        .header("X-Forwarded-Host", "wb-1.continuum.example.com"),
     ).andExpect(status().isForbidden)
   }
 

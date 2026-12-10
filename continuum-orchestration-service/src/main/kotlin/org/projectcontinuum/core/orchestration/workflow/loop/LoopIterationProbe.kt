@@ -21,7 +21,7 @@ internal class LoopIterationProbe(private val context: LoopRunContext) {
       continuumWorkflow = context.workflow,
       nodeOutputMap = context.nodeToOutputsMap,
       nodeErrorsMap = context.nodeErrorsMap,
-      loopGate = gate
+      loopGate = gate,
     ).toMap()
     val statuses = incoming.map { edge -> statusByEdge[edge] }
     return when {
@@ -49,29 +49,26 @@ internal class LoopIterationProbe(private val context: LoopRunContext) {
       continuumWorkflow = context.workflow,
       nodeOutputMap = context.nodeToOutputsMap,
       nodeErrorsMap = context.nodeErrorsMap,
-      loopGate = gate
+      loopGate = gate,
     ).none { node -> node.id in descendantIds }
   }
 
   /** The first node inside [loopId] (in `nodes` order) that failed in this iteration, nested loops included. */
-  fun failedDescendant(loopId: String): String? =
-    context.topology.descendants(loopId = loopId).firstOrNull { nodeId -> context.nodeErrorsMap.containsKey(nodeId) }
+  fun failedDescendant(loopId: String): String? = context.topology.descendants(loopId = loopId).firstOrNull { nodeId -> context.nodeErrorsMap.containsKey(nodeId) }
 
   /**
    * Whether [loopId] has any node inside it that can run, at any depth. A loop that holds nothing, or only loops that
    * hold nothing, has nothing to repeat.
    */
-  fun hasNodeToRun(loopId: String): Boolean =
-    context.topology.descendants(loopId = loopId).any { nodeId -> !context.topology.isLoop(nodeId = nodeId) }
+  fun hasNodeToRun(loopId: String): Boolean = context.topology.descendants(loopId = loopId).any { nodeId -> !context.topology.isLoop(nodeId = nodeId) }
 
   /**
    * Whether any node inside [loopId] (at any depth, loops not counted) produced outputs or an error in the iteration
    * that just ended. The runner clears the members' outputs and errors between iterations, so the maps hold exactly
    * this iteration's results.
    */
-  fun anyNodeRanInIteration(loopId: String): Boolean =
-    context.topology.descendants(loopId = loopId).any { nodeId ->
-      !context.topology.isLoop(nodeId = nodeId) &&
-        (context.nodeToOutputsMap.containsKey(nodeId) || context.nodeErrorsMap.containsKey(nodeId))
-    }
+  fun anyNodeRanInIteration(loopId: String): Boolean = context.topology.descendants(loopId = loopId).any { nodeId ->
+    !context.topology.isLoop(nodeId = nodeId) &&
+      (context.nodeToOutputsMap.containsKey(nodeId) || context.nodeErrorsMap.containsKey(nodeId))
+  }
 }

@@ -33,14 +33,17 @@ class ContinuumWorkflowMcpToolsCallbackTest {
   fun `buildContinuumWorkflow returns the verdict first and the full workflow json`() {
     whenever(service.getNodeMetadata("org.test.Svg")).thenReturn(
       ContinuumWorkflowModel.NodeData(
-        description = "d", title = "SVG", nodeModel = "org.test.Svg", icon = "<svg/>",
-        propertiesUISchema = mapOf("type" to "VerticalLayout")
-      )
+        description = "d",
+        title = "SVG",
+        nodeModel = "org.test.Svg",
+        icon = "<svg/>",
+        propertiesUISchema = mapOf("type" to "VerticalLayout"),
+      ),
     )
 
     val (isError, text) = call(
       mapOf("name" to "My Flow", "nodes" to listOf(mapOf("key" to "s", "nodeId" to "org.test.Svg"))),
-      tool = "buildContinuumWorkflow"
+      tool = "buildContinuumWorkflow",
     )
 
     assertFalse(isError, text)
@@ -54,7 +57,7 @@ class ContinuumWorkflowMcpToolsCallbackTest {
   fun `buildContinuumWorkflow omits the workflow when invalid`() {
     val (isError, text) = call(
       mapOf("name" to "w", "nodes" to listOf(mapOf("key" to "x", "nodeId" to "Missing"))),
-      tool = "buildContinuumWorkflow"
+      tool = "buildContinuumWorkflow",
     )
 
     assertFalse(isError, text)
@@ -75,10 +78,12 @@ class ContinuumWorkflowMcpToolsCallbackTest {
   fun `invalid workflow is a normal result listing every error`() {
     whenever(service.getNodeMetadata("org.test.Svg")).thenReturn(
       ContinuumWorkflowModel.NodeData(
-        description = "d", title = "SVG", nodeModel = "org.test.Svg",
+        description = "d",
+        title = "SVG",
+        nodeModel = "org.test.Svg",
         inputs = mapOf("input" to ContinuumWorkflowModel.NodePort("table", "application/x-parquet")),
-        propertiesSchema = mapOf("type" to "object", "properties" to mapOf("width" to mapOf("type" to "integer")))
-      )
+        propertiesSchema = mapOf("type" to "object", "properties" to mapOf("width" to mapOf("type" to "integer"))),
+      ),
     )
 
     val (isError, text) = call(
@@ -86,10 +91,10 @@ class ContinuumWorkflowMcpToolsCallbackTest {
         "name" to "w",
         "nodes" to listOf(
           mapOf("key" to "s", "nodeId" to "org.test.Svg", "properties" to mapOf("width" to "wide")),
-          mapOf("key" to "x", "nodeId" to "Missing")
+          mapOf("key" to "x", "nodeId" to "Missing"),
         ),
-        "edges" to listOf(mapOf("from" to "x", "fromPort" to "out", "to" to "s", "toPort" to "input"))
-      )
+        "edges" to listOf(mapOf("from" to "x", "fromPort" to "out", "to" to "s", "toPort" to "input")),
+      ),
     )
 
     assertFalse(isError, text)
@@ -101,7 +106,7 @@ class ContinuumWorkflowMcpToolsCallbackTest {
   @Test
   fun `missing edges argument is accepted`() {
     whenever(service.getNodeMetadata("org.test.Svg")).thenReturn(
-      ContinuumWorkflowModel.NodeData(description = "d", title = "SVG", nodeModel = "org.test.Svg")
+      ContinuumWorkflowModel.NodeData(description = "d", title = "SVG", nodeModel = "org.test.Svg"),
     )
 
     val (isError, text) = call(mapOf("name" to "w", "nodes" to listOf(mapOf("key" to "s", "nodeId" to "org.test.Svg"))))

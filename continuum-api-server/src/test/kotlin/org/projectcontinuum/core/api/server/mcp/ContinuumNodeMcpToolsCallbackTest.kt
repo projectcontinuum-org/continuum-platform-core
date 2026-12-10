@@ -46,10 +46,10 @@ class ContinuumNodeMcpToolsCallbackTest {
       nodeModel = "org.test.SvgNode",
       icon = "<svg>ICON</svg>",
       outputs = mapOf("output" to ContinuumWorkflowModel.NodePort("table", "application/x-parquet")),
-      propertiesSchema = mapOf("SCHEMA_MARKER" to true)
+      propertiesSchema = mapOf("SCHEMA_MARKER" to true),
     )
     whenever(service.search("svg")).thenReturn(
-      listOf(NodeExplorerTreeItem(id = "org.test.SvgNode", name = "RDKit to SVG", nodeInfo = data, type = NodeExplorerItemType.NODE))
+      listOf(NodeExplorerTreeItem(id = "org.test.SvgNode", name = "RDKit to SVG", nodeInfo = data, type = NodeExplorerItemType.NODE)),
     )
 
     val (isError, text) = call("searchContinuumNodes", mapOf("query" to "svg"))
@@ -63,7 +63,7 @@ class ContinuumNodeMcpToolsCallbackTest {
   @Test
   fun `known node returns full metadata`() {
     whenever(service.getNodeMetadata("org.test.SvgNode")).thenReturn(
-      ContinuumWorkflowModel.NodeData(description = "d", title = "RDKit to SVG", nodeModel = "org.test.SvgNode")
+      ContinuumWorkflowModel.NodeData(description = "d", title = "RDKit to SVG", nodeModel = "org.test.SvgNode"),
     )
 
     val (isError, text) = call("getContinuumNodeMetadata", mapOf("nodeId" to "org.test.SvgNode"))

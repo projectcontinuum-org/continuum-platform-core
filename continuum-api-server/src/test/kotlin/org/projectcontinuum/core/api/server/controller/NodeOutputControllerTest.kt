@@ -8,8 +8,9 @@ import org.mockito.kotlin.whenever
 import org.projectcontinuum.core.api.server.exception.InvalidRequestException
 import org.projectcontinuum.core.api.server.exception.ResourceNotFoundException
 import org.projectcontinuum.core.api.server.service.NodeOutputService
-import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest
+import org.springframework.test.context.TestConstructor
+import org.springframework.test.context.TestConstructor.AutowireMode
 import org.springframework.test.context.bean.override.mockito.MockitoBean
 import org.springframework.test.web.servlet.MockMvc
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get
@@ -17,13 +18,11 @@ import org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPat
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
 
 @WebMvcTest(NodeOutputController::class)
-class NodeOutputControllerTest {
-
-  @Autowired
-  private lateinit var mockMvc: MockMvc
-
-  @MockitoBean
-  private lateinit var nodeOutputService: NodeOutputService
+@TestConstructor(autowireMode = AutowireMode.ALL)
+class NodeOutputControllerTest(
+  private val mockMvc: MockMvc,
+  @MockitoBean private val nodeOutputService: NodeOutputService,
+) {
 
   @Test
   fun `InvalidRequestException from validation maps to 400 problem detail`() {
@@ -44,7 +43,7 @@ class NodeOutputControllerTest {
       .thenThrow(ResourceNotFoundException(message = "Workflow run not found"))
 
     mockMvc.perform(
-      get("/api/v1/data/wf-1/nodes/node-1/outputs/output").header("x-continuum-user-id", "alice")
+      get("/api/v1/data/wf-1/nodes/node-1/outputs/output").header("x-continuum-user-id", "alice"),
     )
 
     verify(nodeOutputService).getOutput(
@@ -53,7 +52,7 @@ class NodeOutputControllerTest {
       nodeId = eq(value = "node-1"),
       outputId = eq(value = "output"),
       page = eq(value = 0),
-      pageSize = eq(value = 10)
+      pageSize = eq(value = 10),
     )
   }
 
@@ -70,7 +69,7 @@ class NodeOutputControllerTest {
       nodeId = eq(value = "node-1"),
       outputId = eq(value = "output"),
       page = eq(value = 0),
-      pageSize = eq(value = 10)
+      pageSize = eq(value = 10),
     )
   }
 
@@ -80,7 +79,7 @@ class NodeOutputControllerTest {
       .thenThrow(ResourceNotFoundException(message = "Workflow run not found"))
 
     mockMvc.perform(
-      get("/api/v1/data/wf-1/nodes/node-1/outputs/output").header("x-continuum-user-id", "mallory")
+      get("/api/v1/data/wf-1/nodes/node-1/outputs/output").header("x-continuum-user-id", "mallory"),
     )
       .andExpect(status().isNotFound)
       .andExpect(jsonPath("$.status").value(404))
@@ -105,7 +104,7 @@ class NodeOutputControllerTest {
       nodeId = eq(value = "node-1"),
       outputId = eq(value = "data"),
       page = eq(value = 0),
-      pageSize = eq(value = 10)
+      pageSize = eq(value = 10),
     )
   }
 }

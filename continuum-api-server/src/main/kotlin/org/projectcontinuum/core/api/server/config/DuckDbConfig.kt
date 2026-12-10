@@ -20,7 +20,7 @@ private fun currentDuckDbPlatform(): String {
 @Component
 class DuckDbConfig {
 
-  private final val LOGGER = LoggerFactory.getLogger(DuckDbConfig::class.java)
+  private final val logger = LoggerFactory.getLogger(DuckDbConfig::class.java)
 
   @Bean
   fun getDuckDbConnection(): DuckDBConnection {
@@ -32,7 +32,7 @@ class DuckDbConfig {
     // Falls back to a network INSTALL for platforms without a bundled resource.
     val resourcePath = "/duckdb-extensions/${currentDuckDbPlatform()}/httpfs.duckdb_extension"
     val bundledExtension = javaClass.getResourceAsStream(resourcePath)
-    LOGGER.info("Loading DuckDB httpfs extension from bundled resource: $resourcePath")
+    logger.info("Loading DuckDB httpfs extension from bundled resource: $resourcePath")
     if (bundledExtension != null) {
       // DuckDB derives the extension's expected entrypoint symbol (e.g. "httpfs_init") from the
       // file's basename, so it must be named exactly "httpfs.duckdb_extension" — not a
@@ -48,13 +48,13 @@ class DuckDbConfig {
           "Make sure the checkout step fetches LFS content (actions/checkout with lfs: true, or `git lfs pull`)."
       }
       statement.execute("LOAD '${extensionFile.absolutePath}';")
-      LOGGER.info("Loaded DuckDB extension from $resourcePath")
+      logger.info("Loaded DuckDB extension from $resourcePath")
     } else {
       statement.execute(
         """
                 INSTALL httpfs;
                 LOAD httpfs;
-            """.trimIndent()
+        """.trimIndent(),
       )
     }
 

@@ -17,7 +17,7 @@ internal object PropertyRules {
     key: String,
     given: Map<String, Any?>,
     descriptor: ContinuumWorkflowModel.NodeData,
-    mode: ValidationMode
+    mode: ValidationMode,
   ): List<WorkflowIssue> = when (mode) {
     ValidationMode.AUTHORING -> authoringIssues(key = key, given = given, descriptor = descriptor)
     ValidationMode.RUN -> runIssues(key = key, given = given, schema = descriptor.propertiesSchema)
@@ -30,7 +30,7 @@ internal object PropertyRules {
       WorkflowIssue(
         message = "Node '$key': unknown property '$property'. Known properties: ${declared.joinToString(", ").ifEmpty { "(none)" }}.",
         node = key,
-        property = property
+        property = property,
       )
     }
     val merged: Map<String, Any?> = descriptor.properties + given
@@ -55,15 +55,14 @@ internal object PropertyRules {
     key: String,
     properties: Map<String, Any?>,
     schema: Map<String, Any?>,
-    keep: (ValidationHelper.SchemaViolation) -> Boolean
-  ): List<WorkflowIssue> =
-    ValidationHelper.findSchemaViolations(properties, schema)
-      .filter(keep)
-      .map { violation ->
-        WorkflowIssue(
-          message = "Node '$key' properties: ${violation.path.ifEmpty { "/" }}: ${violation.message}",
-          node = key,
-          property = violation.property
-        )
-      }
+    keep: (ValidationHelper.SchemaViolation) -> Boolean,
+  ): List<WorkflowIssue> = ValidationHelper.findSchemaViolations(properties, schema)
+    .filter(keep)
+    .map { violation ->
+      WorkflowIssue(
+        message = "Node '$key' properties: ${violation.path.ifEmpty { "/" }}: ${violation.message}",
+        node = key,
+        property = violation.property,
+      )
+    }
 }

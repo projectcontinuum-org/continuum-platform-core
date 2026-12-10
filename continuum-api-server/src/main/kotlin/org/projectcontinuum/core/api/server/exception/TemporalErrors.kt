@@ -7,10 +7,9 @@ import io.grpc.StatusRuntimeException
 object TemporalErrors {
 
   /** The gRPC status code of the first [StatusRuntimeException] in the cause chain of [failure], or null. */
-  fun grpcStatusCode(failure: Throwable): Status.Code? =
-    generateSequence(failure) { cause -> cause.cause }
-      .filterIsInstance<StatusRuntimeException>()
-      .firstOrNull()
-      ?.status
-      ?.code
+  fun grpcStatusCode(failure: Throwable): Status.Code? = generateSequence(failure) { cause -> cause.cause }
+    .filterIsInstance<StatusRuntimeException>()
+    .firstOrNull()
+    ?.status
+    ?.code
 }

@@ -36,5 +36,5 @@ data class CredentialEntity(
   val lastAccessedAt: Instant? = null,
   @Version
   @Column("entity_version")
-  val entityVersion: Long? = null
+  val entityVersion: Long? = null,
 )

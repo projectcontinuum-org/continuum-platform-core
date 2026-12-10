@@ -25,6 +25,7 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 /** The orchestration service registers the built-in Loop in the node registry at start-up, and a failed send never stops it. */
+@Suppress("LargeClass")
 class BuiltinNodeRegistrationPublisherTest {
 
   /** Reads the manifest the way the message bridge does (Jackson 3 into the commons model). */
@@ -39,7 +40,7 @@ class BuiltinNodeRegistrationPublisherTest {
   private fun publisherOn(
     streamBridge: StreamBridge,
     scheduler: VirtualTimeScheduler = VirtualTimeScheduler(),
-    heartbeatScheduler: VirtualTimeScheduler = VirtualTimeScheduler()
+    heartbeatScheduler: VirtualTimeScheduler = VirtualTimeScheduler(),
   ): BuiltinNodeRegistrationPublisher {
     val sender = BuiltinNodeRegistrationSender(streamBridge = streamBridge)
     return BuiltinNodeRegistrationPublisher(
@@ -51,9 +52,9 @@ class BuiltinNodeRegistrationPublisherTest {
         sender = sender,
         timing = timing,
         scheduler = heartbeatScheduler,
-        clock = heartbeatScheduler.clock(start = Instant.parse("2026-11-25T10:00:00Z"))
+        clock = heartbeatScheduler.clock(start = Instant.parse("2026-11-25T10:00:00Z")),
       ),
-      shutdownAction = { scheduler.shutDown() }
+      shutdownAction = { scheduler.shutDown() },
     )
   }
 
@@ -61,7 +62,7 @@ class BuiltinNodeRegistrationPublisherTest {
     val captor = argumentCaptor<Any>()
     verify(mock = streamBridge, mode = times(numInvocations = expectedSends)).send(
       eq(value = Channels.CONTINUUM_FEATURE_REGISTRATION_OUTPUT),
-      captor.capture()
+      captor.capture(),
     )
     return captor.allValues.map { value -> value as Message<*> }
   }
@@ -87,7 +88,7 @@ class BuiltinNodeRegistrationPublisherTest {
     assertEquals("\$builtin", request.getTaskQueue())
     assertTrue(
       actual = request.getWorkerId().startsWith(prefix = "orchestration-"),
-      message = "workerId was ${request.getWorkerId()}"
+      message = "workerId was ${request.getWorkerId()}",
     )
     assertEquals(listOf("Flow Control"), request.getCategories())
     assertEquals(emptyMap(), request.getExtensions())
@@ -140,7 +141,7 @@ class BuiltinNodeRegistrationPublisherTest {
       definition = BuiltinNodes.loop,
       workerId = "orchestration-test",
       registeredAt = Instant.parse("2026-11-25T10:00:00Z"),
-      ttlSeconds = 180
+      ttlSeconds = 180,
     )
 
     val manifest = bridgeMapper.readValue(request.getNodeManifest(), ContinuumWorkflowModel.NodeData::class.java)
@@ -187,7 +188,7 @@ class BuiltinNodeRegistrationPublisherTest {
       .map { message -> message.payload as FeatureRegistrationRequest }
     assertEquals(
       setOf(LoopNode.NODE_MODEL, "org.projectcontinuum.core.builtin.Other"),
-      requests.map { request -> request.getNodeId() }.toSet()
+      requests.map { request -> request.getNodeId() }.toSet(),
     )
     assertEquals(2, requests.count { request -> request.getNodeId() == LoopNode.NODE_MODEL }, "the failed Loop send is retried")
   }
@@ -232,7 +233,7 @@ class BuiltinNodeRegistrationPublisherTest {
     }
     val publisher = BuiltinNodeRegistrationPublisher(
       streamBridge = streamBridge,
-      properties = BuiltinRegistrationProperties(intervalSeconds = 60, ttlSeconds = 180, jitterPercent = 10)
+      properties = BuiltinRegistrationProperties(intervalSeconds = 60, ttlSeconds = 180, jitterPercent = 10),
     )
 
     publisher.publishBuiltinNodeRegistrations()

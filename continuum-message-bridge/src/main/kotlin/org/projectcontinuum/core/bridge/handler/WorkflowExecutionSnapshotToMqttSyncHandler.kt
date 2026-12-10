@@ -1,6 +1,5 @@
 package org.projectcontinuum.core.bridge.handler
 
-import tools.jackson.databind.ObjectMapper
 import org.eclipse.paho.client.mqttv3.MqttClient
 import org.eclipse.paho.client.mqttv3.MqttMessage
 import org.projectcontinuum.core.commons.model.WorkflowUpdateEvent
@@ -9,6 +8,7 @@ import org.springframework.context.annotation.Bean
 import org.springframework.kafka.support.KafkaHeaders
 import org.springframework.messaging.Message
 import org.springframework.stereotype.Component
+import tools.jackson.databind.ObjectMapper
 import java.util.function.Consumer
 
 /**
@@ -19,20 +19,29 @@ import java.util.function.Consumer
 @Component
 class WorkflowExecutionSnapshotToMqttSyncHandler(
   private val mqttClient: MqttClient,
-  private val objectMapper: ObjectMapper
+  private val objectMapper: ObjectMapper,
 ) {
 
   companion object {
-    private val LOGGER = LoggerFactory.getLogger(WorkflowExecutionSnapshotToMqttSyncHandler::class.java)
-    private val MQTT_TOPIC_PREFIX = "continuum/workflow/execution"
+    private val logger = LoggerFactory.getLogger(WorkflowExecutionSnapshotToMqttSyncHandler::class.java)
+    private const val MQTT_TOPIC_PREFIX = "continuum/workflow/execution"
   }
 
+  /**
+   * Builds the consumer bean Spring Cloud Stream binds to the workflow snapshot topic. The bean name (the [Bean]
+   * annotation value) is what Spring Cloud Stream's function definition references; the method name is kept different
+   * from the class name to avoid confusion.
+   */
   @Bean("continuum-core-event-WorkflowExecutionSnapshot-input")
-  fun workflowExecutionSnapshotToMqttSyncHandler(): Consumer<Message<WorkflowUpdateEvent>> = Consumer { message ->
+  // A consumer boundary catch-all: any failure in one message must not stop the consumer. Catching the broad
+  // Exception base is intentional here — this is the last line of defence before the Kafka consumer loop.
+  @Suppress("TooGenericExceptionCaught")
+  fun handleSnapshotToMqtt(): Consumer<Message<WorkflowUpdateEvent>> = Consumer { message ->
     try {
       handle(message)
     } catch (e: Exception) {
-      LOGGER.error("Error occurred in WorkflowExecutionSnapshot consumer.", e)
+      // A consumer boundary catch-all: any failure in one message must not stop the consumer.
+      logger.error("Error occurred in WorkflowExecutionSnapshot consumer.", e)
     }
   }
 
@@ -40,7 +49,7 @@ class WorkflowExecutionSnapshotToMqttSyncHandler(
     val messagePayloads = objectMapper
       .writeValueAsString(message.payload)
       .toByteArray(Charsets.UTF_8)
-    LOGGER.debug("Forwarding to MQTT: ${String(messagePayloads)}")
+    logger.debug("Forwarding to MQTT: ${String(messagePayloads)}")
     val workflowId = message.headers[KafkaHeaders.RECEIVED_KEY] as String
     val mqttMessage = MqttMessage().apply {
       payload = messagePayloads
@@ -49,7 +58,7 @@ class WorkflowExecutionSnapshotToMqttSyncHandler(
     }
     mqttClient.publish(
       "$MQTT_TOPIC_PREFIX/$workflowId/update",
-      mqttMessage
+      mqttMessage,
     )
   }
 }

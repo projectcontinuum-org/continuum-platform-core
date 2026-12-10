@@ -37,6 +37,7 @@ internal object FlowVariableCelValues {
             pending.addLast(entryValue to { converted -> target[textKey] = converted })
           }
         }
+
         is List<*> -> {
           val target = ArrayList<Any>(source.size)
           repeat(times = source.size) { target.add(NullValue.NULL_VALUE) }
@@ -45,6 +46,7 @@ internal object FlowVariableCelValues {
             pending.addLast(element to { converted -> target[index] = converted })
           }
         }
+
         else -> store(scalarOf(value = source))
       }
     }

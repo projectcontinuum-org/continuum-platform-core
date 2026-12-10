@@ -31,17 +31,14 @@ class GlobalExceptionHandler : ResponseEntityExceptionHandler() {
     /** Deprecated: the same text as `detail`, kept for clients of the former `{"error": "..."}` bodies. */
     const val LEGACY_ERROR_PROPERTY = "error"
 
-    fun problem(status: HttpStatus, detail: String): ProblemDetail =
-      ProblemDetail.forStatusAndDetail(status, detail).also { it.setProperty(LEGACY_ERROR_PROPERTY, detail) }
+    fun problem(status: HttpStatus, detail: String): ProblemDetail = ProblemDetail.forStatusAndDetail(status, detail).also { it.setProperty(LEGACY_ERROR_PROPERTY, detail) }
   }
 
   @ExceptionHandler(WorkbenchNotFoundException::class)
-  fun handleNotFound(ex: WorkbenchNotFoundException): ResponseEntity<ProblemDetail> =
-    respond(problem(status = HttpStatus.NOT_FOUND, detail = ex.message ?: "Not found"))
+  fun handleNotFound(ex: WorkbenchNotFoundException): ResponseEntity<ProblemDetail> = respond(problem(status = HttpStatus.NOT_FOUND, detail = ex.message ?: "Not found"))
 
   @ExceptionHandler(WorkbenchAlreadyExistsException::class)
-  fun handleConflict(ex: WorkbenchAlreadyExistsException): ResponseEntity<ProblemDetail> =
-    respond(problem(status = HttpStatus.CONFLICT, detail = ex.message ?: "Workbench already exists"))
+  fun handleConflict(ex: WorkbenchAlreadyExistsException): ResponseEntity<ProblemDetail> = respond(problem(status = HttpStatus.CONFLICT, detail = ex.message ?: "Workbench already exists"))
 
   @ExceptionHandler(KubernetesClientException::class)
   fun handleKubernetesError(ex: KubernetesClientException): ResponseEntity<ProblemDetail> {
@@ -50,12 +47,17 @@ class GlobalExceptionHandler : ResponseEntityExceptionHandler() {
   }
 
   @ExceptionHandler(IllegalArgumentException::class)
-  fun handleBadRequest(ex: IllegalArgumentException): ResponseEntity<ProblemDetail> =
-    respond(problem(status = HttpStatus.BAD_REQUEST, detail = ex.message ?: "Bad request"))
+  fun handleBadRequest(ex: IllegalArgumentException): ResponseEntity<ProblemDetail> = respond(problem(status = HttpStatus.BAD_REQUEST, detail = ex.message ?: "Bad request"))
 
   @ExceptionHandler(RestClientException::class)
   fun handleRestClientError(ex: RestClientException): ResponseEntity<ProblemDetail> {
     log.error("External API call failed", ex)
+    return respond(problem(status = HttpStatus.BAD_GATEWAY, detail = "Failed to fetch data from external service"))
+  }
+
+  @ExceptionHandler(DockerHubFetchException::class)
+  fun handleDockerHubFetchError(ex: DockerHubFetchException): ResponseEntity<ProblemDetail> {
+    log.error("Docker Hub fetch failed", ex)
     return respond(problem(status = HttpStatus.BAD_GATEWAY, detail = "Failed to fetch data from external service"))
   }
 
@@ -70,7 +72,7 @@ class GlobalExceptionHandler : ResponseEntityExceptionHandler() {
     ex: org.springframework.web.bind.ServletRequestBindingException,
     headers: HttpHeaders,
     status: HttpStatusCode,
-    request: WebRequest
+    request: WebRequest,
   ): ResponseEntity<Any>? {
     val detail = if (ex is MissingRequestHeaderException) ex.message else ex.body.detail ?: "Bad request"
     return ResponseEntity.status(status).headers(headers).body(problem(status = HttpStatus.valueOf(status.value()), detail = detail))
@@ -81,7 +83,7 @@ class GlobalExceptionHandler : ResponseEntityExceptionHandler() {
     body: Any?,
     headers: HttpHeaders,
     statusCode: HttpStatusCode,
-    request: WebRequest
+    request: WebRequest,
   ): ResponseEntity<Any> {
     if (body is ProblemDetail && body.properties?.containsKey(LEGACY_ERROR_PROPERTY) != true) {
       body.setProperty(LEGACY_ERROR_PROPERTY, body.detail ?: body.title ?: "Bad request")
@@ -89,6 +91,5 @@ class GlobalExceptionHandler : ResponseEntityExceptionHandler() {
     return super.createResponseEntity(body, headers, statusCode, request)
   }
 
-  private fun respond(problem: ProblemDetail): ResponseEntity<ProblemDetail> =
-    ResponseEntity.status(problem.status).body(problem)
+  private fun respond(problem: ProblemDetail): ResponseEntity<ProblemDetail> = ResponseEntity.status(problem.status).body(problem)
 }

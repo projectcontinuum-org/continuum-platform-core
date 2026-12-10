@@ -21,12 +21,11 @@ internal object LoopEdgeRules {
     val loopEndpoint = listOfNotNull(edge.from, edge.to).firstOrNull { key -> scopes.isLoop(key = key) } ?: return null
     return WorkflowIssue(
       message = "Edge $label: '$loopEndpoint' is a loop. A loop has no ports; connect the nodes inside it instead.",
-      edge = label
+      edge = label,
     )
   }
 
-  fun collapsedCycleIssues(scopes: LoopScopes, edges: List<GraphEdge>): List<WorkflowIssue> =
-    scopes.scopes.flatMap { scope -> cycleIssuesInScope(scope = scope, scopes = scopes, edges = edges) }
+  fun collapsedCycleIssues(scopes: LoopScopes, edges: List<GraphEdge>): List<WorkflowIssue> = scopes.scopes.flatMap { scope -> cycleIssuesInScope(scope = scope, scopes = scopes, edges = edges) }
 
   private fun cycleIssuesInScope(scope: String?, scopes: LoopScopes, edges: List<GraphEdge>): List<WorkflowIssue> {
     val vertices = scopes.directChildren(scope = scope)
@@ -40,7 +39,7 @@ internal object LoopEdgeRules {
         WorkflowIssue(
           message = "The edges leave loop '$loopKey' and come back into it through '$outsideNode'. A node outside a " +
             "loop cannot run between its iterations; move '$outsideNode' into '$loopKey' or remove one of the edges.",
-          node = loopKey
+          node = loopKey,
         )
       }
   }
@@ -50,17 +49,28 @@ internal object LoopEdgeRules {
     scope: String?,
     vertices: List<String>,
     scopes: LoopScopes,
-    edges: List<GraphEdge>
+    edges: List<GraphEdge>,
   ): Map<String, List<String>> {
     val successors = vertices.associateWith { mutableListOf<String>() }
-    for (edge in edges) {
-      val from = scopes.directChildIn(scope = scope, key = edge.from ?: continue) ?: continue
-      val to = scopes.directChildIn(scope = scope, key = edge.to ?: continue) ?: continue
-      if (from == to) continue
-      val fromSuccessors = successors[from] ?: continue
-      if (to !in fromSuccessors) fromSuccessors += to
+    // Map each edge to its collapsed (from, to) pair inside this scope, dropping edges that
+    // have a null endpoint, an endpoint outside the scope, or are self-edges.
+    val collapsedEdges = edges.mapNotNull { edge -> collapsedEdgePair(scope = scope, scopes = scopes, edge = edge) }
+    // Add each collapsed target to its source's successor list, deduplicated.
+    for ((from, to) in collapsedEdges) {
+      val fromSuccessors = successors[from]
+      if (fromSuccessors != null && to !in fromSuccessors) fromSuccessors += to
     }
     return successors
+  }
+
+  /** The (from, to) pair of an edge as direct children of [scope], or null when it should be skipped. */
+  private fun collapsedEdgePair(scope: String?, scopes: LoopScopes, edge: GraphEdge): Pair<String, String>? {
+    // Both endpoints must be present; null ones are skipped (the edge is malformed elsewhere).
+    val from = scopes.directChildIn(scope = scope, key = edge.from ?: return null) ?: return null
+    val to = scopes.directChildIn(scope = scope, key = edge.to ?: return null) ?: return null
+    // Drop self-edges: a node is never its own successor.
+    if (from == to) return null
+    return from to to
   }
 }
 

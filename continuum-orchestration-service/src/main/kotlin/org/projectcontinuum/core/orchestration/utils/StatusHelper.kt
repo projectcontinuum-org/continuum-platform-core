@@ -1,8 +1,8 @@
 package org.projectcontinuum.core.orchestration.utils
 
+import jakarta.annotation.PostConstruct
 import org.projectcontinuum.core.commons.event.Channels
 import org.projectcontinuum.core.commons.model.WorkflowUpdateEvent
-import jakarta.annotation.PostConstruct
 import org.slf4j.LoggerFactory
 import org.springframework.cloud.stream.function.StreamBridge
 import org.springframework.kafka.support.KafkaHeaders
@@ -42,11 +42,11 @@ import org.springframework.stereotype.Component
  */
 @Component
 class StatusHelper(
-  val streamBridge: StreamBridge
+  val streamBridge: StreamBridge,
 ) {
   companion object {
     /** Logger instance for this class */
-    private val LOGGER = LoggerFactory.getLogger(StatusHelper::class.java)
+    private val logger = LoggerFactory.getLogger(StatusHelper::class.java)
 
     /** Static reference to StreamBridge for use from Temporal workflows */
     private var streamBridge: StreamBridge? = null
@@ -64,11 +64,11 @@ class StatusHelper(
      * @param workflowId The unique identifier of the workflow (used as Kafka message key)
      * @param workflowSnapshot The workflow update event containing current state
      */
+    @Suppress("TooGenericExceptionCaught")
     fun publishWorkflowSnapshot(
       workflowId: String,
-      workflowSnapshot: WorkflowUpdateEvent
+      workflowSnapshot: WorkflowUpdateEvent,
     ) {
-
       if (streamBridge != null) {
         try {
           // Send message to Kafka with workflow ID as the partition key
@@ -78,15 +78,16 @@ class StatusHelper(
               .withPayload(workflowSnapshot)
               .setHeader(KafkaHeaders.KEY, workflowId)
               .setHeader("content-type", "application/json")
-              .build()
+              .build(),
           )
         } catch (ex: RuntimeException) {
-          // Log error but don't fail the workflow - status updates are best-effort
-          LOGGER.error("Unable to send status", ex)
+          // Log error but don't fail the workflow - status updates are best-effort. A broad catch is intentional so
+          // no send failure, whatever its type, can escape into the workflow thread.
+          logger.error("Unable to send status", ex)
         }
       } else {
         // StreamBridge not yet initialized - this can happen during startup
-        LOGGER.warn("StreamBridge is null. Cannot send message to Kafka.")
+        logger.warn("StreamBridge is null. Cannot send message to Kafka.")
       }
     }
 

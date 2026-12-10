@@ -47,7 +47,7 @@ class WorkflowFormatVersionRuleTest {
     val message = issue?.message.orEmpty()
     assertTrue(
       actual = message.contains(other = "format version $version is not supported"),
-      message = message
+      message = message,
     )
     assertTrue(actual = message.contains(other = "accepts versions 2 to 5"), message = message)
     assertNull(actual = issue?.node)
@@ -92,11 +92,11 @@ class WorkflowFormatVersionRuleTest {
     assertEquals(expected = 2, actual = result.errors.size, message = result.errors.toString())
     assertTrue(
       actual = result.errors[0].message.contains(other = "format version ${WORKFLOW_SUPPORTED_VERSION_MAX + 1} is not supported"),
-      message = result.errors.toString()
+      message = result.errors.toString(),
     )
     assertTrue(
       actual = result.errors[1].message.contains(other = "not a valid URI path"),
-      message = result.errors.toString()
+      message = result.errors.toString(),
     )
   }
 

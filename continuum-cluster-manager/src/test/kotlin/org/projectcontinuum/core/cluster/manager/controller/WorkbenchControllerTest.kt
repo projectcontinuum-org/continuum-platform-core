@@ -1,6 +1,5 @@
 package org.projectcontinuum.core.cluster.manager.controller
 
-import com.fasterxml.jackson.module.kotlin.jacksonObjectMapper
 import io.fabric8.kubernetes.client.KubernetesClientException
 import org.junit.jupiter.api.Test
 import org.mockito.kotlin.any
@@ -17,38 +16,48 @@ import org.projectcontinuum.core.cluster.manager.service.DockerHubService
 import org.projectcontinuum.core.cluster.manager.service.DockerHubTag
 import org.projectcontinuum.core.cluster.manager.service.OverlayService
 import org.projectcontinuum.core.cluster.manager.service.WorkbenchService
-import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest
 import org.springframework.http.MediaType
+import org.springframework.test.context.TestConstructor
 import org.springframework.test.context.bean.override.mockito.MockitoBean
 import org.springframework.test.web.servlet.MockMvc
-import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*
-import org.springframework.test.web.servlet.result.MockMvcResultMatchers.*
+import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete
+import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get
+import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post
+import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put
+import org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath
+import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
 import java.time.Instant
 import java.util.UUID
 
+// A slice test covering every endpoint of WorkbenchController with mocked service beans.
+// The class covers all CRUD operations, suspend/resume, liveness, tags and authorization;
+// each test is self-contained and the full set forms a single coherent narrative of the
+// controller contract. Splitting it would scatter that narrative without reducing the
+// overall test surface.
+@Suppress("LargeClass")
+@TestConstructor(autowireMode = TestConstructor.AutowireMode.ALL)
 @WebMvcTest(WorkbenchController::class)
-class WorkbenchControllerTest {
-
-  @Autowired
-  private lateinit var mockMvc: MockMvc
-
+class WorkbenchControllerTest(
+  private val mockMvc: MockMvc,
+  // Declared as a mock bean so the controller's constructor gets its dependency.
+  // Referenced by verify() in the tests below.
   @MockitoBean
-  private lateinit var workbenchService: WorkbenchService
-
+  private val workbenchService: WorkbenchService,
   @MockitoBean
-  private lateinit var dockerHubService: DockerHubService
-
+  private val dockerHubService: DockerHubService,
+  // Declared as a mock bean so Spring's context has the controller's overlay dependency.
+  // Not directly referenced by test methods; the mock is enough to satisfy the constructor.
+  @Suppress("UnusedPrivateProperty")
   @MockitoBean
-  private lateinit var overlayService: OverlayService
-
-  private val objectMapper = jacksonObjectMapper()
+  private val overlayService: OverlayService,
+) {
 
   private fun sampleResponse(
     instanceName: String = "my-workbench",
     status: String = WorkbenchStatus.RUNNING.name,
     namespace: String = "default",
-    userId: String = "user-1"
+    userId: String = "user-1",
   ) = WorkbenchResponse(
     instanceId = UUID.randomUUID(),
     instanceName = instanceName,
@@ -61,7 +70,7 @@ class WorkbenchControllerTest {
     serviceEndpoint = "wb-test-svc.$namespace.svc.cluster.local:8080",
     ingressUrl = null,
     createdAt = Instant.now(),
-    updatedAt = Instant.now()
+    updatedAt = Instant.now(),
   )
 
   // ── POST /api/v1/workbench ──────────────────────────────────────────
@@ -75,7 +84,7 @@ class WorkbenchControllerTest {
       post("/api/v1/workbench")
         .header("x-continuum-user-id", "user-1")
         .contentType(MediaType.APPLICATION_JSON)
-        .content("""{"instanceName": "my-workbench"}""")
+        .content("""{"instanceName": "my-workbench"}"""),
     )
       .andExpect(status().isCreated)
       .andExpect(jsonPath("$.instanceName").value("my-workbench"))
@@ -90,7 +99,7 @@ class WorkbenchControllerTest {
     mockMvc.perform(
       post("/api/v1/workbench")
         .contentType(MediaType.APPLICATION_JSON)
-        .content("""{"instanceName": "my-workbench"}""")
+        .content("""{"instanceName": "my-workbench"}"""),
     )
       .andExpect(status().isCreated)
   }
@@ -104,7 +113,7 @@ class WorkbenchControllerTest {
       post("/api/v1/workbench")
         .header("x-continuum-user-id", "user-1")
         .contentType(MediaType.APPLICATION_JSON)
-        .content("""{"instanceName": "my-workbench"}""")
+        .content("""{"instanceName": "my-workbench"}"""),
     )
       .andExpect(status().isConflict)
       .andExpect(jsonPath("$.error").value("Workbench 'my-workbench' already exists for user 'user-1'"))
@@ -119,7 +128,8 @@ class WorkbenchControllerTest {
       post("/api/v1/workbench")
         .header("x-continuum-user-id", "user-1")
         .contentType(MediaType.APPLICATION_JSON)
-        .content("""{
+        .content(
+          """{
           "instanceName": "my-workbench",
           "image": "theiaide/theia:next",
           "resources": {
@@ -130,7 +140,8 @@ class WorkbenchControllerTest {
             "storageSize": "10Gi",
             "storageClassName": "fast-ssd"
           }
-        }""")
+        }""",
+        ),
     )
       .andExpect(status().isCreated)
       .andExpect(jsonPath("$.instanceName").value("my-workbench"))
@@ -145,7 +156,7 @@ class WorkbenchControllerTest {
       post("/api/v1/workbench")
         .header("x-continuum-user-id", "user-1")
         .contentType(MediaType.APPLICATION_JSON)
-        .content("""{"instanceName": "my-workbench"}""")
+        .content("""{"instanceName": "my-workbench"}"""),
     )
       .andExpect(status().isInternalServerError)
       .andExpect(jsonPath("$.error").value("Kubernetes operation failed: connection refused"))
@@ -160,7 +171,7 @@ class WorkbenchControllerTest {
       post("/api/v1/workbench")
         .header("x-continuum-user-id", "user-1")
         .contentType(MediaType.APPLICATION_JSON)
-        .content("""{"instanceName": "my-workbench"}""")
+        .content("""{"instanceName": "my-workbench"}"""),
     )
       .andExpect(status().isInternalServerError)
       .andExpect(jsonPath("$.error").value("Internal server error"))
@@ -175,7 +186,7 @@ class WorkbenchControllerTest {
 
     mockMvc.perform(
       get("/api/v1/workbench/my-workbench")
-        .header("x-continuum-user-id", "user-1")
+        .header("x-continuum-user-id", "user-1"),
     )
       .andExpect(status().isOk)
       .andExpect(jsonPath("$.instanceName").value("my-workbench"))
@@ -189,7 +200,7 @@ class WorkbenchControllerTest {
 
     mockMvc.perform(
       get("/api/v1/workbench/missing")
-        .header("x-continuum-user-id", "user-1")
+        .header("x-continuum-user-id", "user-1"),
     )
       .andExpect(status().isNotFound)
       .andExpect(jsonPath("$.error").value("Workbench 'missing' not found for user 'user-1'"))
@@ -201,7 +212,7 @@ class WorkbenchControllerTest {
     whenever(workbenchService.getWorkbenchStatus("anonymous", "my-workbench")).thenReturn(response)
 
     mockMvc.perform(
-      get("/api/v1/workbench/my-workbench")
+      get("/api/v1/workbench/my-workbench"),
     )
       .andExpect(status().isOk)
       .andExpect(jsonPath("$.userId").value("anonymous"))
@@ -224,19 +235,19 @@ class WorkbenchControllerTest {
         memoryRequest = "1Gi",
         memoryLimit = "4Gi",
         storageSize = "20Gi",
-        storageClassName = "fast-ssd"
+        storageClassName = "fast-ssd",
       ),
       overlayVariant = null,
       serviceEndpoint = "wb-$instanceId-svc.staging.svc.cluster.local:8080",
       ingressUrl = null,
       createdAt = now,
-      updatedAt = now
+      updatedAt = now,
     )
     whenever(workbenchService.getWorkbenchStatus("user-1", "full-wb")).thenReturn(response)
 
     mockMvc.perform(
       get("/api/v1/workbench/full-wb")
-        .header("x-continuum-user-id", "user-1")
+        .header("x-continuum-user-id", "user-1"),
     )
       .andExpect(status().isOk)
       .andExpect(jsonPath("$.instanceId").value(instanceId.toString()))
@@ -263,7 +274,7 @@ class WorkbenchControllerTest {
     mockMvc.perform(
       get("/api/v1/workbench/authorize")
         .header("x-continuum-user-id", "user-1")
-        .header("X-Forwarded-Host", "wb-abc-ns.example.com")
+        .header("X-Forwarded-Host", "wb-abc-ns.example.com"),
     )
       .andExpect(status().isOk)
   }
@@ -275,7 +286,7 @@ class WorkbenchControllerTest {
     mockMvc.perform(
       get("/api/v1/workbench/authorize")
         .header("x-continuum-user-id", "user-1")
-        .header("X-Forwarded-Host", "wb-abc-ns.example.com")
+        .header("X-Forwarded-Host", "wb-abc-ns.example.com"),
     )
       .andExpect(status().isForbidden)
   }
@@ -284,7 +295,7 @@ class WorkbenchControllerTest {
   fun `GET authorize returns 400 when user-id header is missing`() {
     mockMvc.perform(
       get("/api/v1/workbench/authorize")
-        .header("X-Forwarded-Host", "wb-abc-ns.example.com")
+        .header("X-Forwarded-Host", "wb-abc-ns.example.com"),
     )
       .andExpect(status().isBadRequest)
   }
@@ -293,19 +304,18 @@ class WorkbenchControllerTest {
   fun `GET authorize returns 400 when X-Forwarded-Host header is missing`() {
     mockMvc.perform(
       get("/api/v1/workbench/authorize")
-        .header("x-continuum-user-id", "user-1")
+        .header("x-continuum-user-id", "user-1"),
     )
       .andExpect(status().isBadRequest)
   }
 
   // ── DELETE /api/v1/workbench/{instanceName} ─────────────────────────
 
-
   @Test
   fun `DELETE returns 204`() {
     mockMvc.perform(
       delete("/api/v1/workbench/my-workbench")
-        .header("x-continuum-user-id", "user-1")
+        .header("x-continuum-user-id", "user-1"),
     )
       .andExpect(status().isNoContent)
 
@@ -319,7 +329,7 @@ class WorkbenchControllerTest {
 
     mockMvc.perform(
       delete("/api/v1/workbench/missing")
-        .header("x-continuum-user-id", "user-1")
+        .header("x-continuum-user-id", "user-1"),
     )
       .andExpect(status().isNotFound)
       .andExpect(jsonPath("$.error").exists())
@@ -328,7 +338,7 @@ class WorkbenchControllerTest {
   @Test
   fun `DELETE without user-id header defaults to anonymous`() {
     mockMvc.perform(
-      delete("/api/v1/workbench/my-workbench")
+      delete("/api/v1/workbench/my-workbench"),
     )
       .andExpect(status().isNoContent)
 
@@ -344,7 +354,7 @@ class WorkbenchControllerTest {
 
     mockMvc.perform(
       get("/api/v1/workbench")
-        .header("x-continuum-user-id", "user-1")
+        .header("x-continuum-user-id", "user-1"),
     )
       .andExpect(status().isOk)
       .andExpect(jsonPath("$.length()").value(2))
@@ -358,7 +368,7 @@ class WorkbenchControllerTest {
 
     mockMvc.perform(
       get("/api/v1/workbench")
-        .header("x-continuum-user-id", "user-1")
+        .header("x-continuum-user-id", "user-1"),
     )
       .andExpect(status().isOk)
       .andExpect(jsonPath("$.length()").value(0))
@@ -369,7 +379,7 @@ class WorkbenchControllerTest {
     whenever(workbenchService.listWorkbenches("anonymous")).thenReturn(emptyList())
 
     mockMvc.perform(
-      get("/api/v1/workbench")
+      get("/api/v1/workbench"),
     )
       .andExpect(status().isOk)
 
@@ -388,7 +398,7 @@ class WorkbenchControllerTest {
       put("/api/v1/workbench/my-workbench")
         .header("x-continuum-user-id", "user-1")
         .contentType(MediaType.APPLICATION_JSON)
-        .content("""{"image": "theiaide/theia:next"}""")
+        .content("""{"image": "theiaide/theia:next"}"""),
     )
       .andExpect(status().isOk)
       .andExpect(jsonPath("$.instanceName").value("my-workbench"))
@@ -403,7 +413,7 @@ class WorkbenchControllerTest {
       put("/api/v1/workbench/missing")
         .header("x-continuum-user-id", "user-1")
         .contentType(MediaType.APPLICATION_JSON)
-        .content("""{"image": "theiaide/theia:next"}""")
+        .content("""{"image": "theiaide/theia:next"}"""),
     )
       .andExpect(status().isNotFound)
       .andExpect(jsonPath("$.error").exists())
@@ -419,7 +429,8 @@ class WorkbenchControllerTest {
       put("/api/v1/workbench/my-workbench")
         .header("x-continuum-user-id", "user-1")
         .contentType(MediaType.APPLICATION_JSON)
-        .content("""{
+        .content(
+          """{
           "resources": {
             "cpuRequest": "2",
             "cpuLimit": "8",
@@ -427,7 +438,8 @@ class WorkbenchControllerTest {
             "memoryLimit": "8Gi",
             "storageSize": "50Gi"
           }
-        }""")
+        }""",
+        ),
     )
       .andExpect(status().isOk)
   }
@@ -441,7 +453,7 @@ class WorkbenchControllerTest {
     mockMvc.perform(
       put("/api/v1/workbench/my-workbench")
         .contentType(MediaType.APPLICATION_JSON)
-        .content("""{"image": "theiaide/theia:next"}""")
+        .content("""{"image": "theiaide/theia:next"}"""),
     )
       .andExpect(status().isOk)
 
@@ -457,7 +469,7 @@ class WorkbenchControllerTest {
 
     mockMvc.perform(
       put("/api/v1/workbench/my-workbench/suspend")
-        .header("x-continuum-user-id", "user-1")
+        .header("x-continuum-user-id", "user-1"),
     )
       .andExpect(status().isOk)
       .andExpect(jsonPath("$.instanceName").value("my-workbench"))
@@ -471,7 +483,7 @@ class WorkbenchControllerTest {
 
     mockMvc.perform(
       put("/api/v1/workbench/missing/suspend")
-        .header("x-continuum-user-id", "user-1")
+        .header("x-continuum-user-id", "user-1"),
     )
       .andExpect(status().isNotFound)
       .andExpect(jsonPath("$.error").exists())
@@ -484,7 +496,7 @@ class WorkbenchControllerTest {
 
     mockMvc.perform(
       put("/api/v1/workbench/my-workbench/suspend")
-        .header("x-continuum-user-id", "user-1")
+        .header("x-continuum-user-id", "user-1"),
     )
       .andExpect(status().isBadRequest)
       .andExpect(jsonPath("$.error").value("Workbench 'my-workbench' is already suspended"))
@@ -496,7 +508,7 @@ class WorkbenchControllerTest {
     whenever(workbenchService.suspendWorkbench("anonymous", "my-workbench")).thenReturn(response)
 
     mockMvc.perform(
-      put("/api/v1/workbench/my-workbench/suspend")
+      put("/api/v1/workbench/my-workbench/suspend"),
     )
       .andExpect(status().isOk)
 
@@ -512,7 +524,7 @@ class WorkbenchControllerTest {
 
     mockMvc.perform(
       put("/api/v1/workbench/my-workbench/resume")
-        .header("x-continuum-user-id", "user-1")
+        .header("x-continuum-user-id", "user-1"),
     )
       .andExpect(status().isOk)
       .andExpect(jsonPath("$.instanceName").value("my-workbench"))
@@ -526,7 +538,7 @@ class WorkbenchControllerTest {
 
     mockMvc.perform(
       put("/api/v1/workbench/missing/resume")
-        .header("x-continuum-user-id", "user-1")
+        .header("x-continuum-user-id", "user-1"),
     )
       .andExpect(status().isNotFound)
       .andExpect(jsonPath("$.error").exists())
@@ -539,7 +551,7 @@ class WorkbenchControllerTest {
 
     mockMvc.perform(
       put("/api/v1/workbench/my-workbench/resume")
-        .header("x-continuum-user-id", "user-1")
+        .header("x-continuum-user-id", "user-1"),
     )
       .andExpect(status().isBadRequest)
       .andExpect(jsonPath("$.error").value("Workbench 'my-workbench' is not suspended"))
@@ -551,7 +563,7 @@ class WorkbenchControllerTest {
     whenever(workbenchService.resumeWorkbench("anonymous", "my-workbench")).thenReturn(response)
 
     mockMvc.perform(
-      put("/api/v1/workbench/my-workbench/resume")
+      put("/api/v1/workbench/my-workbench/resume"),
     )
       .andExpect(status().isOk)
 
@@ -567,7 +579,7 @@ class WorkbenchControllerTest {
 
     mockMvc.perform(
       get("/api/v1/workbench/my-workbench/liveness")
-        .header("x-continuum-user-id", "user-1")
+        .header("x-continuum-user-id", "user-1"),
     )
       .andExpect(status().isOk)
       .andExpect(jsonPath("$.ready").value(true))
@@ -581,7 +593,7 @@ class WorkbenchControllerTest {
 
     mockMvc.perform(
       get("/api/v1/workbench/starting-wb/liveness")
-        .header("x-continuum-user-id", "user-1")
+        .header("x-continuum-user-id", "user-1"),
     )
       .andExpect(status().isOk)
       .andExpect(jsonPath("$.ready").value(false))
@@ -594,7 +606,7 @@ class WorkbenchControllerTest {
 
     mockMvc.perform(
       get("/api/v1/workbench/missing/liveness")
-        .header("x-continuum-user-id", "user-1")
+        .header("x-continuum-user-id", "user-1"),
     )
       .andExpect(status().isNotFound)
       .andExpect(jsonPath("$.error").exists())
@@ -606,7 +618,7 @@ class WorkbenchControllerTest {
       .thenReturn(WorkbenchLivenessResponse(ready = true, status = WorkbenchStatus.RUNNING.name))
 
     mockMvc.perform(
-      get("/api/v1/workbench/my-workbench/liveness")
+      get("/api/v1/workbench/my-workbench/liveness"),
     )
       .andExpect(status().isOk)
 
@@ -619,7 +631,7 @@ class WorkbenchControllerTest {
   fun `GET tags returns available Docker Hub tags`() {
     val tags = listOf(
       DockerHubTag("0.0.5", "2024-01-01T00:00:00Z", 123456L),
-      DockerHubTag("latest", "2024-01-02T00:00:00Z", 654321L)
+      DockerHubTag("latest", "2024-01-02T00:00:00Z", 654321L),
     )
     whenever(dockerHubService.getAvailableTags()).thenReturn(tags)
 

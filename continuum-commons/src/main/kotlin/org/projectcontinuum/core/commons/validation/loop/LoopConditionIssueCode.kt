@@ -12,7 +12,7 @@ enum class LoopConditionIssueCode(val reasonText: String, val isRuntime: Boolean
   TOO_LONG(reasonText = "is longer than ${LoopConditionLimits.MAX_EXPRESSION_LENGTH} characters", isRuntime = false),
   TOO_DEEP(
     reasonText = "nests brackets deeper than ${LoopConditionLimits.MAX_NESTING_DEPTH} levels",
-    isRuntime = false
+    isRuntime = false,
   ),
   SYNTAX(reasonText = "is not a valid CEL expression", isRuntime = false),
   CHECK_ERROR(reasonText = "does not type-check", isRuntime = false),
@@ -20,10 +20,10 @@ enum class LoopConditionIssueCode(val reasonText: String, val isRuntime: Boolean
   INVALID_LITERAL(reasonText = "contains an invalid regex, timestamp or duration literal", isRuntime = false),
   REBOUND_NAME(
     reasonText = "binds a name that is already bound in an enclosing scope, or binds vars",
-    isRuntime = false
+    isRuntime = false,
   ),
   MISSING_VARIABLE(reasonText = "reads a flow variable that is not set", isRuntime = true),
   EVALUATION_ERROR(reasonText = "failed to evaluate", isRuntime = true),
   LIMIT_EXCEEDED(reasonText = "exceeded a cost limit", isRuntime = true),
-  NON_BOOLEAN_RESULT(reasonText = "returned a value that is not true or false", isRuntime = true)
+  NON_BOOLEAN_RESULT(reasonText = "returned a value that is not true or false", isRuntime = true),
 }

@@ -15,14 +15,19 @@ import org.projectcontinuum.core.api.server.model.WorkflowRunResponse
 import org.projectcontinuum.core.api.server.model.WorkflowRunSummary
 import org.projectcontinuum.core.api.server.service.WorkflowRunService
 import org.springframework.data.domain.Page
-import org.springframework.web.bind.annotation.*
+import org.springframework.web.bind.annotation.GetMapping
+import org.springframework.web.bind.annotation.PathVariable
+import org.springframework.web.bind.annotation.RequestHeader
+import org.springframework.web.bind.annotation.RequestMapping
+import org.springframework.web.bind.annotation.RequestParam
+import org.springframework.web.bind.annotation.RestController
 
 @RestController
 @RequestMapping("/api/v1/workflow-runs", produces = ["application/json"])
 @Tag(name = ApiTags.WORKFLOW_RUNS)
 @SecurityRequirement(name = OpenApiConfig.USER_ID_SECURITY_SCHEME)
 class WorkflowRunController(
-  val workflowRunService: WorkflowRunService
+  val workflowRunService: WorkflowRunService,
 ) {
 
   companion object {
@@ -44,7 +49,7 @@ Pages through the caller's runs from the database, newest first, without their s
 `GET /api/v1/workflow-runs/{workflowId}` for one run in full). Used by the workbench's run history.
 
 The page is Spring Data's `PagedModel`: `content` plus `page.size`, `page.number`, `page.totalElements` and
-`page.totalPages`. Read-only."""
+`page.totalPages`. Read-only.""",
   )
   @ApiResponse(responseCode = "200", description = "One page of run summaries.")
   @ApiResponse(
@@ -54,9 +59,9 @@ The page is Spring Data's `PagedModel`: `content` plus `page.size`, `page.number
       Content(
         mediaType = OpenApiConfig.PROBLEM_JSON,
         schema = Schema(ref = OpenApiConfig.PROBLEM_DETAIL_SCHEMA),
-        examples = [ExampleObject(value = """{"type":"about:blank","title":"Invalid filter","status":400,"detail":"Invalid filter: it names a field that cannot be filtered on","instance":"/api/v1/workflow-runs"}""")]
-      )
-    ]
+        examples = [ExampleObject(value = """{"type":"about:blank","title":"Invalid filter","status":400,"detail":"Invalid filter: it names a field that cannot be filtered on","instance":"/api/v1/workflow-runs"}""")],
+      ),
+    ],
   )
   fun findAll(
     @Parameter(hidden = true)
@@ -69,12 +74,10 @@ The page is Spring Data's `PagedModel`: `content` plus `page.size`, `page.number
     @RequestParam(required = false, defaultValue = "20") size: Int,
     @Parameter(
       description = "Additional RSQL sort (`field,asc|desc`, `;`-separated) applied on top of the default `createdAt` descending order.",
-      example = "status,asc"
+      example = "status,asc",
     )
-    @RequestParam(required = false) sort: String?
-  ): Page<WorkflowRunSummary> {
-    return workflowRunService.findAll(ownedBy, filter, page, size, sort).map { WorkflowRunSummary.from(it) }
-  }
+    @RequestParam(required = false) sort: String?,
+  ): Page<WorkflowRunSummary> = workflowRunService.findAll(ownedBy, filter, page, size, sort).map { WorkflowRunSummary.from(it) }
 
   @GetMapping("/{workflowId}")
   @Operation(
@@ -84,7 +87,7 @@ The page is Spring Data's `PagedModel`: `content` plus `page.size`, `page.number
 Returns one of the caller's runs with `data.workflowSnapshot` (the workflow as it ran, with live node and edge statuses)
 and `data.nodeToOutputMap` (the outputs produced so far). The workbench's run viewer opens runs with this. The values
 are those of the last run event the message bridge stored; live updates stream over MQTT
-(`continuum/workflow/execution/{workflowId}/update`). Read-only."""
+(`continuum/workflow/execution/{workflowId}/update`). Read-only.""",
   )
   @ApiResponse(responseCode = "200", description = "The run.")
   @ApiResponse(
@@ -94,15 +97,15 @@ are those of the last run event the message bridge stored; live updates stream o
       Content(
         mediaType = OpenApiConfig.PROBLEM_JSON,
         schema = Schema(ref = OpenApiConfig.PROBLEM_DETAIL_SCHEMA),
-        examples = [ExampleObject(value = """{"type":"about:blank","title":"Not Found","status":404,"detail":"Workflow run not found","instance":"/api/v1/workflow-runs/6b1f0e4e-8f4a-4d8c-9d61-3c2b7f1a9e10"}""")]
-      )
-    ]
+        examples = [ExampleObject(value = """{"type":"about:blank","title":"Not Found","status":404,"detail":"Workflow run not found","instance":"/api/v1/workflow-runs/6b1f0e4e-8f4a-4d8c-9d61-3c2b7f1a9e10"}""")],
+      ),
+    ],
   )
   fun findById(
     @Parameter(hidden = true)
     @RequestHeader("x-continuum-user-id", required = false, defaultValue = "anonymous") ownedBy: String,
     @Parameter(description = "Workflow id returned by `POST /api/v1/workflow`.", example = "6b1f0e4e-8f4a-4d8c-9d61-3c2b7f1a9e10")
-    @PathVariable workflowId: String
+    @PathVariable workflowId: String,
   ): WorkflowRunResponse {
     val entity = workflowRunService.findById(ownedBy, workflowId)
       ?: throw ResourceNotFoundException("Workflow run not found")
@@ -116,7 +119,7 @@ are those of the last run event the message bridge stored; live updates stream o
     description = """
 Pages through the distinct `workflowUri` values (workflow file paths) of the caller's runs, sorted alphabetically. The
 workbench builds the first level of its run history tree from this. With a `filter` the distinct set is computed over
-every matching run. Read-only."""
+every matching run. Read-only.""",
   )
   @ApiResponse(responseCode = "200", description = "One page of workflow URIs.")
   @ApiResponse(
@@ -126,9 +129,9 @@ every matching run. Read-only."""
       Content(
         mediaType = OpenApiConfig.PROBLEM_JSON,
         schema = Schema(ref = OpenApiConfig.PROBLEM_DETAIL_SCHEMA),
-        examples = [ExampleObject(value = """{"type":"about:blank","title":"Invalid filter","status":400,"detail":"Invalid filter: it names a field that cannot be filtered on","instance":"/api/v1/workflow-runs"}""")]
-      )
-    ]
+        examples = [ExampleObject(value = """{"type":"about:blank","title":"Invalid filter","status":400,"detail":"Invalid filter: it names a field that cannot be filtered on","instance":"/api/v1/workflow-runs"}""")],
+      ),
+    ],
   )
   fun findDistinctWorkflows(
     @Parameter(hidden = true)
@@ -138,8 +141,6 @@ every matching run. Read-only."""
     @Parameter(description = "Zero-based page number.", example = "0", schema = Schema(type = "integer", format = "int32", minimum = "0", defaultValue = "0"))
     @RequestParam(required = false, defaultValue = "0") page: Int,
     @Parameter(description = "Page size.", example = "50", schema = Schema(type = "integer", format = "int32", minimum = "1", defaultValue = "50"))
-    @RequestParam(required = false, defaultValue = "50") size: Int
-  ): Page<String> {
-    return workflowRunService.findDistinctWorkflows(ownedBy, filter, page, size)
-  }
+    @RequestParam(required = false, defaultValue = "50") size: Int,
+  ): Page<String> = workflowRunService.findDistinctWorkflows(ownedBy, filter, page, size)
 }

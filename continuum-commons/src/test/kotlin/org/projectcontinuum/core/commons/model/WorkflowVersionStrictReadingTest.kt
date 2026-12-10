@@ -25,8 +25,7 @@ class WorkflowVersionStrictReadingTest {
   private val objectMapper = jacksonObjectMapper()
 
   /** A complete, otherwise valid workflow whose `version` member holds [versionToken] exactly as written. */
-  private fun workflowJson(versionToken: String) =
-    """{"version": $versionToken, "name": "flows/demo.cwf", "nodes": [], "edges": []}"""
+  private fun workflowJson(versionToken: String) = """{"version": $versionToken, "name": "flows/demo.cwf", "nodes": [], "edges": []}"""
 
   private fun read(json: String): ContinuumWorkflowModel = objectMapper.readValue<ContinuumWorkflowModel>(content = json)
 
@@ -57,8 +56,8 @@ class WorkflowVersionStrictReadingTest {
       // Booleans, null, arrays and objects
       "true", "false", "null", "[]", "[1]", "{}", "{\"value\": 1}",
       // Integers that do not fit in a 32-bit Int
-      "2147483648", "-2147483649", "99999999999999999999"
-    ]
+      "2147483648", "-2147483649", "99999999999999999999",
+    ],
   )
   fun `a version that is not a JSON integer is refused with the version message`(versionToken: String) {
     // Given a workflow whose version is not an integer token
@@ -105,7 +104,7 @@ class WorkflowVersionStrictReadingTest {
 
     // When the tree is turned into a workflow, then it is refused the same way
     assertThrows<WorkflowVersionNotIntegerException>(
-      executable = { objectMapper.treeToValue(tree, ContinuumWorkflowModel::class.java) }
+      executable = { objectMapper.treeToValue(tree, ContinuumWorkflowModel::class.java) },
     )
   }
 

@@ -17,9 +17,9 @@ class ValidationHelperTest {
     "type" to "object",
     "properties" to mapOf(
       "width" to mapOf("type" to "integer"),
-      "mode" to mapOf("type" to "string", "enum" to listOf("A", "B"))
+      "mode" to mapOf("type" to "string", "enum" to listOf("A", "B")),
     ),
-    "required" to listOf("width")
+    "required" to listOf("width"),
   )
 
   @Test
@@ -81,7 +81,7 @@ class ValidationHelperTest {
     put("type", "object")
     put(
       "properties",
-      mapOf("backend" to mapOf("type" to "string", "oneOf" to listOf(mapOf("const" to "A"), mapOf("const" to "B"))))
+      mapOf("backend" to mapOf("type" to "string", "oneOf" to listOf(mapOf("const" to "A"), mapOf("const" to "B")))),
     )
   }
 
@@ -100,7 +100,7 @@ class ValidationHelperTest {
       "type" to "object",
       "properties" to mapOf("n" to mapOf("type" to "number", "exclusiveMinimum" to 0)),
       "if" to mapOf("properties" to mapOf("mode" to mapOf("const" to "custom"))),
-      "then" to mapOf("required" to listOf("url"))
+      "then" to mapOf("required" to listOf("url")),
     )
 
     assertDoesNotThrow { ValidationHelper.validateJsonWithSchema(mapOf("n" to 1, "mode" to "custom", "url" to "u"), schema) }
@@ -125,8 +125,8 @@ class ValidationHelperTest {
     "type" to "object",
     "properties" to mapOf(
       "email" to mapOf("type" to "string", "format" to "email"),
-      "credential" to mapOf("type" to "string", "format" to "credential")
-    )
+      "credential" to mapOf("type" to "string", "format" to "credential"),
+    ),
   )
 
   @Test
@@ -150,7 +150,7 @@ class ValidationHelperTest {
     listOf(
       mapOf("type" to "object", "properties" to mapOf("n" to mapOf("type" to "number", "exclusiveMinimum" to true))),
       mapOf("type" to "object", "properties" to mapOf("n" to mapOf("\$ref" to "#/definitions/missing"))),
-      mapOf("type" to "object", "properties" to mapOf("p" to mapOf("type" to "string", "pattern" to "([")))
+      mapOf("type" to "object", "properties" to mapOf("p" to mapOf("type" to "string", "pattern" to "(["))),
     ).forEach { schema ->
       val e = assertThrows<PropertiesValidationException> {
         ValidationHelper.validateJsonWithSchema(mapOf("n" to 1, "p" to "x"), schema)

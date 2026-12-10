@@ -53,11 +53,11 @@ class WorkflowPropertiesValidationTest {
           "items" to mapOf(
             "type" to "object",
             "properties" to mapOf("columnName" to mapOf("type" to "string")),
-            "required" to listOf("columnName")
-          )
-        )
+            "required" to listOf("columnName"),
+          ),
+        ),
       ),
-      "required" to listOf("columnName")
+      "required" to listOf("columnName"),
     )
 
     /** `TimeTriggerNodeModel` schema, as carried by `test-1.cwf.json`. */
@@ -65,9 +65,9 @@ class WorkflowPropertiesValidationTest {
       "type" to "object",
       "properties" to mapOf(
         "message" to mapOf("type" to "string"),
-        "rowCount" to mapOf("type" to "number", "minimum" to 1)
+        "rowCount" to mapOf("type" to "number", "minimum" to 1),
       ),
-      "required" to listOf("message", "rowCount")
+      "required" to listOf("message", "rowCount"),
     )
 
     private val REGISTERED = mapOf(SPLIT to SPLIT_SCHEMA, TIME_TRIGGER to TIME_TRIGGER_SCHEMA)
@@ -75,8 +75,7 @@ class WorkflowPropertiesValidationTest {
 
   private val activityTaskQueue = "TEST_VALIDATION_NODE_ACTIVITY_TASK_QUEUE"
 
-  private class Env(val testEnv: TestWorkflowEnvironment, val client: WorkflowClient, val fake: FakeContinuumNodeActivity) :
-    Closeable {
+  private class Env(val testEnv: TestWorkflowEnvironment, val client: WorkflowClient, val fake: FakeContinuumNodeActivity) : Closeable {
     override fun close() = testEnv.close()
   }
 
@@ -87,11 +86,11 @@ class WorkflowPropertiesValidationTest {
         .setWorkflowClientOptions(
           WorkflowClientOptions.newBuilder()
             .setDataConverter(DefaultDataConverter.newDefaultInstance().withPayloadConverterOverrides(JacksonJsonPayloadConverter(mapper)))
-            .build()
+            .build(),
         )
         .registerSearchAttribute("Continuum:ExecutionStatus", IndexedValueType.INDEXED_VALUE_TYPE_INT)
         .registerSearchAttribute("Continuum:WorkflowFileName", IndexedValueType.INDEXED_VALUE_TYPE_KEYWORD)
-        .build()
+        .build(),
     )
     testEnv.newWorker(TaskQueues.WORKFLOW_TASK_QUEUE).registerWorkflowImplementationTypes(ContinuumWorkflow::class.java)
     val fake = FakeContinuumNodeActivity().apply { registeredSchemas.putAll(REGISTERED) }
@@ -104,7 +103,7 @@ class WorkflowPropertiesValidationTest {
   private fun start(env: Env, model: ContinuumWorkflowModel): CompletableFuture<Map<String, Map<String, PortData>>> {
     val stub = env.client.newWorkflowStub(
       IContinuumWorkflow::class.java,
-      WorkflowOptions.newBuilder().setWorkflowId("test-${UUID.randomUUID()}").setTaskQueue(TaskQueues.WORKFLOW_TASK_QUEUE).build()
+      WorkflowOptions.newBuilder().setWorkflowId("test-${UUID.randomUUID()}").setTaskQueue(TaskQueues.WORKFLOW_TASK_QUEUE).build(),
     )
     return WorkflowClient.execute(stub::start, model)
   }
@@ -114,8 +113,7 @@ class WorkflowPropertiesValidationTest {
   private fun linear() = WorkflowFixtures.loadWorkflow("/test-workflows/linear-2node.cwf.json")
 
   /** [model] with node [nodeId]'s properties replaced by [properties]. */
-  private fun withProperties(model: ContinuumWorkflowModel, nodeId: String, properties: Map<String, Any>) =
-    model.copy(nodes = model.nodes.map { if (it.id == nodeId) it.copy(data = it.data.copy(properties = properties)) else it })
+  private fun withProperties(model: ContinuumWorkflowModel, nodeId: String, properties: Map<String, Any>) = model.copy(nodes = model.nodes.map { if (it.id == nodeId) it.copy(data = it.data.copy(properties = properties)) else it })
 
   private fun assertFailsOn(env: Env, model: ContinuumWorkflowModel, failingNode: String): Map<String, Map<*, *>> {
     val e = assertFailsWith<ExecutionException> { start(env, model).get(10, TimeUnit.SECONDS) }

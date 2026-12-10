@@ -19,8 +19,8 @@ class FlowVariableCelValuesTest {
         "wholeDecimal" to BigDecimal("8"),
         "fraction" to BigDecimal("8.5"),
         "float" to 1.5f,
-        "double" to 2.5
-      )
+        "double" to 2.5,
+      ),
     )
 
     assertEquals(5L, converted["int"])
@@ -44,7 +44,7 @@ class FlowVariableCelValuesTest {
   @Test
   fun `nested lists and maps are converted and every map is key-sorted`() {
     val converted = FlowVariableCelValues.toCelVariables(
-      variables = linkedMapOf("z" to listOf(1, mapOf("b" to 2, "a" to null)), "a" to 1)
+      variables = linkedMapOf("z" to listOf(1, mapOf("b" to 2, "a" to null)), "a" to 1),
     )
 
     assertEquals(listOf("a", "z"), converted.keys.toList())

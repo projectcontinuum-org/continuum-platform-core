@@ -13,9 +13,21 @@ cel = "0.15.0"
 # on the same version as protobuf-java (Temporal's own CI tests the pair together on 4.x). Applied as a dependency
 # constraint in those two build files only; feature workers and continuum-commons stay on protobuf 3.25.x.
 protobuf = "4.36.2"
+# Code formatting (root build.gradle.kts): Spotless runs ktlint over every module's Kotlin sources and Gradle scripts.
+# ktlint rules and code style live in the root .editorconfig.
+spotless = "8.12.0"
+ktlint = "1.8.0"
+# Static analysis (root build.gradle.kts): Detekt analyzes every module's Kotlin sources for code quality.
+# The config lives at config/detekt/detekt.yml. The detekt-formatting ruleset is intentionally NOT enabled
+# (it bundles ktlint 0.50.0, which conflicts with the project's Spotless/ktlint 1.8.0 — Spotless owns formatting).
+detekt = "1.23.8"
 
 [libraries]
 springdoc-openapi-starter-webmvc-ui = { module = "org.springdoc:springdoc-openapi-starter-webmvc-ui", version.ref = "springdoc" }
 swagger-annotations = { module = "io.swagger.core.v3:swagger-annotations-jakarta", version.ref = "swagger" }
 cel = { module = "dev.cel:cel", version.ref = "cel" }
 protobuf-java-util = { module = "com.google.protobuf:protobuf-java-util", version.ref = "protobuf" }
+
+[plugins]
+spotless = { id = "com.diffplug.spotless", version.ref = "spotless" }
+detekt = { id = "io.gitlab.arturbosch.detekt", version.ref = "detekt" }

@@ -10,66 +10,71 @@ import java.io.File
 
 class ContinuumWorkerPluginTest {
 
-    @TempDir
-    lateinit var projectDir: File
+  @TempDir
+  lateinit var projectDir: File
 
-    private lateinit var buildFile: File
-    private lateinit var settingsFile: File
-    private lateinit var propertiesFile: File
+  private lateinit var buildFile: File
+  private lateinit var settingsFile: File
+  private lateinit var propertiesFile: File
 
-    @BeforeEach
-    fun setup() {
-        settingsFile = File(projectDir, "settings.gradle.kts").apply {
-            writeText("""rootProject.name = "test-worker"""")
-        }
-        propertiesFile = File(projectDir, "gradle.properties").apply {
-            writeText("repoName=test/test-worker\n")
-        }
-        buildFile = File(projectDir, "build.gradle.kts")
+  @BeforeEach
+  fun setup() {
+    settingsFile = File(projectDir, "settings.gradle.kts").apply {
+      writeText("""rootProject.name = "test-worker"""")
     }
+    propertiesFile = File(projectDir, "gradle.properties").apply {
+      writeText("repoName=test/test-worker\n")
+    }
+    buildFile = File(projectDir, "build.gradle.kts")
+  }
 
-    @Test
-    fun `worker plugin applies without errors`() {
-        buildFile.writeText("""
+  @Test
+  fun `worker plugin applies without errors`() {
+    buildFile.writeText(
+      """
             plugins {
                 id("org.projectcontinuum.worker")
             }
             group = "com.test.worker"
             version = "0.0.1"
-        """.trimIndent())
+      """.trimIndent(),
+    )
 
-        val result = GradleRunner.create()
-            .withProjectDir(projectDir)
-            .withPluginClasspath()
-            .withArguments("tasks", "--stacktrace")
-            .build()
+    val result = GradleRunner.create()
+      .withProjectDir(projectDir)
+      .withPluginClasspath()
+      .withArguments("tasks", "--stacktrace")
+      .build()
 
-        assertTrue(result.output.contains("BUILD SUCCESSFUL"))
-    }
+    assertTrue(result.output.contains("BUILD SUCCESSFUL"))
+  }
 
-    @Test
-    fun `worker plugin includes worker starter dependency`() {
-        buildFile.writeText("""
+  @Test
+  fun `worker plugin includes worker starter dependency`() {
+    buildFile.writeText(
+      """
             plugins {
                 id("org.projectcontinuum.worker")
             }
             group = "com.test.worker"
             version = "0.0.1"
-        """.trimIndent())
+      """.trimIndent(),
+    )
 
-        val result = GradleRunner.create()
-            .withProjectDir(projectDir)
-            .withPluginClasspath()
-            .withArguments("dependencies", "--configuration", "compileClasspath", "--stacktrace")
-            .build()
+    val result = GradleRunner.create()
+      .withProjectDir(projectDir)
+      .withPluginClasspath()
+      .withArguments("dependencies", "--configuration", "compileClasspath", "--stacktrace")
+      .build()
 
-        assertTrue(result.output.contains("continuum-worker-springboot-starter"))
-        assertTrue(result.output.contains("spring-boot-starter"))
-    }
+    assertTrue(result.output.contains("continuum-worker-springboot-starter"))
+    assertTrue(result.output.contains("spring-boot-starter"))
+  }
 
-    @Test
-    fun `worker plugin configures jib task when jibToImage is set`() {
-        buildFile.writeText("""
+  @Test
+  fun `worker plugin configures jib task when jibToImage is set`() {
+    buildFile.writeText(
+      """
             plugins {
                 id("org.projectcontinuum.worker")
             }
@@ -78,20 +83,22 @@ class ContinuumWorkerPluginTest {
             continuum {
                 jibToImage.set("test/test-worker:0.0.1")
             }
-        """.trimIndent())
+      """.trimIndent(),
+    )
 
-        val result = GradleRunner.create()
-            .withProjectDir(projectDir)
-            .withPluginClasspath()
-            .withArguments("tasks", "--all", "--stacktrace")
-            .build()
+    val result = GradleRunner.create()
+      .withProjectDir(projectDir)
+      .withPluginClasspath()
+      .withArguments("tasks", "--all", "--stacktrace")
+      .build()
 
-        assertTrue(result.output.contains("jib"))
-    }
+    assertTrue(result.output.contains("jib"))
+  }
 
-    @Test
-    fun `jibToImage can be overridden via continuum extension`() {
-        buildFile.writeText("""
+  @Test
+  fun `jibToImage can be overridden via continuum extension`() {
+    buildFile.writeText(
+      """
             plugins {
                 id("org.projectcontinuum.worker")
             }
@@ -106,53 +113,58 @@ class ContinuumWorkerPluginTest {
                     println("JIB_IMAGE=" + jib.to.image)
                 }
             }
-        """.trimIndent())
+      """.trimIndent(),
+    )
 
-        val result = GradleRunner.create()
-            .withProjectDir(projectDir)
-            .withPluginClasspath()
-            .withArguments("printJibImage", "--stacktrace")
-            .build()
+    val result = GradleRunner.create()
+      .withProjectDir(projectDir)
+      .withPluginClasspath()
+      .withArguments("printJibImage", "--stacktrace")
+      .build()
 
-        assertTrue(result.output.contains("JIB_IMAGE=myorg/custom-image:0.0.1"))
-    }
+    assertTrue(result.output.contains("JIB_IMAGE=myorg/custom-image:0.0.1"))
+  }
 
-    @Test
-    fun `jib plugin is not applied when jibToImage is not set`() {
-        buildFile.writeText("""
+  @Test
+  fun `jib plugin is not applied when jibToImage is not set`() {
+    buildFile.writeText(
+      """
             plugins {
                 id("org.projectcontinuum.worker")
             }
             group = "com.test.worker"
             version = "0.0.1"
-        """.trimIndent())
+      """.trimIndent(),
+    )
 
-        val result = GradleRunner.create()
-            .withProjectDir(projectDir)
-            .withPluginClasspath()
-            .withArguments("tasks", "--all", "--stacktrace")
-            .build()
+    val result = GradleRunner.create()
+      .withProjectDir(projectDir)
+      .withPluginClasspath()
+      .withArguments("tasks", "--all", "--stacktrace")
+      .build()
 
-        assertTrue(result.output.contains("BUILD SUCCESSFUL"))
-        assertFalse(result.output.contains("jib - "))
-    }
+    assertTrue(result.output.contains("BUILD SUCCESSFUL"))
+    assertFalse(result.output.contains("jib - "))
+  }
 
-    @Test
-    fun `worker plugin has bootJar task from Spring Boot`() {
-        buildFile.writeText("""
+  @Test
+  fun `worker plugin has bootJar task from Spring Boot`() {
+    buildFile.writeText(
+      """
             plugins {
                 id("org.projectcontinuum.worker")
             }
             group = "com.test.worker"
             version = "0.0.1"
-        """.trimIndent())
+      """.trimIndent(),
+    )
 
-        val result = GradleRunner.create()
-            .withProjectDir(projectDir)
-            .withPluginClasspath()
-            .withArguments("tasks", "--all", "--stacktrace")
-            .build()
+    val result = GradleRunner.create()
+      .withProjectDir(projectDir)
+      .withPluginClasspath()
+      .withArguments("tasks", "--all", "--stacktrace")
+      .build()
 
-        assertTrue(result.output.contains("bootJar"))
-    }
+    assertTrue(result.output.contains("bootJar"))
+  }
 }

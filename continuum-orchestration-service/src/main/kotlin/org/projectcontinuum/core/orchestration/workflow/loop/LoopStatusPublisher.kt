@@ -8,6 +8,23 @@ import org.projectcontinuum.core.commons.protocol.progress.NodeProgress
 import org.projectcontinuum.core.commons.utils.FlowVariables
 
 /**
+ * The terminal display data of a finished loop, grouped so the publish call stays within the parameter-count limit.
+ *
+ * @param status The final node status (SUCCESS, WARNING, FAILED, SKIPPED).
+ * @param message Human-readable terminal message for the progress text.
+ * @param iterationCount The most recently entered iteration (0 when none began).
+ * @param maxIterations The effective validated limit, or null when settings never validated.
+ * @param carriedIntoLastIteration The display-only `$variable` the last iteration's entry members received (omitted when empty).
+ */
+data class LoopTerminalState(
+  val status: NodeStatus,
+  val message: String,
+  val iterationCount: Int,
+  val maxIterations: Int?,
+  val carriedIntoLastIteration: Map<String, Any>,
+)
+
+/**
  * Writes a loop's run display into the model the status events carry: `data.status` (BUSY while iterating, then
  * SUCCESS, WARNING, FAILED or SKIPPED), structured iteration and effective-limit counts, `data.nodeProgress`
  * (`Iteration <k> of <max>`, then the final message), the display-only `$variable` (what the entry members of the
@@ -24,30 +41,23 @@ internal class LoopStatusPublisher(private val context: LoopRunContext) {
     loop.data.maxIterations = maxIterations
     loop.data.nodeProgress = NodeProgress(
       progressPercentage = iteration * 100 / maxIterations,
-      message = "Iteration $iteration of $maxIterations"
+      message = "Iteration $iteration of $maxIterations",
     )
   }
 
   /**
    * Publishes the last entered count and effective limit with a successful or warning terminal state.
-   * [carriedIntoLastIteration] becomes the loop's display-only `$variable`.
+   * [terminalState] carries the status, message, counts and carried variables of the finished loop.
    */
-  fun finished(
-    loopId: String,
-    status: NodeStatus,
-    message: String,
-    iterationCount: Int,
-    maxIterations: Int?,
-    carriedIntoLastIteration: Map<String, Any>
-  ) {
+  fun finished(loopId: String, terminalState: LoopTerminalState) {
     val loop = context.node(nodeId = loopId)
-    context.setNodeStatus(loop, status)
-    loop.data.iterationCount = iterationCount
-    loop.data.maxIterations = maxIterations
-    loop.data.nodeProgress = NodeProgress(progressPercentage = 100, message = message)
-    if (carriedIntoLastIteration.isNotEmpty()) {
+    context.setNodeStatus(loop, terminalState.status)
+    loop.data.iterationCount = terminalState.iterationCount
+    loop.data.maxIterations = terminalState.maxIterations
+    loop.data.nodeProgress = NodeProgress(progressPercentage = 100, message = terminalState.message)
+    if (terminalState.carriedIntoLastIteration.isNotEmpty()) {
       context.nodeToOutputsMap[loopId] = mapOf(
-        NodeOutputSystemPort.VARIABLE.key to FlowVariables.toPortData(variables = carriedIntoLastIteration)
+        NodeOutputSystemPort.VARIABLE.key to FlowVariables.toPortData(variables = terminalState.carriedIntoLastIteration),
       )
     }
   }
@@ -63,15 +73,15 @@ internal class LoopStatusPublisher(private val context: LoopRunContext) {
     loop.data.maxIterations = maxIterations
     loop.data.nodeProgress = NodeProgress(
       progressPercentage = iterationCount * 100 / (maxIterations ?: 1),
-      message = message
+      message = message,
     )
     context.nodeErrorsMap[loopId] = mapOf(
       NodeOutputSystemPort.ERROR.key to PortData(
         tableSpec = emptyList(),
         data = message,
         contentType = "text/plain",
-        status = PortDataStatus.FAILED
-      )
+        status = PortDataStatus.FAILED,
+      ),
     )
   }
 

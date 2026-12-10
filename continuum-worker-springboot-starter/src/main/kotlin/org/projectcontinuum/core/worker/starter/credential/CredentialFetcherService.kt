@@ -9,9 +9,9 @@ import org.springframework.http.HttpMethod
 import org.springframework.stereotype.Component
 import org.springframework.web.client.RestTemplate
 import org.springframework.web.util.UriComponentsBuilder
-import java.net.URI
 import tools.jackson.core.type.TypeReference
 import tools.jackson.module.kotlin.jacksonObjectMapper
+import java.net.URI
 
 /**
  * Fetches a single named credential from the Credentials Server on demand.
@@ -25,11 +25,11 @@ class CredentialFetcherService(
   @param:Qualifier("continuumWorkerSpringbootStarterRestTemplate")
   private val restTemplate: RestTemplate,
   @param:Value("\${continuum.core.worker.credentials-server-base-url:http://localhost:8083}")
-  private val credentialsServerBaseUrl: String
+  private val credentialsServerBaseUrl: String,
 ) {
 
   companion object {
-    private val LOGGER = LoggerFactory.getLogger(CredentialFetcherService::class.java)
+    private val logger = LoggerFactory.getLogger(CredentialFetcherService::class.java)
     private val objectMapper = jacksonObjectMapper()
   }
 
@@ -39,12 +39,11 @@ class CredentialFetcherService(
    * Returned as a [URI] so RestTemplate's `exchange(URI, ...)` overload sends it as-is (the String overload would
    * re-expand `{...}` templates and double-encode `%`).
    */
-  internal fun credentialUri(name: String): URI =
-    UriComponentsBuilder.fromUriString(credentialsServerBaseUrl)
-      .pathSegment("api", "v1", "credentials", name)
-      .build()
-      .encode()
-      .toUri()
+  internal fun credentialUri(name: String): URI = UriComponentsBuilder.fromUriString(credentialsServerBaseUrl)
+    .pathSegment("api", "v1", "credentials", name)
+    .build()
+    .encode()
+    .toUri()
 
   /**
    * Fetches a single credential from the Credentials Server by name.
@@ -56,11 +55,12 @@ class CredentialFetcherService(
    * @param ownerId The user ID for authentication
    * @return The credential's data map (key-value pairs), or null if the fetch fails
    */
+  @Suppress("TooGenericExceptionCaught") // credential fetch can fail for any client/runtime reason; null lets the node continue
   fun fetch(name: String, ownerId: String): Map<String, Any>? {
     // "." and ".." survive path-segment encoding (dots are unreserved) and would be normalized by the server
     // into a different path, so they can never name a credential.
     if (name.isBlank() || name == "." || name == "..") {
-      LOGGER.warn("Refusing to fetch credential with invalid name '{}'", name)
+      logger.warn("Refusing to fetch credential with invalid name '{}'", name)
       return null
     }
     return try {
@@ -73,23 +73,25 @@ class CredentialFetcherService(
         url,
         HttpMethod.GET,
         HttpEntity<Void>(headers),
-        String::class.java
+        String::class.java,
       )
 
       val body = response.body
       if (body != null) {
         val responseMap: Map<String, Any> = objectMapper.readValue(
           body,
-          object : TypeReference<Map<String, Any>>() {}
+          object : TypeReference<Map<String, Any>>() {},
         )
         @Suppress("UNCHECKED_CAST")
         responseMap["data"] as? Map<String, Any>
       } else {
-        LOGGER.warn("Server returned empty body for credential '$name'")
+        logger.warn("Server returned empty body for credential '$name'")
         null
       }
-    } catch (e: Exception) {
-      LOGGER.error("Error fetching credential '$name' from server: ${e.message}", e)
+    } catch (e: RuntimeException) {
+      // Any runtime error from RestTemplate (non-2xx response, connection refused, JSON parse failure)
+      // is logged and returns null so the node can continue without the credential.
+      logger.error("Error fetching credential '$name' from server: ${e.message}", e)
       null
     }
   }

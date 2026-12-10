@@ -24,7 +24,7 @@ class WorkflowValidatorLoopConditionTest {
     title = "Step",
     nodeModel = STEP,
     inputs = mapOf("in" to table),
-    outputs = mapOf("out" to table)
+    outputs = mapOf("out" to table),
   )
 
   private companion object {
@@ -52,15 +52,15 @@ class WorkflowValidatorLoopConditionTest {
   private fun validate(
     conditionValidator: LoopConditionValidator?,
     loopProperties: Map<String, Any?>,
-    mode: ValidationMode = ValidationMode.RUN
+    mode: ValidationMode = ValidationMode.RUN,
   ): WorkflowValidationResult = WorkflowValidator(descriptors = descriptors, conditionValidator = conditionValidator).validate(
     nodes = listOf(
       GraphNode(key = "L", nodeId = LoopNode.NODE_MODEL, properties = loopProperties, type = LoopNode.NODE_TYPE),
       GraphNode(key = "a", nodeId = STEP, properties = emptyMap(), parent = "L"),
-      GraphNode(key = "b", nodeId = STEP, properties = emptyMap(), parent = "L")
+      GraphNode(key = "b", nodeId = STEP, properties = emptyMap(), parent = "L"),
     ),
     edges = listOf(GraphEdge(from = "a", fromPort = "out", to = "b", toPort = "in")),
-    mode = mode
+    mode = mode,
   )
 
   private fun conditionIssues(issues: List<WorkflowIssue>) = issues.filter { issue -> issue.property == "condition" }
@@ -72,9 +72,9 @@ class WorkflowValidatorLoopConditionTest {
         "now() > 1" to LoopConditionCheckResult.Invalid(
           code = LoopConditionIssueCode.CHECK_ERROR,
           message = "does not type-check: undeclared reference to 'now' (in container '') (column 4)",
-          column = 4
-        )
-      )
+          column = 4,
+        ),
+      ),
     )
 
     val result = validate(conditionValidator = conditionValidator, loopProperties = LoopNodeDescriptor.defaultProperties + ("condition" to "now() > 1"))
@@ -88,7 +88,7 @@ class WorkflowValidatorLoopConditionTest {
   @Test
   fun `a valid condition that reads no flow variable is the one condition warning`() {
     val conditionValidator = ScriptedConditionValidator(
-      answers = mapOf("true" to LoopConditionCheckResult.Valid(resultType = LoopConditionResultType.BOOL, readVariables = emptySet()))
+      answers = mapOf("true" to LoopConditionCheckResult.Valid(resultType = LoopConditionResultType.BOOL, readVariables = emptySet())),
     )
 
     val result = validate(conditionValidator = conditionValidator, loopProperties = LoopNodeDescriptor.defaultProperties + ("condition" to "true"))
@@ -97,7 +97,7 @@ class WorkflowValidatorLoopConditionTest {
     val warning = conditionIssues(issues = result.warnings).single()
     assertEquals(
       "Loop 'L': the condition reads no flow variable, so it never changes; the loop runs until maxIterations and then follows onLimit.",
-      warning.message
+      warning.message,
     )
     assertEquals("L", warning.node)
   }
@@ -143,13 +143,13 @@ class WorkflowValidatorLoopConditionTest {
     val result = WorkflowValidator(descriptors = descriptors, conditionValidator = conditionValidator).validate(
       nodes = listOf(GraphNode(key = "a", nodeId = STEP, properties = emptyMap()), GraphNode(key = "b", nodeId = STEP, properties = emptyMap())),
       edges = listOf(GraphEdge(from = "a", fromPort = "out", to = "b", toPort = "in")),
-      mode = ValidationMode.RUN
+      mode = ValidationMode.RUN,
     )
 
     assertTrue(conditionValidator.checkedTexts.isEmpty())
     assertEquals(
       listOf("Node 'a': input port 'in' has no incoming edge. The node is skipped at run time, so nodes that depend on it do not run."),
-      result.warnings.map { warning -> warning.message }
+      result.warnings.map { warning -> warning.message },
     )
   }
 }

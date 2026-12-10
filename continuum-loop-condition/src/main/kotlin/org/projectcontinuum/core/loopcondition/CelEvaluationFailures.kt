@@ -34,39 +34,40 @@ internal object CelEvaluationFailures {
       return LoopConditionIssues.failed(
         code = LoopConditionIssueCode.LIMIT_EXCEEDED,
         detail = exceededLimit.limitDescription,
-        zeroBasedOffset = located.offset
+        zeroBasedOffset = located.offset,
       )
     }
     return when {
       exception.errorCode == CelErrorCode.ITERATION_BUDGET_EXCEEDED -> LoopConditionIssues.failed(
         code = LoopConditionIssueCode.LIMIT_EXCEEDED,
         detail = "more than ${LoopConditionLimits.MAX_COMPREHENSION_ITERATIONS} comprehension iterations (${located.message})",
-        zeroBasedOffset = located.offset
+        zeroBasedOffset = located.offset,
       )
+
       located.message.startsWith(REGEX_SIZE_MESSAGE) -> LoopConditionIssues.failed(
         code = LoopConditionIssueCode.LIMIT_EXCEEDED,
         detail = "the regular expression is larger than ${LoopConditionLimits.MAX_REGEX_PROGRAM_SIZE} (${located.message})",
-        zeroBasedOffset = located.offset
+        zeroBasedOffset = located.offset,
       )
+
       exception.errorCode == CelErrorCode.ATTRIBUTE_NOT_FOUND -> attributeNotFound(located = located, readVariables = readVariables)
+
       else -> LoopConditionIssues.failed(
         code = LoopConditionIssueCode.EVALUATION_ERROR,
         detail = located.message,
-        zeroBasedOffset = located.offset
+        zeroBasedOffset = located.offset,
       )
     }
   }
 
   /** A [StackOverflowError] at evaluation: a pathological expression the validator let through. */
-  fun nestedTooDeeply(): LoopConditionOutcome.Failed =
-    LoopConditionIssues.failed(code = LoopConditionIssueCode.LIMIT_EXCEEDED, detail = "the evaluation nested too deeply")
+  fun nestedTooDeeply(): LoopConditionOutcome.Failed = LoopConditionIssues.failed(code = LoopConditionIssueCode.LIMIT_EXCEEDED, detail = "the evaluation nested too deeply")
 
   /** Any other exception from cel-java: never thrown into workflow code. */
-  fun unexpected(exception: RuntimeException): LoopConditionOutcome.Failed =
-    LoopConditionIssues.failed(
-      code = LoopConditionIssueCode.EVALUATION_ERROR,
-      detail = exception.message ?: exception.javaClass.simpleName
-    )
+  fun unexpected(exception: RuntimeException): LoopConditionOutcome.Failed = LoopConditionIssues.failed(
+    code = LoopConditionIssueCode.EVALUATION_ERROR,
+    detail = exception.message ?: exception.javaClass.simpleName,
+  )
 
   private fun attributeNotFound(located: Located, readVariables: Set<String>): LoopConditionOutcome.Failed {
     val key = selectedKey.matchEntire(located.message)?.groupValues?.get(1) ?: located.message
@@ -74,14 +75,14 @@ internal object CelEvaluationFailures {
       return LoopConditionIssues.failed(
         code = LoopConditionIssueCode.EVALUATION_ERROR,
         detail = located.message,
-        zeroBasedOffset = located.offset
+        zeroBasedOffset = located.offset,
       )
     }
     return LoopConditionIssues.failed(
       code = LoopConditionIssueCode.MISSING_VARIABLE,
       detail = "'$key'",
       zeroBasedOffset = located.offset,
-      variableName = key
+      variableName = key,
     )
   }
 

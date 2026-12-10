@@ -3,7 +3,6 @@ package org.projectcontinuum.core.loopcondition
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
-import org.projectcontinuum.core.commons.validation.loop.LoopConditionCheckResult
 import org.projectcontinuum.core.commons.validation.loop.LoopConditionIssueCode
 import org.projectcontinuum.core.commons.validation.loop.LoopConditionLimits
 import org.projectcontinuum.core.commons.validation.loop.LoopConditionOutcome
@@ -15,6 +14,9 @@ import java.util.concurrent.TimeUnit
  * StackOverflowError). A condition whose every value is within the caps but that repeats expensive calls stops at the
  * evaluation time budget instead. One long function call cannot be stopped from inside: the evaluator reports the
  * budget only after the call returns, which is why the orchestrator runs it on a separate thread with a bounded wait.
+ *
+ * The correctness of the evaluator's result mapping (invalid text, missing variable, non-boolean, re-bound names, stack
+ * overflow, shared-validator acceptance) is covered by [CelLoopConditionEvaluatorOutcomeTest].
  */
 class CelLoopConditionEvaluatorRobustnessTest {
 
@@ -33,11 +35,14 @@ class CelLoopConditionEvaluatorRobustnessTest {
     "sets contains over two 60,000-element lists" to "sets.contains(lists.range(60000), lists.range(60000))",
     "29 nested cel bind doublings" to nestedBindDoublings,
     "a 100 x 100 x 100 nested map" to "lists.range(100).map(a, lists.range(100).map(b, lists.range(100).map(c, c))).size() > 0",
-    "a string built from a variable" to "vars[\"s\"].replace(\"a\", vars[\"s\"]).size() > 0"
+    "a string built from a variable" to "vars[\"s\"].replace(\"a\", vars[\"s\"]).size() > 0",
   )
 
   @Test
   fun `every hostile condition ends within 100 ms with a cost limit and never throws`() {
+    // Given: six valid-CEL conditions that would exhaust the orchestrator (huge lists, replace chains, set operations,
+    // nested binds, nested maps, unbounded string growth). When: each is evaluated. Then: each ends within 100 ms with
+    // a LIMIT_EXCEEDED failure that names the limit, and the evaluator never throws.
     evaluator.warmUp()
     val variables = mapOf("s" to "a".repeat(5000))
 
@@ -57,6 +62,9 @@ class CelLoopConditionEvaluatorRobustnessTest {
 
   @Test
   fun `a macro repeating an expensive function stops at the time budget, far below Temporal's deadlock threshold`() {
+    // Given: a comprehension that repeats an expensive set-membership check over two 10,000-element lists. When:
+    // evaluated. Then: the evaluation stops at the time budget (well under Temporal's one-second deadlock detector)
+    // with a LIMIT_EXCEEDED failure naming the time budget.
     evaluator.warmUp()
     val condition = "lists.range(20).all(i, sets.contains(lists.range(10000), lists.range(10000).reverse())) && vars[\"x\"] == 1"
     val compiled = evaluator.compile(text = condition)
@@ -70,19 +78,21 @@ class CelLoopConditionEvaluatorRobustnessTest {
     assertEquals(LoopConditionIssueCode.LIMIT_EXCEEDED, failed.code, failed.message)
     assertTrue(
       failed.message.contains("the condition took longer than ${LoopConditionLimits.MAX_EVALUATION_MILLIS} ms to evaluate"),
-      failed.message
+      failed.message,
     )
     assertTrue(elapsedMillis < 800, "the check must end well before Temporal's one-second deadlock detector, took $elapsedMillis ms")
   }
 
   @Test
   fun `the time budget lets a condition finish within it and stops one that runs past it`() {
+    // Given: a fake-clock evaluator whose budget is 200 ms. When: a fast condition is evaluated, it returns True.
+    // Then: a slow condition whose callback advances the fake clock past the budget stops at the second value.
     var nowNanos = 0L
     val budgetMillis = 200L
     val fakeClockEvaluator = CelLoopConditionEvaluator(
       validator = LoopConditionValidators.cel,
       environment = LoopCelEnvironment.shared,
-      timeBudget = { LoopConditionTimeBudget(budgetMillis = budgetMillis, nanoClock = { nowNanos }) }
+      timeBudget = { LoopConditionTimeBudget(budgetMillis = budgetMillis, nanoClock = { nowNanos }) },
     )
     val compiled = fakeClockEvaluator.compile(text = "vars[\"page\"] < 3")
 
@@ -101,7 +111,7 @@ class CelLoopConditionEvaluatorRobustnessTest {
           nowNanos += TimeUnit.MILLISECONDS.toNanos(budgetMillis)
           budget.callback(expression, value)
         }
-      }
+      },
     )
     val failed = slowEvaluator.evaluate(compiled = slowCompiled, variables = slowVariables) as LoopConditionOutcome.Failed
 
@@ -112,6 +122,9 @@ class CelLoopConditionEvaluatorRobustnessTest {
 
   @Test
   fun `one long function call ends with the time budget only after it returns, so the orchestrator must bound the wait`() {
+    // Given: a single sets.equivalent call over two 9,000-element lists (about one second). When: evaluated. Then:
+    // the evaluator reports the time budget only after the call returns, which is why the orchestrator bounds the
+    // wait on a separate thread rather than relying on the evaluator alone.
     evaluator.warmUp()
     val compiled = evaluator.compile(text = "sets.equivalent(vars[\"a\"], vars[\"b\"])")
     val oneElementLists = (0 until 9000).map { index -> listOf(index.toLong()) }
@@ -125,12 +138,14 @@ class CelLoopConditionEvaluatorRobustnessTest {
 
   @Test
   fun `an evaluation on an interrupted thread stops at the next value and keeps the interrupt flag`() {
+    // Given: a condition evaluated on a thread whose interrupt flag is set. When: the evaluator runs. Then: it
+    // stops at the first value produced after the interrupt and leaves the interrupt flag set for the thread's owner.
     val compiled = evaluator.compile(text = "lists.range(500).map(i, i + vars[\"x\"]).size() > 0")
     var callbacksAfterInterrupt = 0
     val countingEvaluator = CelLoopConditionEvaluator(
       validator = LoopConditionValidators.cel,
       environment = LoopCelEnvironment.shared,
-      timeBudget = { dev.cel.runtime.CelEvaluationListener { _, _ -> callbacksAfterInterrupt += 1 } }
+      timeBudget = { dev.cel.runtime.CelEvaluationListener { _, _ -> callbacksAfterInterrupt += 1 } },
     )
 
     Thread.currentThread().interrupt()
@@ -144,58 +159,5 @@ class CelLoopConditionEvaluatorRobustnessTest {
     assertEquals(LoopConditionIssueCode.LIMIT_EXCEEDED, failed.code, failed.message)
     assertTrue(failed.message.contains("interrupted"), failed.message)
     assertEquals(1, callbacksAfterInterrupt, "the evaluation stops at the first value")
-  }
-
-  @Test
-  fun `a stack overflow during evaluation is a failed check, never thrown`() {
-    var outcome: LoopConditionOutcome? = null
-    val compiled = evaluator.compile(text = "vars[\"a\"].exists(x, vars[\"b\"].exists(y, x == y))")
-    val tinyStack = Thread(null, {
-      outcome = evaluator.evaluate(compiled = compiled, variables = mapOf("a" to listOf(1L), "b" to listOf(1L)))
-    }, "tiny-stack-evaluator", 8 * 1024)
-    tinyStack.start()
-    tinyStack.join(TimeUnit.SECONDS.toMillis(10))
-
-    assertTrue(outcome != null, "the evaluator must return an outcome")
-  }
-
-  @Test
-  fun `an invalid text compiles to a failed check with its validation code`() {
-    val compiled = evaluator.compile(text = "now() > 1")
-    val outcome = evaluator.evaluate(compiled = compiled, variables = emptyMap())
-
-    assertEquals(LoopConditionIssueCode.CHECK_ERROR, compiled.invalid?.code)
-    assertEquals(LoopConditionIssueCode.CHECK_ERROR, (outcome as LoopConditionOutcome.Failed).code)
-  }
-
-  @Test
-  fun `a re-bound cel bind is rejected before it can overflow the stack`() {
-    val compiled = evaluator.compile(text = "cel.bind(a, 1, cel.bind(a, a + a, a > 0))")
-
-    assertEquals(LoopConditionIssueCode.REBOUND_NAME, compiled.invalid?.code)
-  }
-
-  @Test
-  fun `a missing variable names the variable and the column`() {
-    val outcome = evaluator.evaluate(compiled = evaluator.compile(text = "vars[\"hasMore\"] == true"), variables = emptyMap())
-
-    val failed = outcome as LoopConditionOutcome.Failed
-    assertEquals(LoopConditionIssueCode.MISSING_VARIABLE, failed.code)
-    assertEquals("hasMore", failed.variableName)
-    assertEquals(5, failed.column)
-  }
-
-  @Test
-  fun `a non-boolean result carries the type and a preview of at most 100 characters`() {
-    val outcome = evaluator.evaluate(compiled = evaluator.compile(text = "vars[\"hasMore\"]"), variables = mapOf("hasMore" to "y".repeat(500)))
-
-    val nonBoolean = outcome as LoopConditionOutcome.NonBoolean
-    assertEquals("string", nonBoolean.typeName)
-    assertTrue(nonBoolean.preview.length <= 100, nonBoolean.preview)
-  }
-
-  @Test
-  fun `the shared validator accepts what the evaluator compiles`() {
-    assertTrue(LoopConditionValidators.default.check(text = "vars[\"page\"] < 3 && vars[\"hasMore\"]") is LoopConditionCheckResult.Valid)
   }
 }

@@ -24,7 +24,7 @@ class RetryingRegistrationTest {
       definition: BuiltinNodeDefinition,
       workerId: String,
       registeredAt: Instant,
-      ttlSeconds: Int
+      ttlSeconds: Int,
     ): RegistrationSendResult {
       workerIds += workerId
       ttls += ttlSeconds
@@ -42,13 +42,15 @@ class RetryingRegistrationTest {
   }
 
   private fun registration(sender: RegistrationSender, scheduler: RetryScheduler, logger: Logger) = RetryingRegistration(
-    definition = BuiltinNodes.loop,
-    workerId = "orchestration-fixed",
-    registeredAt = Instant.EPOCH,
-    ttlSeconds = 180,
+    identity = RegistrationIdentity(
+      definition = BuiltinNodes.loop,
+      workerId = "orchestration-fixed",
+      registeredAt = Instant.EPOCH,
+      ttlSeconds = 180,
+    ),
     sender = sender,
     scheduler = scheduler,
-    logger = logger
+    logger = logger,
   )
 
   @Test
@@ -84,7 +86,7 @@ class RetryingRegistrationTest {
       val errorText = errors.single().formattedMessage
       assertTrue(
         actual = errorText.contains(other = "org.projectcontinuum.core.builtin.Loop") && errorText.contains(other = "5 attempts"),
-        message = errorText
+        message = errorText,
       )
     }
   }

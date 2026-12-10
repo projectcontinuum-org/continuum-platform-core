@@ -9,6 +9,16 @@ import org.projectcontinuum.core.orchestration.workflow.loop.LoopReadinessGate
 import org.projectcontinuum.core.orchestration.workflow.loop.LoopReadinessGate.LoopEdgeVerdict
 
 /**
+ * The output and error maps plus the node-id lookup that readiness decisions read, grouped to keep the parameter
+ * lists short. All maps are read-only here: readiness never mutates the model or the outputs.
+ */
+internal data class ReadinessContext(
+  val nodesById: Map<String, ContinuumWorkflowModel.Node>,
+  val nodeOutputMap: Map<String, Map<String, PortData>>,
+  val nodeErrorsMap: Map<String, Map<String, PortData>>,
+)
+
+/**
  * Pure readiness/skip decisions for [WorkflowDagExecutor]. Nothing here mutates the model or
  * the output maps, so decisions depend only on the workflow model and the two output maps
  * (safe under Temporal replay).
@@ -17,6 +27,9 @@ import org.projectcontinuum.core.orchestration.workflow.loop.LoopReadinessGate.L
  * holds edges that leave an unfinished loop back and keeps nodes of inactive loops out of the decisions. Loop nodes
  * themselves are never ready or skipped here (the loop runner owns their status).
  */
+// The object holds the tightly-coupled readiness and skip-decision functions that the DAG executor calls together
+// on every pass; splitting them across files would scatter logic that reads the same model and output maps.
+@Suppress("LargeClass")
 internal object NodeReadiness {
 
   /**
@@ -28,15 +41,14 @@ internal object NodeReadiness {
   /** A node that has not started, finished, failed or been skipped. */
   private fun isUntouched(
     node: ContinuumWorkflowModel.Node,
-    nodeOutputMap: Map<String, Map<String, PortData>>,
-    nodeErrorsMap: Map<String, Map<String, PortData>>
+    readiness: ReadinessContext,
   ) = node.data.status == null &&
-      !nodeOutputMap.containsKey(node.id) &&
-      !nodeErrorsMap.containsKey(node.id)
+    !readiness.nodeOutputMap.containsKey(node.id) &&
+    !readiness.nodeErrorsMap.containsKey(node.id)
 
   private fun hasUnconnectedInput(
     continuumWorkflow: ContinuumWorkflowModel,
-    node: ContinuumWorkflowModel.Node
+    node: ContinuumWorkflowModel.Node,
   ): Boolean {
     val parentEdges = continuumWorkflow.getParentEdges(node)
     return node.data.inputs?.any { input -> parentEdges.none { it.targetHandle == input.key } } ?: false
@@ -45,26 +57,27 @@ internal object NodeReadiness {
   /** Returns the edge's status, or `null` while its source (or a loop it leaves) has not finished. */
   private fun edgeStatus(
     edge: ContinuumWorkflowModel.Edge,
-    nodesById: Map<String, ContinuumWorkflowModel.Node>,
-    nodeOutputMap: Map<String, Map<String, PortData>>,
-    nodeErrorsMap: Map<String, Map<String, PortData>>,
+    readiness: ReadinessContext,
     loopGate: LoopReadinessGate,
-    nodeIdsSkippedInThisPass: Set<String> = emptySet()
+    nodeIdsSkippedInThisPass: Set<String> = emptySet(),
   ): EdgeStatus? {
     when (loopGate.edgeVerdict(edge = edge)) {
       LoopEdgeVerdict.PENDING -> return null
       LoopEdgeVerdict.BROKEN -> return EdgeStatus.BROKEN
       LoopEdgeVerdict.JUDGE_BY_SOURCE -> Unit
     }
-    val sourceStatus = nodesById[edge.source]?.data?.status
-    val sourceOutputs = nodeOutputMap[edge.source]
+    val sourceStatus = readiness.nodesById[edge.source]?.data?.status
+    val sourceOutputs = readiness.nodeOutputMap[edge.source]
     return when {
-      nodeErrorsMap.containsKey(edge.source) ||
-          sourceStatus == NodeStatus.FAILED ||
-          sourceStatus == NodeStatus.SKIPPED ||
-          edge.source in nodeIdsSkippedInThisPass -> EdgeStatus.BROKEN
+      readiness.nodeErrorsMap.containsKey(edge.source) ||
+        sourceStatus == NodeStatus.FAILED ||
+        sourceStatus == NodeStatus.SKIPPED ||
+        edge.source in nodeIdsSkippedInThisPass -> EdgeStatus.BROKEN
+
       sourceOutputs == null -> null
+
       sourceOutputs.containsKey(edge.sourceHandle) -> EdgeStatus.DELIVERED
+
       else -> EdgeStatus.BROKEN
     }
   }
@@ -74,11 +87,11 @@ internal object NodeReadiness {
    * failed, was skipped, or did not produce the port). Always false for now. Branch conditions
    * (task 10) can return true here; such a node then runs without data on that input port.
    */
-  @Suppress("UNUSED_PARAMETER")
+  @Suppress("UNUSED_PARAMETER", "FunctionOnlyReturningConstant")
   private fun toleratesBrokenEdge(
     node: ContinuumWorkflowModel.Node,
-    edge: ContinuumWorkflowModel.Edge
-  ) = false
+    edge: ContinuumWorkflowModel.Edge,
+  ): Boolean = false
 
   /**
    * Returns the untouched nodes whose every incoming edge has delivered its port (or is broken
@@ -88,18 +101,22 @@ internal object NodeReadiness {
     continuumWorkflow: ContinuumWorkflowModel,
     nodeOutputMap: Map<String, Map<String, PortData>>,
     nodeErrorsMap: Map<String, Map<String, PortData>>,
-    loopGate: LoopReadinessGate = LoopReadinessGate.NONE
+    loopGate: LoopReadinessGate = LoopReadinessGate.NONE,
   ): List<ContinuumWorkflowModel.Node> {
-    val nodesById = continuumWorkflow.nodes.associateBy { it.id }
+    val readiness = ReadinessContext(
+      nodesById = continuumWorkflow.nodes.associateBy { it.id },
+      nodeOutputMap = nodeOutputMap,
+      nodeErrorsMap = nodeErrorsMap,
+    )
     return continuumWorkflow.nodes.filter { node ->
       if (isDecidedByLoopRunner(node = node)) return@filter false
-      if (!isUntouched(node = node, nodeOutputMap = nodeOutputMap, nodeErrorsMap = nodeErrorsMap)) {
+      if (!isUntouched(node = node, readiness = readiness)) {
         return@filter false
       }
       if (!loopGate.isEligible(nodeId = node.id)) return@filter false
       if (hasUnconnectedInput(continuumWorkflow = continuumWorkflow, node = node)) return@filter false
       continuumWorkflow.getParentEdges(node).all { edge ->
-        when (edgeStatus(edge = edge, nodesById = nodesById, nodeOutputMap = nodeOutputMap, nodeErrorsMap = nodeErrorsMap, loopGate = loopGate)) {
+        when (edgeStatus(edge = edge, readiness = readiness, loopGate = loopGate)) {
           EdgeStatus.DELIVERED -> true
           EdgeStatus.BROKEN -> toleratesBrokenEdge(node = node, edge = edge)
           null -> false
@@ -117,41 +134,79 @@ internal object NodeReadiness {
     continuumWorkflow: ContinuumWorkflowModel,
     nodeOutputMap: Map<String, Map<String, PortData>>,
     nodeErrorsMap: Map<String, Map<String, PortData>>,
-    loopGate: LoopReadinessGate = LoopReadinessGate.NONE
+    loopGate: LoopReadinessGate = LoopReadinessGate.NONE,
   ): List<ContinuumWorkflowModel.Node> {
-    val nodesById = continuumWorkflow.nodes.associateBy { it.id }
+    val readiness = ReadinessContext(
+      nodesById = continuumWorkflow.nodes.associateBy { it.id },
+      nodeOutputMap = nodeOutputMap,
+      nodeErrorsMap = nodeErrorsMap,
+    )
+    val skippedNodeIds = computeSkippableNodeIds(
+      continuumWorkflow = continuumWorkflow,
+      readiness = readiness,
+      loopGate = loopGate,
+    )
+    return continuumWorkflow.nodes.filter { it.id in skippedNodeIds }
+  }
+
+  /**
+   * Fixpoint computation of the set of node ids that can never run: untouched nodes with an unconnected declared
+   * input, or a broken incoming edge that [toleratesBrokenEdge] does not accept, including nodes found skippable
+   * in this same pass. The loop iterates because list order is not necessarily topological.
+   */
+  private fun computeSkippableNodeIds(
+    continuumWorkflow: ContinuumWorkflowModel,
+    readiness: ReadinessContext,
+    loopGate: LoopReadinessGate,
+  ): Set<String> {
     val skippedNodeIds = mutableSetOf<String>()
-
-    fun cannotRun(node: ContinuumWorkflowModel.Node): Boolean {
-      if (hasUnconnectedInput(continuumWorkflow = continuumWorkflow, node = node)) return true
-      return continuumWorkflow.getParentEdges(node).any { edge ->
-        val status = edgeStatus(
-          edge = edge,
-          nodesById = nodesById,
-          nodeOutputMap = nodeOutputMap,
-          nodeErrorsMap = nodeErrorsMap,
-          loopGate = loopGate,
-          nodeIdsSkippedInThisPass = skippedNodeIds
-        )
-        status == EdgeStatus.BROKEN && !toleratesBrokenEdge(node = node, edge = edge)
-      }
-    }
-
-    // Fixpoint: list order is not necessarily topological.
-    do {
-      var changed = false
-      for (node in continuumWorkflow.nodes) {
-        if (node.id in skippedNodeIds) continue
-        if (isDecidedByLoopRunner(node = node)) continue
-        if (!isUntouched(node = node, nodeOutputMap = nodeOutputMap, nodeErrorsMap = nodeErrorsMap)) continue
-        if (!loopGate.isEligible(nodeId = node.id)) continue
-        if (cannotRun(node)) {
+    var changed = true
+    // Fixpoint: list order is not necessarily topological, so a skip may settle another node's input.
+    while (changed) {
+      changed = false
+      continuumWorkflow.nodes.forEach { node ->
+        if (node.id in skippedNodeIds) return@forEach
+        if (isDecidedByLoopRunner(node = node)) return@forEach
+        if (!isUntouched(node = node, readiness = readiness)) return@forEach
+        if (!loopGate.isEligible(nodeId = node.id)) return@forEach
+        if (cannotRun(
+            node = node,
+            continuumWorkflow = continuumWorkflow,
+            readiness = readiness,
+            loopGate = loopGate,
+            skippedNodeIds = skippedNodeIds,
+          )
+        ) {
           skippedNodeIds.add(node.id)
           changed = true
         }
       }
-    } while (changed)
-    return continuumWorkflow.nodes.filter { it.id in skippedNodeIds }
+    }
+    return skippedNodeIds
+  }
+
+  /**
+   * Returns true when a node can never run: it has an unconnected declared input, or an incoming edge that is
+   * broken (source failed, skipped, or did not produce the port) and is not tolerated by [toleratesBrokenEdge].
+   * Nodes already known to be skipped in this pass count as broken sources, so the decision is transitive.
+   */
+  private fun cannotRun(
+    node: ContinuumWorkflowModel.Node,
+    continuumWorkflow: ContinuumWorkflowModel,
+    readiness: ReadinessContext,
+    loopGate: LoopReadinessGate,
+    skippedNodeIds: Set<String>,
+  ): Boolean {
+    if (hasUnconnectedInput(continuumWorkflow = continuumWorkflow, node = node)) return true
+    return continuumWorkflow.getParentEdges(node).any { edge ->
+      val status = edgeStatus(
+        edge = edge,
+        readiness = readiness,
+        loopGate = loopGate,
+        nodeIdsSkippedInThisPass = skippedNodeIds,
+      )
+      status == EdgeStatus.BROKEN && !toleratesBrokenEdge(node = node, edge = edge)
+    }
   }
 
   /**
@@ -163,11 +218,15 @@ internal object NodeReadiness {
     continuumWorkflow: ContinuumWorkflowModel,
     nodeOutputMap: Map<String, Map<String, PortData>>,
     nodeErrorsMap: Map<String, Map<String, PortData>>,
-    loopGate: LoopReadinessGate = LoopReadinessGate.NONE
+    loopGate: LoopReadinessGate = LoopReadinessGate.NONE,
   ): List<Pair<ContinuumWorkflowModel.Edge, EdgeStatus>> {
-    val nodesById = continuumWorkflow.nodes.associateBy { it.id }
+    val readiness = ReadinessContext(
+      nodesById = continuumWorkflow.nodes.associateBy { it.id },
+      nodeOutputMap = nodeOutputMap,
+      nodeErrorsMap = nodeErrorsMap,
+    )
     return continuumWorkflow.edges.mapNotNull { edge ->
-      edgeStatus(edge = edge, nodesById = nodesById, nodeOutputMap = nodeOutputMap, nodeErrorsMap = nodeErrorsMap, loopGate = loopGate)
+      edgeStatus(edge = edge, readiness = readiness, loopGate = loopGate)
         ?.let { status -> edge to status }
     }
   }

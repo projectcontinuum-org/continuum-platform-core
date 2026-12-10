@@ -51,7 +51,7 @@ class LoopRunHarness(
   evaluator: LoopConditionEvaluator,
   runner: ConditionEvaluationRunner = ConditionEvaluationRunner.DIRECT,
   deadlockDetectionTimeoutMillis: Long? = null,
-  private val workflowTaskTimeout: Duration = Duration.ofSeconds(10)
+  private val workflowTaskTimeout: Duration = Duration.ofSeconds(10),
 ) : Closeable {
 
   private val activityTaskQueue = "TEST_LOOP_RUN_NODE_ACTIVITY_TASK_QUEUE"
@@ -74,7 +74,7 @@ class LoopRunHarness(
           .setWorkflowClientOptions(WorkflowClientOptions.newBuilder().setDataConverter(dataConverter).build())
           .registerSearchAttribute("Continuum:ExecutionStatus", IndexedValueType.INDEXED_VALUE_TYPE_INT)
           .registerSearchAttribute("Continuum:WorkflowFileName", IndexedValueType.INDEXED_VALUE_TYPE_KEYWORD)
-          .build()
+          .build(),
       )
     }
   }
@@ -106,17 +106,15 @@ class LoopRunHarness(
     val succeeded: Boolean get() = failure == null
   }
 
-  fun samplePortData(value: String) =
-    PortData(status = PortDataStatus.SUCCESS, contentType = "text/plain", tableSpec = emptyList(), data = value)
+  fun samplePortData(value: String) = PortData(status = PortDataStatus.SUCCESS, contentType = "text/plain", tableSpec = emptyList(), data = value)
 
   /** A run that was started and may still be running; [await] waits for its end. */
   class StartedRun(val workflowId: String, private val future: CompletableFuture<Map<String, Map<String, PortData>>>) {
-    fun await(): RunResult =
-      try {
-        RunResult(workflowId = workflowId, outputs = future.get(30, TimeUnit.SECONDS), failure = null)
-      } catch (failure: java.util.concurrent.ExecutionException) {
-        RunResult(workflowId = workflowId, outputs = null, failure = failure.cause)
-      }
+    fun await(): RunResult = try {
+      RunResult(workflowId = workflowId, outputs = future.get(30, TimeUnit.SECONDS), failure = null)
+    } catch (failure: java.util.concurrent.ExecutionException) {
+      RunResult(workflowId = workflowId, outputs = null, failure = failure.cause)
+    }
   }
 
   /** Every non-loop node of [workflow] returns one `out` port, then the workflow runs to its end. */
@@ -134,7 +132,7 @@ class LoopRunHarness(
         .setWorkflowId(workflowId)
         .setTaskQueue(TaskQueues.WORKFLOW_TASK_QUEUE)
         .setWorkflowTaskTimeout(workflowTaskTimeout)
-        .build()
+        .build(),
     )
     val future: CompletableFuture<Map<String, Map<String, PortData>>> = WorkflowClient.execute(stub::start, workflow)
     return StartedRun(workflowId = workflowId, future = future)
@@ -153,8 +151,7 @@ class LoopRunHarness(
   }
 
   /** The node as published in the last status event. */
-  fun lastPublished(nodeId: String): ContinuumWorkflowModel.Node =
-    events.last().data.workflow.nodes.single { node -> node.id == nodeId }
+  fun lastPublished(nodeId: String): ContinuumWorkflowModel.Node = events.last().data.workflow.nodes.single { node -> node.id == nodeId }
 
   /** The `$error` text of [nodeId] in the last status event (errors are published with the outputs). */
   fun lastError(nodeId: String): String? = lastOutputs(nodeId = nodeId)?.get("\$error")?.data?.toString()

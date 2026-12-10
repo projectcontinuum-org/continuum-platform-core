@@ -6,11 +6,11 @@ import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNotEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
-import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.beans.factory.annotation.Qualifier
 import org.springframework.boot.test.context.SpringBootTest
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc
 import org.springframework.test.context.ActiveProfiles
+import org.springframework.test.context.TestConstructor
 import org.springframework.test.context.bean.override.mockito.MockitoBean
 import org.springframework.test.web.servlet.MockMvc
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get
@@ -39,12 +39,21 @@ import java.io.File
     "spring.sql.init.schema-locations=classpath:schema-h2.sql",
     "continuum.core.api-docs.internal-group-enabled=true",
     // Relative: the committed spec works against any host, directly or behind a proxy prefix.
-    "continuum.core.api-docs.server-url=/"
-  ]
+    "continuum.core.api-docs.server-url=/",
+  ],
 )
+@TestConstructor(autowireMode = TestConstructor.AutowireMode.ALL)
 @AutoConfigureMockMvc
 @ActiveProfiles("test")
-class OpenApiSpecTest {
+class OpenApiSpecTest(
+  // Mocked so the real Kubernetes client is not instantiated during the spec test.
+  @Suppress("UnusedPrivateProperty")
+  @MockitoBean
+  private val kubernetesClient: KubernetesClient,
+  private val mockMvc: MockMvc,
+  @Qualifier("requestMappingHandlerMapping")
+  private val handlerMapping: RequestMappingHandlerMapping,
+) {
 
   companion object {
     /** `src/test/resources/application.yml` shadows the main one, so the real springdoc/server settings are imported. */
@@ -53,16 +62,6 @@ class OpenApiSpecTest {
     private val INTERNAL_PATHS = setOf("/api/v1/workbench/authorize")
     private val HTTP_METHODS = setOf("get", "put", "post", "delete", "patch", "head", "options", "trace")
   }
-
-  @MockitoBean
-  lateinit var kubernetesClient: KubernetesClient
-
-  @Autowired
-  private lateinit var mockMvc: MockMvc
-
-  @Autowired
-  @Qualifier("requestMappingHandlerMapping")
-  private lateinit var handlerMapping: RequestMappingHandlerMapping
 
   private val objectMapper = ObjectMapper()
 
@@ -77,27 +76,25 @@ class OpenApiSpecTest {
     return objectMapper.readTree(body)
   }
 
-  private fun operations(spec: JsonNode): List<Pair<String, JsonNode>> =
-    spec.path("paths").properties().flatMap { (path, pathItem) ->
-      pathItem.properties()
-        .filter { (method, _) -> method in HTTP_METHODS }
-        .map { (method, operation) -> "${method.uppercase()} $path" to operation }
-    }
+  private fun operations(spec: JsonNode): List<Pair<String, JsonNode>> = spec.path("paths").properties().flatMap { (path, pathItem) ->
+    pathItem.properties()
+      .filter { (method, _) -> method in HTTP_METHODS }
+      .map { (method, operation) -> "${method.uppercase()} $path" to operation }
+  }
 
   private fun operationKeys(spec: JsonNode): Set<String> = operations(spec).map { (operationKey, _) -> operationKey }.toSet()
 
-  private fun restControllerOperationKeys(): Set<String> =
-    handlerMapping.handlerMethods.entries
-      .filter { (_, handler) ->
-        handler.beanType.isAnnotationPresent(RestController::class.java) &&
-          handler.beanType.packageName.startsWith(CONTROLLER_PACKAGE)
-      }
-      .flatMap { (mapping, _) ->
-        val paths: Set<String> = mapping.pathPatternsCondition?.patternValues.orEmpty()
-        val methods: List<String> = mapping.methodsCondition.methods.map { requestMethod -> requestMethod.name }
-        paths.flatMap { path -> methods.map { method -> "$method $path" } }
-      }
-      .toSet()
+  private fun restControllerOperationKeys(): Set<String> = handlerMapping.handlerMethods.entries
+    .filter { (_, handler) ->
+      handler.beanType.isAnnotationPresent(RestController::class.java) &&
+        handler.beanType.packageName.startsWith(CONTROLLER_PACKAGE)
+    }
+    .flatMap { (mapping, _) ->
+      val paths: Set<String> = mapping.pathPatternsCondition?.patternValues.orEmpty()
+      val methods: List<String> = mapping.methodsCondition.methods.map { requestMethod -> requestMethod.name }
+      paths.flatMap { path -> methods.map { method -> "$method $path" } }
+    }
+    .toSet()
 
   private fun isInternal(operationKey: String): Boolean = operationKey.substringAfter(' ') in INTERNAL_PATHS
 
@@ -185,7 +182,7 @@ class OpenApiSpecTest {
       committedSpecFile.readText(),
       generated,
       "The API changed but ${committedSpecFile.name} was not regenerated. Run " +
-        "./gradlew :continuum-cluster-manager:test --tests '*OpenApiSpecTest*' -PupdateOpenApiSpec and review the diff."
+        "./gradlew :continuum-cluster-manager:test --tests '*OpenApiSpecTest*' -PupdateOpenApiSpec and review the diff.",
     )
   }
 }

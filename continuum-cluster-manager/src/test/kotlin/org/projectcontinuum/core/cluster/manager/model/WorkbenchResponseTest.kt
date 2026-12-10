@@ -1,6 +1,7 @@
 package org.projectcontinuum.core.cluster.manager.model
 
-import org.junit.jupiter.api.Assertions.*
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Test
 import java.time.Instant
 import java.util.UUID
@@ -24,7 +25,7 @@ class WorkbenchResponseTest {
       serviceEndpoint = "wb-$instanceId-svc.staging.svc.cluster.local:8080",
       ingressUrl = null,
       createdAt = now,
-      updatedAt = now
+      updatedAt = now,
     )
 
     assertEquals(instanceId, response.instanceId)
@@ -54,7 +55,7 @@ class WorkbenchResponseTest {
       serviceEndpoint = null,
       ingressUrl = null,
       createdAt = Instant.now(),
-      updatedAt = Instant.now()
+      updatedAt = Instant.now(),
     )
 
     assertNull(response.serviceEndpoint)

@@ -16,5 +16,5 @@ data class CredentialTypeResponse(
   @field:Schema(description = "When it was registered (ISO-8601, UTC).", example = "2026-11-01T00:00:00Z")
   val createdAt: Instant,
   @field:Schema(description = "Same as `createdAt` (types are immutable).", example = "2026-11-01T00:00:00Z")
-  val updatedAt: Instant
+  val updatedAt: Instant,
 )

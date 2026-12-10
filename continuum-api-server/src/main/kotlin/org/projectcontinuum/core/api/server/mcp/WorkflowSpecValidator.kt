@@ -8,7 +8,6 @@ import org.projectcontinuum.core.commons.validation.WorkflowIssue
 import org.projectcontinuum.core.commons.validation.WorkflowValidator
 import org.projectcontinuum.core.commons.validation.loop.LoopConditionValidator
 import org.projectcontinuum.core.loopcondition.LoopConditionValidators
-import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.stereotype.Component
 
 /**
@@ -23,56 +22,50 @@ import org.springframework.stereotype.Component
  */
 @Component
 class WorkflowSpecValidator(
-    nodeExplorerService: NodeExplorerService,
-    conditionValidator: LoopConditionValidator
+  nodeExplorerService: NodeExplorerService,
+  /** The loop condition validator; defaults to the cel-java full-CEL validator. Tests may inject a fake. */
+  conditionValidator: LoopConditionValidator = LoopConditionValidators.default,
 ) {
 
-    /** Spring's constructor: loop conditions are checked by the cel-java validator. */
-    @Autowired
-    constructor(nodeExplorerService: NodeExplorerService) : this(
-        nodeExplorerService = nodeExplorerService,
-        conditionValidator = LoopConditionValidators.default
-    )
+  private val validator = WorkflowValidator(
+    conditionValidator = conditionValidator,
+    descriptors = { nodeModel -> nodeExplorerService.getNodeMetadata(nodeModel) },
+  )
 
-    private val validator = WorkflowValidator(
-        conditionValidator = conditionValidator,
-        descriptors = { nodeModel -> nodeExplorerService.getNodeMetadata(nodeModel) }
-    )
+  fun validate(name: String?, nodes: List<McpWorkflowSpecNode>?, edges: List<McpWorkflowSpecEdge>?): McpWorkflowValidationResult {
+    val specNodes = nodes.orEmpty()
+    val specEdges = edges.orEmpty()
 
-    fun validate(name: String?, nodes: List<McpWorkflowSpecNode>?, edges: List<McpWorkflowSpecEdge>?): McpWorkflowValidationResult {
-        val specNodes = nodes.orEmpty()
-        val specEdges = edges.orEmpty()
+    val errors = mutableListOf<McpWorkflowIssue>()
+    val warnings = mutableListOf<McpWorkflowIssue>()
+    if (name.isNullOrBlank()) errors += McpWorkflowIssue(message = "The workflow needs a non-empty name.")
+    // Allowed so a client can save an empty workflow first and fill it in node by node
+    if (specNodes.isEmpty()) warnings += McpWorkflowIssue(message = "The workflow has no nodes yet.")
 
-        val errors = mutableListOf<McpWorkflowIssue>()
-        val warnings = mutableListOf<McpWorkflowIssue>()
-        if (name.isNullOrBlank()) errors += McpWorkflowIssue(message = "The workflow needs a non-empty name.")
-        // Allowed so a client can save an empty workflow first and fill it in node by node
-        if (specNodes.isEmpty()) warnings += McpWorkflowIssue(message = "The workflow has no nodes yet.")
-
-        val result = validator.validate(
-            nodes = specNodes.map { specNode ->
-                GraphNode(
-                    key = specNode.key,
-                    nodeId = specNode.nodeId,
-                    properties = specNode.properties,
-                    type = LoopNodeSpec.typeOf(nodeId = specNode.nodeId),
-                    parent = specNode.parent
-                )
-            },
-            edges = specEdges.map { GraphEdge(from = it.from, fromPort = it.fromPort, to = it.to, toPort = it.toPort) },
-            mode = ValidationMode.AUTHORING
+    val result = validator.validate(
+      nodes = specNodes.map { specNode ->
+        GraphNode(
+          key = specNode.key,
+          nodeId = specNode.nodeId,
+          properties = specNode.properties,
+          type = LoopNodeSpec.typeOf(nodeId = specNode.nodeId),
+          parent = specNode.parent,
         )
-        errors += result.errors.map { it.toMcp() }
-        warnings += result.warnings.map { it.toMcp() }
+      },
+      edges = specEdges.map { GraphEdge(from = it.from, fromPort = it.fromPort, to = it.to, toPort = it.toPort) },
+      mode = ValidationMode.AUTHORING,
+    )
+    errors += result.errors.map { it.toMcp() }
+    warnings += result.warnings.map { it.toMcp() }
 
-        return McpWorkflowValidationResult(
-            valid = errors.isEmpty(),
-            nodeCount = specNodes.size,
-            edgeCount = specEdges.size,
-            errors = errors,
-            warnings = warnings
-        )
-    }
+    return McpWorkflowValidationResult(
+      valid = errors.isEmpty(),
+      nodeCount = specNodes.size,
+      edgeCount = specEdges.size,
+      errors = errors,
+      warnings = warnings,
+    )
+  }
 
-    private fun WorkflowIssue.toMcp() = McpWorkflowIssue(message = message, node = node, edge = edge, property = property)
+  private fun WorkflowIssue.toMcp() = McpWorkflowIssue(message = message, node = node, edge = edge, property = property)
 }

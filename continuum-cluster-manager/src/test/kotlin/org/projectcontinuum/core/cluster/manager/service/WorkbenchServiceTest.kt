@@ -10,7 +10,12 @@ import io.fabric8.kubernetes.api.model.apps.DeploymentStatusBuilder
 import io.fabric8.kubernetes.client.KubernetesClient
 import io.fabric8.kubernetes.client.server.mock.EnableKubernetesMockClient
 import io.fabric8.kubernetes.client.server.mock.KubernetesMockServer
-import org.junit.jupiter.api.Assertions.*
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertNotEquals
+import org.junit.jupiter.api.Assertions.assertNotNull
+import org.junit.jupiter.api.Assertions.assertNull
+import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
@@ -20,29 +25,34 @@ import org.projectcontinuum.core.cluster.manager.config.WorkbenchProperties
 import org.projectcontinuum.core.cluster.manager.entity.WorkbenchInstanceEntity
 import org.projectcontinuum.core.cluster.manager.exception.WorkbenchAlreadyExistsException
 import org.projectcontinuum.core.cluster.manager.exception.WorkbenchNotFoundException
-import org.projectcontinuum.core.cluster.manager.model.*
+import org.projectcontinuum.core.cluster.manager.model.ResourceSpec
+import org.projectcontinuum.core.cluster.manager.model.ResourceUpdate
+import org.projectcontinuum.core.cluster.manager.model.WorkbenchCreateRequest
+import org.projectcontinuum.core.cluster.manager.model.WorkbenchStatus
+import org.projectcontinuum.core.cluster.manager.model.WorkbenchUpdateRequest
 import org.projectcontinuum.core.cluster.manager.repository.WorkbenchInstanceRepository
-import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.context.SpringBootTest
 import org.springframework.cache.CacheManager
 import org.springframework.test.context.ActiveProfiles
+import org.springframework.test.context.TestConstructor
 import org.springframework.transaction.support.TransactionTemplate
 import java.time.Instant
 import java.util.UUID
 
+// A comprehensive integration test covering the full workbench lifecycle (create, get, suspend,
+// resume, update, delete) with the Kubernetes mock server. The class is large because it exercises
+// every public method end-to-end against a mock K8s cluster and an H2 database; splitting it would
+// scatter a single coherent test narrative across many files without reducing the line count.
+@Suppress("LargeClass")
+@TestConstructor(autowireMode = TestConstructor.AutowireMode.ALL)
 @SpringBootTest
 @EnableKubernetesMockClient(crud = true)
 @ActiveProfiles("test")
-class WorkbenchServiceTest {
-
-  @Autowired
-  private lateinit var repository: WorkbenchInstanceRepository
-
-  @Autowired
-  private lateinit var transactionTemplate: TransactionTemplate
-
-  @Autowired
-  private lateinit var cacheManager: CacheManager
+class WorkbenchServiceTest(
+  private val repository: WorkbenchInstanceRepository,
+  private val transactionTemplate: TransactionTemplate,
+  private val cacheManager: CacheManager,
+) {
 
   lateinit var client: KubernetesClient
   lateinit var server: KubernetesMockServer
@@ -63,21 +73,27 @@ class WorkbenchServiceTest {
     workbenchProperties = WorkbenchProperties(
       defaultImage = "projectcontinuum/continuum-workbench:latest",
       namespace = "default",
-      allowedImagePrefixes = listOf("projectcontinuum/continuum-workbench", "theiaide/theia")
+      allowedImagePrefixes = listOf("projectcontinuum/continuum-workbench", "theiaide/theia"),
     )
 
     val overlayService = OverlayService(OverlayProperties(enabled = false), freemarkerCfg)
+    val k8sOps = K8sResourceOperations(client, freemarkerCfg)
+    val auditLogger = AuditLogger()
 
-    service = WorkbenchService(repository, client, freemarkerCfg, transactionTemplate, workbenchProperties, overlayService)
+    service = WorkbenchService(repository, transactionTemplate, workbenchProperties, overlayService, k8sOps, auditLogger)
   }
 
+  // A test helper that assembles a workbench entity with sensible defaults for each field.
+  // The parameter count is inherent to the entity's constructor; grouping into a builder would
+  // not improve readability of a test fixture.
+  @Suppress("LongParameterList")
   private fun createSampleEntity(
     instanceName: String = "test-wb",
     namespace: String = "default",
     userId: String = "user-1",
     status: String = WorkbenchStatus.RUNNING.name,
     instanceId: UUID = UUID.randomUUID(),
-    ingressUrl: String? = null
+    ingressUrl: String? = null,
   ): WorkbenchInstanceEntity {
     val now = Instant.now()
     return WorkbenchInstanceEntity(
@@ -89,7 +105,7 @@ class WorkbenchServiceTest {
       image = "theiaide/theia:latest",
       ingressUrl = ingressUrl,
       createdAt = now,
-      updatedAt = now
+      updatedAt = now,
     )
   }
 
@@ -100,7 +116,7 @@ class WorkbenchServiceTest {
     val request = WorkbenchCreateRequest(
       instanceName = "test-wb",
       resources = ResourceSpec(),
-      image = "theiaide/theia:latest"
+      image = "theiaide/theia:latest",
     )
 
     val response = service.createWorkbench("user-1", request)
@@ -151,12 +167,12 @@ class WorkbenchServiceTest {
       memoryRequest = "2Gi",
       memoryLimit = "8Gi",
       storageSize = "50Gi",
-      storageClassName = "fast-ssd"
+      storageClassName = "fast-ssd",
     )
     val request = WorkbenchCreateRequest(
       instanceName = "custom-wb",
       resources = customResources,
-      image = "theiaide/theia:custom"
+      image = "theiaide/theia:custom",
     )
 
     val response = service.createWorkbench("user-1", request)
@@ -273,7 +289,7 @@ class WorkbenchServiceTest {
     val entity = createSampleEntity(
       instanceName = "refresh-wb",
       instanceId = instanceId,
-      status = WorkbenchStatus.PENDING.name
+      status = WorkbenchStatus.PENDING.name,
     )
     repository.save(entity)
 
@@ -297,7 +313,7 @@ class WorkbenchServiceTest {
     val entity = createSampleEntity(
       instanceName = "pending-wb",
       instanceId = instanceId,
-      status = WorkbenchStatus.RUNNING.name
+      status = WorkbenchStatus.RUNNING.name,
     )
     repository.save(entity)
 
@@ -332,7 +348,7 @@ class WorkbenchServiceTest {
     val entity = createSampleEntity(
       instanceName = "unknown-wb",
       instanceId = instanceId,
-      status = WorkbenchStatus.RUNNING.name
+      status = WorkbenchStatus.RUNNING.name,
     )
     repository.save(entity)
 
@@ -347,7 +363,7 @@ class WorkbenchServiceTest {
     val entity = createSampleEntity(
       instanceName = "unchanged-wb",
       instanceId = instanceId,
-      status = WorkbenchStatus.UNKNOWN.name
+      status = WorkbenchStatus.UNKNOWN.name,
     )
     repository.save(entity)
     val versionAfterSave = repository.findById(instanceId).get().entityVersion
@@ -369,7 +385,7 @@ class WorkbenchServiceTest {
       instanceName = "auth-wb",
       namespace = "wb-ns",
       status = WorkbenchStatus.RUNNING.name,
-      ingressUrl = "https://wb-auth.example.com"
+      ingressUrl = "https://wb-auth.example.com",
     )
     repository.save(entity)
 
@@ -384,7 +400,7 @@ class WorkbenchServiceTest {
       instanceName = "auth-wb",
       namespace = "wb-ns",
       status = WorkbenchStatus.RUNNING.name,
-      ingressUrl = "https://wb-auth.example.com"
+      ingressUrl = "https://wb-auth.example.com",
     )
     repository.save(entity)
 
@@ -406,7 +422,7 @@ class WorkbenchServiceTest {
       instanceName = "auth-wb",
       namespace = "wb-ns",
       status = WorkbenchStatus.SUSPENDED.name,
-      ingressUrl = "https://wb-auth.example.com"
+      ingressUrl = "https://wb-auth.example.com",
     )
     repository.save(entity)
 
@@ -435,7 +451,7 @@ class WorkbenchServiceTest {
   fun `getWorkbenchLiveness returns ready false without K8s call when status is not RUNNING`() {
     val entity = createSampleEntity(
       instanceName = "suspended-wb",
-      status = WorkbenchStatus.SUSPENDED.name
+      status = WorkbenchStatus.SUSPENDED.name,
     )
     repository.save(entity)
 
@@ -451,7 +467,7 @@ class WorkbenchServiceTest {
     val entity = createSampleEntity(
       instanceName = "live-wb",
       instanceId = instanceId,
-      status = WorkbenchStatus.RUNNING.name
+      status = WorkbenchStatus.RUNNING.name,
     )
     repository.save(entity)
 
@@ -476,7 +492,7 @@ class WorkbenchServiceTest {
     val entity = createSampleEntity(
       instanceName = "notyet-wb",
       instanceId = instanceId,
-      status = WorkbenchStatus.RUNNING.name
+      status = WorkbenchStatus.RUNNING.name,
     )
     repository.save(entity)
 
@@ -499,7 +515,7 @@ class WorkbenchServiceTest {
   fun `getWorkbenchLiveness returns ready false when no deployment found`() {
     val entity = createSampleEntity(
       instanceName = "missing-deployment-wb",
-      status = WorkbenchStatus.RUNNING.name
+      status = WorkbenchStatus.RUNNING.name,
     )
     repository.save(entity)
 
@@ -544,26 +560,50 @@ class WorkbenchServiceTest {
     val instanceId = created.instanceId.toString()
 
     // Verify resources exist before delete
-    assertEquals(1, client.apps().deployments().inNamespace("default")
-      .withLabel("instance-id", instanceId).list().items.size)
-    assertEquals(1, client.services().inNamespace("default")
-      .withLabel("instance-id", instanceId).list().items.size)
-    assertEquals(1, client.persistentVolumeClaims().inNamespace("default")
-      .withLabel("instance-id", instanceId).list().items.size)
-    assertEquals(1, client.network().v1().ingresses().inNamespace("default")
-      .withLabel("instance-id", instanceId).list().items.size)
+    assertEquals(
+      1,
+      client.apps().deployments().inNamespace("default")
+        .withLabel("instance-id", instanceId).list().items.size,
+    )
+    assertEquals(
+      1,
+      client.services().inNamespace("default")
+        .withLabel("instance-id", instanceId).list().items.size,
+    )
+    assertEquals(
+      1,
+      client.persistentVolumeClaims().inNamespace("default")
+        .withLabel("instance-id", instanceId).list().items.size,
+    )
+    assertEquals(
+      1,
+      client.network().v1().ingresses().inNamespace("default")
+        .withLabel("instance-id", instanceId).list().items.size,
+    )
 
     service.deleteWorkbench("user-1", "full-del-wb")
 
     // Verify all resources are gone
-    assertEquals(0, client.apps().deployments().inNamespace("default")
-      .withLabel("instance-id", instanceId).list().items.size)
-    assertEquals(0, client.services().inNamespace("default")
-      .withLabel("instance-id", instanceId).list().items.size)
-    assertEquals(0, client.persistentVolumeClaims().inNamespace("default")
-      .withLabel("instance-id", instanceId).list().items.size)
-    assertEquals(0, client.network().v1().ingresses().inNamespace("default")
-      .withLabel("instance-id", instanceId).list().items.size)
+    assertEquals(
+      0,
+      client.apps().deployments().inNamespace("default")
+        .withLabel("instance-id", instanceId).list().items.size,
+    )
+    assertEquals(
+      0,
+      client.services().inNamespace("default")
+        .withLabel("instance-id", instanceId).list().items.size,
+    )
+    assertEquals(
+      0,
+      client.persistentVolumeClaims().inNamespace("default")
+        .withLabel("instance-id", instanceId).list().items.size,
+    )
+    assertEquals(
+      0,
+      client.network().v1().ingresses().inNamespace("default")
+        .withLabel("instance-id", instanceId).list().items.size,
+    )
   }
 
   @Test
@@ -606,7 +646,7 @@ class WorkbenchServiceTest {
     val request = WorkbenchCreateRequest(
       instanceName = "detail-wb",
       image = "theiaide/theia:v2",
-      resources = ResourceSpec(cpuRequest = "1", memoryRequest = "2Gi")
+      resources = ResourceSpec(cpuRequest = "1", memoryRequest = "2Gi"),
     )
     service.createWorkbench("user-1", request)
 
@@ -634,7 +674,7 @@ class WorkbenchServiceTest {
 
     val updateRequest = WorkbenchUpdateRequest(
       image = "theiaide/theia:next",
-      resources = ResourceUpdate(cpuRequest = "1", memoryRequest = "1Gi")
+      resources = ResourceUpdate(cpuRequest = "1", memoryRequest = "1Gi"),
     )
     val updated = service.updateWorkbench("user-1", "update-wb", updateRequest)
 
@@ -658,16 +698,20 @@ class WorkbenchServiceTest {
       memoryRequest = "2Gi",
       memoryLimit = "4Gi",
       storageSize = "10Gi",
-      storageClassName = "standard"
+      storageClassName = "standard",
     )
-    service.createWorkbench("user-1", WorkbenchCreateRequest(
-      instanceName = "partial-wb",
-      resources = originalResources
-    ))
+    service.createWorkbench(
+      "user-1",
+      WorkbenchCreateRequest(
+        instanceName = "partial-wb",
+        resources = originalResources,
+      ),
+    )
 
     val updated = service.updateWorkbench(
-      "user-1", "partial-wb",
-      WorkbenchUpdateRequest(image = "theiaide/theia:v3")
+      "user-1",
+      "partial-wb",
+      WorkbenchUpdateRequest(image = "theiaide/theia:v3"),
     )
 
     assertEquals("theiaide/theia:v3", updated.image)
@@ -681,14 +725,18 @@ class WorkbenchServiceTest {
 
   @Test
   fun `updateWorkbench with only resources preserves existing image`() {
-    service.createWorkbench("user-1", WorkbenchCreateRequest(
-      instanceName = "res-only-wb",
-      image = "theiaide/theia:original"
-    ))
+    service.createWorkbench(
+      "user-1",
+      WorkbenchCreateRequest(
+        instanceName = "res-only-wb",
+        image = "theiaide/theia:original",
+      ),
+    )
 
     val updated = service.updateWorkbench(
-      "user-1", "res-only-wb",
-      WorkbenchUpdateRequest(resources = ResourceUpdate(cpuRequest = "4"))
+      "user-1",
+      "res-only-wb",
+      WorkbenchUpdateRequest(resources = ResourceUpdate(cpuRequest = "4")),
     )
 
     assertEquals("theiaide/theia:original", updated.image)
@@ -697,14 +745,18 @@ class WorkbenchServiceTest {
 
   @Test
   fun `updateWorkbench with empty request preserves all existing values`() {
-    val original = service.createWorkbench("user-1", WorkbenchCreateRequest(
-      instanceName = "noop-wb",
-      image = "theiaide/theia:original"
-    ))
+    val original = service.createWorkbench(
+      "user-1",
+      WorkbenchCreateRequest(
+        instanceName = "noop-wb",
+        image = "theiaide/theia:original",
+      ),
+    )
 
     val updated = service.updateWorkbench(
-      "user-1", "noop-wb",
-      WorkbenchUpdateRequest()
+      "user-1",
+      "noop-wb",
+      WorkbenchUpdateRequest(),
     )
 
     assertEquals(original.image, updated.image)
@@ -720,8 +772,9 @@ class WorkbenchServiceTest {
     val created = service.createWorkbench("user-1", WorkbenchCreateRequest(instanceName = "persist-wb"))
 
     service.updateWorkbench(
-      "user-1", "persist-wb",
-      WorkbenchUpdateRequest(image = "theiaide/theia:updated", resources = ResourceUpdate(cpuRequest = "8"))
+      "user-1",
+      "persist-wb",
+      WorkbenchUpdateRequest(image = "theiaide/theia:updated", resources = ResourceUpdate(cpuRequest = "8")),
     )
 
     val entity = repository.findById(created.instanceId).get()
@@ -734,8 +787,9 @@ class WorkbenchServiceTest {
     val created = service.createWorkbench("user-1", WorkbenchCreateRequest(instanceName = "k8s-upd-wb"))
 
     service.updateWorkbench(
-      "user-1", "k8s-upd-wb",
-      WorkbenchUpdateRequest(image = "theiaide/theia:v2")
+      "user-1",
+      "k8s-upd-wb",
+      WorkbenchUpdateRequest(image = "theiaide/theia:v2"),
     )
 
     // Verify deployment still exists after update
@@ -761,16 +815,24 @@ class WorkbenchServiceTest {
     val instanceId = created.instanceId.toString()
 
     val response = service.updateWorkbench(
-      "user-1", "upd-suspended-wb",
-      WorkbenchUpdateRequest(image = "theiaide/theia:v2")
+      "user-1",
+      "upd-suspended-wb",
+      WorkbenchUpdateRequest(image = "theiaide/theia:v2"),
     )
 
     assertEquals(WorkbenchStatus.SUSPENDED.name, response.status)
     assertEquals("theiaide/theia:v2", response.image)
-    assertEquals(0, client.apps().deployments().inNamespace("default")
-      .withLabel("instance-id", instanceId).list().items.size, "a suspended workbench must stay without a Deployment")
-    assertEquals(0, client.network().v1().ingresses().inNamespace("default")
-      .withLabel("instance-id", instanceId).list().items.size)
+    assertEquals(
+      0,
+      client.apps().deployments().inNamespace("default")
+        .withLabel("instance-id", instanceId).list().items.size,
+      "a suspended workbench must stay without a Deployment",
+    )
+    assertEquals(
+      0,
+      client.network().v1().ingresses().inNamespace("default")
+        .withLabel("instance-id", instanceId).list().items.size,
+    )
 
     // The stored change is what resume applies.
     val resumed = service.resumeWorkbench("user-1", "upd-suspended-wb")
@@ -789,14 +851,26 @@ class WorkbenchServiceTest {
     val instanceId = created.instanceId.toString()
 
     // Verify all 4 resources exist before suspend
-    assertEquals(1, client.apps().deployments().inNamespace("default")
-      .withLabel("instance-id", instanceId).list().items.size)
-    assertEquals(1, client.services().inNamespace("default")
-      .withLabel("instance-id", instanceId).list().items.size)
-    assertEquals(1, client.persistentVolumeClaims().inNamespace("default")
-      .withLabel("instance-id", instanceId).list().items.size)
-    assertEquals(1, client.network().v1().ingresses().inNamespace("default")
-      .withLabel("instance-id", instanceId).list().items.size)
+    assertEquals(
+      1,
+      client.apps().deployments().inNamespace("default")
+        .withLabel("instance-id", instanceId).list().items.size,
+    )
+    assertEquals(
+      1,
+      client.services().inNamespace("default")
+        .withLabel("instance-id", instanceId).list().items.size,
+    )
+    assertEquals(
+      1,
+      client.persistentVolumeClaims().inNamespace("default")
+        .withLabel("instance-id", instanceId).list().items.size,
+    )
+    assertEquals(
+      1,
+      client.network().v1().ingresses().inNamespace("default")
+        .withLabel("instance-id", instanceId).list().items.size,
+    )
 
     val response = service.suspendWorkbench("user-1", "suspend-wb")
 
@@ -804,16 +878,28 @@ class WorkbenchServiceTest {
     assertEquals("suspend-wb", response.instanceName)
 
     // Deployment, Service, and Ingress should be deleted
-    assertEquals(0, client.apps().deployments().inNamespace("default")
-      .withLabel("instance-id", instanceId).list().items.size)
-    assertEquals(0, client.services().inNamespace("default")
-      .withLabel("instance-id", instanceId).list().items.size)
-    assertEquals(0, client.network().v1().ingresses().inNamespace("default")
-      .withLabel("instance-id", instanceId).list().items.size)
+    assertEquals(
+      0,
+      client.apps().deployments().inNamespace("default")
+        .withLabel("instance-id", instanceId).list().items.size,
+    )
+    assertEquals(
+      0,
+      client.services().inNamespace("default")
+        .withLabel("instance-id", instanceId).list().items.size,
+    )
+    assertEquals(
+      0,
+      client.network().v1().ingresses().inNamespace("default")
+        .withLabel("instance-id", instanceId).list().items.size,
+    )
 
     // PVC should still exist
-    assertEquals(1, client.persistentVolumeClaims().inNamespace("default")
-      .withLabel("instance-id", instanceId).list().items.size)
+    assertEquals(
+      1,
+      client.persistentVolumeClaims().inNamespace("default")
+        .withLabel("instance-id", instanceId).list().items.size,
+    )
   }
 
   @Test
@@ -868,12 +954,21 @@ class WorkbenchServiceTest {
     service.suspendWorkbench("user-1", "resume-wb")
 
     // Verify deployment, service, and ingress are gone after suspend
-    assertEquals(0, client.apps().deployments().inNamespace("default")
-      .withLabel("instance-id", instanceId).list().items.size)
-    assertEquals(0, client.services().inNamespace("default")
-      .withLabel("instance-id", instanceId).list().items.size)
-    assertEquals(0, client.network().v1().ingresses().inNamespace("default")
-      .withLabel("instance-id", instanceId).list().items.size)
+    assertEquals(
+      0,
+      client.apps().deployments().inNamespace("default")
+        .withLabel("instance-id", instanceId).list().items.size,
+    )
+    assertEquals(
+      0,
+      client.services().inNamespace("default")
+        .withLabel("instance-id", instanceId).list().items.size,
+    )
+    assertEquals(
+      0,
+      client.network().v1().ingresses().inNamespace("default")
+        .withLabel("instance-id", instanceId).list().items.size,
+    )
 
     val response = service.resumeWorkbench("user-1", "resume-wb")
 
@@ -881,16 +976,28 @@ class WorkbenchServiceTest {
     assertEquals("resume-wb", response.instanceName)
 
     // Deployment, Service, and Ingress should be re-created
-    assertEquals(1, client.apps().deployments().inNamespace("default")
-      .withLabel("instance-id", instanceId).list().items.size)
-    assertEquals(1, client.services().inNamespace("default")
-      .withLabel("instance-id", instanceId).list().items.size)
-    assertEquals(1, client.network().v1().ingresses().inNamespace("default")
-      .withLabel("instance-id", instanceId).list().items.size)
+    assertEquals(
+      1,
+      client.apps().deployments().inNamespace("default")
+        .withLabel("instance-id", instanceId).list().items.size,
+    )
+    assertEquals(
+      1,
+      client.services().inNamespace("default")
+        .withLabel("instance-id", instanceId).list().items.size,
+    )
+    assertEquals(
+      1,
+      client.network().v1().ingresses().inNamespace("default")
+        .withLabel("instance-id", instanceId).list().items.size,
+    )
 
     // PVC should still exist
-    assertEquals(1, client.persistentVolumeClaims().inNamespace("default")
-      .withLabel("instance-id", instanceId).list().items.size)
+    assertEquals(
+      1,
+      client.persistentVolumeClaims().inNamespace("default")
+        .withLabel("instance-id", instanceId).list().items.size,
+    )
   }
 
   @Test
@@ -928,13 +1035,16 @@ class WorkbenchServiceTest {
       cpuLimit = "4",
       memoryRequest = "2Gi",
       memoryLimit = "4Gi",
-      storageSize = "20Gi"
+      storageSize = "20Gi",
     )
-    val created = service.createWorkbench("user-1", WorkbenchCreateRequest(
-      instanceName = "cycle-wb",
-      image = "theiaide/theia:custom",
-      resources = customResources
-    ))
+    val created = service.createWorkbench(
+      "user-1",
+      WorkbenchCreateRequest(
+        instanceName = "cycle-wb",
+        image = "theiaide/theia:custom",
+        resources = customResources,
+      ),
+    )
 
     service.suspendWorkbench("user-1", "cycle-wb")
     val resumed = service.resumeWorkbench("user-1", "cycle-wb")
@@ -954,29 +1064,41 @@ class WorkbenchServiceTest {
   @Test
   fun `createWorkbench with variant applies overlay annotations to K8s resources`(@TempDir overlayDir: java.nio.file.Path) {
     // Write variant overlay files
-    java.nio.file.Files.writeString(overlayDir.resolve("gpu--deployment.yaml"), """
+    java.nio.file.Files.writeString(
+      overlayDir.resolve("gpu--deployment.yaml"),
+      """
       metadata:
         annotations:
           cluster.example.com/team: platform
-    """.trimIndent())
-    java.nio.file.Files.writeString(overlayDir.resolve("gpu--service.yaml"), """
+      """.trimIndent(),
+    )
+    java.nio.file.Files.writeString(
+      overlayDir.resolve("gpu--service.yaml"),
+      """
       metadata:
         annotations:
           cluster.example.com/team: platform
-    """.trimIndent())
-    java.nio.file.Files.writeString(overlayDir.resolve("gpu--pvc.yaml"), """
+      """.trimIndent(),
+    )
+    java.nio.file.Files.writeString(
+      overlayDir.resolve("gpu--pvc.yaml"),
+      """
       metadata:
         annotations:
           cluster.example.com/team: platform
-    """.trimIndent())
-    java.nio.file.Files.writeString(overlayDir.resolve("gpu--ingress.yaml"), """
+      """.trimIndent(),
+    )
+    java.nio.file.Files.writeString(
+      overlayDir.resolve("gpu--ingress.yaml"),
+      """
       metadata:
         annotations:
           cluster.example.com/team: platform
-    """.trimIndent())
+      """.trimIndent(),
+    )
 
     val overlayService = OverlayService(OverlayProperties(enabled = true, path = overlayDir.toString()), freemarkerCfg)
-    val overlayEnabledService = WorkbenchService(repository, client, freemarkerCfg, transactionTemplate, workbenchProperties, overlayService)
+    val overlayEnabledService = WorkbenchService(repository, transactionTemplate, workbenchProperties, overlayService, K8sResourceOperations(client, freemarkerCfg), AuditLogger())
 
     val response = overlayEnabledService.createWorkbench("user-overlay-1", WorkbenchCreateRequest(instanceName = "overlay-wb", variant = "gpu"))
 
@@ -1009,7 +1131,9 @@ class WorkbenchServiceTest {
 
   @Test
   fun `createWorkbench with variant adds tolerations to deployment`(@TempDir overlayDir: java.nio.file.Path) {
-    java.nio.file.Files.writeString(overlayDir.resolve("gpu--deployment.yaml"), """
+    java.nio.file.Files.writeString(
+      overlayDir.resolve("gpu--deployment.yaml"),
+      """
       spec:
         template:
           spec:
@@ -1020,10 +1144,11 @@ class WorkbenchServiceTest {
                 effect: "NoSchedule"
             nodeSelector:
               workload-type: workbench
-    """.trimIndent())
+      """.trimIndent(),
+    )
 
     val overlayService = OverlayService(OverlayProperties(enabled = true, path = overlayDir.toString()), freemarkerCfg)
-    val overlayEnabledService = WorkbenchService(repository, client, freemarkerCfg, transactionTemplate, workbenchProperties, overlayService)
+    val overlayEnabledService = WorkbenchService(repository, transactionTemplate, workbenchProperties, overlayService, K8sResourceOperations(client, freemarkerCfg), AuditLogger())
 
     val response = overlayEnabledService.createWorkbench("user-overlay-2", WorkbenchCreateRequest(instanceName = "toleration-wb", variant = "gpu"))
 
@@ -1044,14 +1169,17 @@ class WorkbenchServiceTest {
   @Test
   fun `resumeWorkbench with variant applies overlay to recreated resources`(@TempDir overlayDir: java.nio.file.Path) {
     // Create with a variant
-    java.nio.file.Files.writeString(overlayDir.resolve("gpu--deployment.yaml"), """
+    java.nio.file.Files.writeString(
+      overlayDir.resolve("gpu--deployment.yaml"),
+      """
       metadata:
         annotations:
           cluster.example.com/resumed: "true"
-    """.trimIndent())
+      """.trimIndent(),
+    )
 
     val overlayService = OverlayService(OverlayProperties(enabled = true, path = overlayDir.toString()), freemarkerCfg)
-    val overlayEnabledService = WorkbenchService(repository, client, freemarkerCfg, transactionTemplate, workbenchProperties, overlayService)
+    val overlayEnabledService = WorkbenchService(repository, transactionTemplate, workbenchProperties, overlayService, K8sResourceOperations(client, freemarkerCfg), AuditLogger())
 
     val response = overlayEnabledService.createWorkbench("user-overlay-3", WorkbenchCreateRequest(instanceName = "resume-overlay-wb", variant = "gpu"))
     overlayEnabledService.suspendWorkbench("user-overlay-3", "resume-overlay-wb")
@@ -1068,14 +1196,17 @@ class WorkbenchServiceTest {
   @Test
   fun `createWorkbench without variant creates resources without overlay`(@TempDir overlayDir: java.nio.file.Path) {
     // Overlay files exist but no variant is specified
-    java.nio.file.Files.writeString(overlayDir.resolve("gpu--deployment.yaml"), """
+    java.nio.file.Files.writeString(
+      overlayDir.resolve("gpu--deployment.yaml"),
+      """
       metadata:
         annotations:
           cluster.example.com/team: platform
-    """.trimIndent())
+      """.trimIndent(),
+    )
 
     val overlayService = OverlayService(OverlayProperties(enabled = true, path = overlayDir.toString()), freemarkerCfg)
-    val overlayEnabledService = WorkbenchService(repository, client, freemarkerCfg, transactionTemplate, workbenchProperties, overlayService)
+    val overlayEnabledService = WorkbenchService(repository, transactionTemplate, workbenchProperties, overlayService, K8sResourceOperations(client, freemarkerCfg), AuditLogger())
 
     val response = overlayEnabledService.createWorkbench("user-no-variant", WorkbenchCreateRequest(instanceName = "no-variant-wb"))
 
@@ -1091,11 +1222,13 @@ class WorkbenchServiceTest {
   @Test
   fun `FreeMarker overlay with userId renders correctly in K8s resource`(@TempDir overlayDir: java.nio.file.Path) {
     // Overlay uses FreeMarker template variable
-    java.nio.file.Files.writeString(overlayDir.resolve("gpu--ingress.yaml"),
-      "metadata:\n  annotations:\n    owner: \"\${userId}\"")
+    java.nio.file.Files.writeString(
+      overlayDir.resolve("gpu--ingress.yaml"),
+      "metadata:\n  annotations:\n    owner: \"\${userId}\"",
+    )
 
     val overlayService = OverlayService(OverlayProperties(enabled = true, path = overlayDir.toString()), freemarkerCfg)
-    val overlayEnabledService = WorkbenchService(repository, client, freemarkerCfg, transactionTemplate, workbenchProperties, overlayService)
+    val overlayEnabledService = WorkbenchService(repository, transactionTemplate, workbenchProperties, overlayService, K8sResourceOperations(client, freemarkerCfg), AuditLogger())
 
     val response = overlayEnabledService.createWorkbench("user-freemarker", WorkbenchCreateRequest(instanceName = "fm-wb", variant = "gpu"))
 
@@ -1121,9 +1254,13 @@ class WorkbenchServiceTest {
   @Test
   fun `createWorkbench rejects memoryLimit with injected Secret document`() {
     val ex = assertThrows<IllegalArgumentException> {
-      service.createWorkbench("user-1", WorkbenchCreateRequest(
-        instanceName = "inject-mem", resources = ResourceSpec(memoryLimit = secretInjection)
-      ))
+      service.createWorkbench(
+        "user-1",
+        WorkbenchCreateRequest(
+          instanceName = "inject-mem",
+          resources = ResourceSpec(memoryLimit = secretInjection),
+        ),
+      )
     }
     assertTrue(ex.message!!.contains("memoryLimit"))
     assertNothingCreatedFor("user-1", "inject-mem")
@@ -1132,9 +1269,13 @@ class WorkbenchServiceTest {
   @Test
   fun `createWorkbench rejects storageSize with injected Secret document`() {
     assertThrows<IllegalArgumentException> {
-      service.createWorkbench("user-1", WorkbenchCreateRequest(
-        instanceName = "inject-storage", resources = ResourceSpec(storageSize = secretInjection)
-      ))
+      service.createWorkbench(
+        "user-1",
+        WorkbenchCreateRequest(
+          instanceName = "inject-storage",
+          resources = ResourceSpec(storageSize = secretInjection),
+        ),
+      )
     }
     assertNothingCreatedFor("user-1", "inject-storage")
   }
@@ -1161,14 +1302,22 @@ class WorkbenchServiceTest {
   @Test
   fun `createWorkbench rejects path-like storageClassName`() {
     assertThrows<IllegalArgumentException> {
-      service.createWorkbench("user-1", WorkbenchCreateRequest(
-        instanceName = "inject-sc", resources = ResourceSpec(storageClassName = "../../etc")
-      ))
+      service.createWorkbench(
+        "user-1",
+        WorkbenchCreateRequest(
+          instanceName = "inject-sc",
+          resources = ResourceSpec(storageClassName = "../../etc"),
+        ),
+      )
     }
     assertThrows<IllegalArgumentException> {
-      service.createWorkbench("user-1", WorkbenchCreateRequest(
-        instanceName = "inject-sc", resources = ResourceSpec(storageClassName = "fast\n---\nkind: Secret")
-      ))
+      service.createWorkbench(
+        "user-1",
+        WorkbenchCreateRequest(
+          instanceName = "inject-sc",
+          resources = ResourceSpec(storageClassName = "fast\n---\nkind: Secret"),
+        ),
+      )
     }
     assertNothingCreatedFor("user-1", "inject-sc")
   }
@@ -1196,9 +1345,12 @@ class WorkbenchServiceTest {
   @Test
   fun `createWorkbench allows any valid image when allow-list is empty`() {
     val permissive = WorkbenchService(
-      repository, client, freemarkerCfg, transactionTemplate,
-      workbenchProperties.copy(allowedImagePrefixes = emptyList()),
-      OverlayService(OverlayProperties(enabled = false), freemarkerCfg)
+      repository = repository,
+      transactionTemplate = transactionTemplate,
+      workbenchProperties = workbenchProperties.copy(allowedImagePrefixes = emptyList()),
+      overlayService = OverlayService(OverlayProperties(enabled = false), freemarkerCfg),
+      k8sOps = K8sResourceOperations(client, freemarkerCfg),
+      auditLogger = AuditLogger(),
     )
     val response = permissive.createWorkbench("user-1", WorkbenchCreateRequest(instanceName = "any-img", image = "ghcr.io/acme/wb:1.0"))
     assertEquals("ghcr.io/acme/wb:1.0", response.image)
@@ -1216,9 +1368,12 @@ class WorkbenchServiceTest {
   fun `service refuses to start with an invalid imagePullPolicy`() {
     assertThrows<IllegalArgumentException> {
       WorkbenchService(
-        repository, client, freemarkerCfg, transactionTemplate,
-        workbenchProperties.copy(imagePullPolicy = "Sometimes"),
-        OverlayService(OverlayProperties(enabled = false), freemarkerCfg)
+        repository = repository,
+        transactionTemplate = transactionTemplate,
+        workbenchProperties = workbenchProperties.copy(imagePullPolicy = "Sometimes"),
+        overlayService = OverlayService(OverlayProperties(enabled = false), freemarkerCfg),
+        k8sOps = K8sResourceOperations(client, freemarkerCfg),
+        auditLogger = AuditLogger(),
       )
     }
   }
@@ -1259,12 +1414,21 @@ class WorkbenchServiceTest {
 
   @Test
   fun `createWorkbench with valid values renders expected manifest`() {
-    val response = service.createWorkbench("user-1", WorkbenchCreateRequest(
-      instanceName = "normal-wb",
-      image = "projectcontinuum/continuum-workbench:0.0.5",
-      resources = ResourceSpec(cpuRequest = "250m", cpuLimit = "1", memoryRequest = "256Mi", memoryLimit = "2Gi",
-        storageSize = "10Gi", storageClassName = "fast-ssd")
-    ))
+    val response = service.createWorkbench(
+      "user-1",
+      WorkbenchCreateRequest(
+        instanceName = "normal-wb",
+        image = "projectcontinuum/continuum-workbench:0.0.5",
+        resources = ResourceSpec(
+          cpuRequest = "250m",
+          cpuLimit = "1",
+          memoryRequest = "256Mi",
+          memoryLimit = "2Gi",
+          storageSize = "10Gi",
+          storageClassName = "fast-ssd",
+        ),
+      ),
+    )
 
     val deployment = client.apps().deployments().inNamespace("default").withName("wb-${response.instanceId}-deployment").get()
     val container = deployment.spec.template.spec.containers.single()
@@ -1287,8 +1451,12 @@ class WorkbenchServiceTest {
     cfg.templateLoader = MultiTemplateLoader(arrayOf<TemplateLoader>(overrides, ClassTemplateLoader(this::class.java.classLoader, "/templates")))
     cfg.defaultEncoding = "UTF-8"
     return WorkbenchService(
-      repository, client, cfg, transactionTemplate, workbenchProperties,
-      overlayService ?: OverlayService(OverlayProperties(enabled = false), cfg)
+      repository = repository,
+      transactionTemplate = transactionTemplate,
+      workbenchProperties = workbenchProperties,
+      overlayService = overlayService ?: OverlayService(OverlayProperties(enabled = false), cfg),
+      k8sOps = K8sResourceOperations(client, cfg),
+      auditLogger = AuditLogger(),
     )
   }
 
@@ -1297,7 +1465,7 @@ class WorkbenchServiceTest {
     val baseDeployment = this::class.java.classLoader.getResource("templates/deployment.ftl")!!.readText()
     val hostile = serviceWithTemplateOverride(
       "deployment.ftl",
-      baseDeployment + "\n---\napiVersion: v1\nkind: Secret\nmetadata:\n  name: injected\n  namespace: default\nstringData:\n  a: b\n"
+      baseDeployment + "\n---\napiVersion: v1\nkind: Secret\nmetadata:\n  name: injected\n  namespace: default\nstringData:\n  a: b\n",
     )
 
     val ex = assertThrows<IllegalStateException> {
@@ -1323,7 +1491,7 @@ class WorkbenchServiceTest {
   fun `applyYaml refuses an overlay that changes the resource kind`(@TempDir overlayDir: java.nio.file.Path) {
     java.nio.file.Files.writeString(overlayDir.resolve("evil--service.yaml"), "kind: Secret\nstringData:\n  a: b")
     val overlayService = OverlayService(OverlayProperties(enabled = true, path = overlayDir.toString()), freemarkerCfg)
-    val overlayEnabledService = WorkbenchService(repository, client, freemarkerCfg, transactionTemplate, workbenchProperties, overlayService)
+    val overlayEnabledService = WorkbenchService(repository, transactionTemplate, workbenchProperties, overlayService, K8sResourceOperations(client, freemarkerCfg), AuditLogger())
 
     val ex = assertThrows<IllegalStateException> {
       overlayEnabledService.createWorkbench("user-1", WorkbenchCreateRequest(instanceName = "kind-swap", variant = "evil"))
@@ -1338,7 +1506,7 @@ class WorkbenchServiceTest {
   fun `createWorkbench rejects unknown or path-traversal variants when overlays are enabled`(@TempDir overlayDir: java.nio.file.Path) {
     java.nio.file.Files.writeString(overlayDir.resolve("gpu--deployment.yaml"), "metadata:\n  annotations:\n    a: b")
     val overlayService = OverlayService(OverlayProperties(enabled = true, path = overlayDir.toString()), freemarkerCfg)
-    val overlayEnabledService = WorkbenchService(repository, client, freemarkerCfg, transactionTemplate, workbenchProperties, overlayService)
+    val overlayEnabledService = WorkbenchService(repository, transactionTemplate, workbenchProperties, overlayService, K8sResourceOperations(client, freemarkerCfg), AuditLogger())
 
     for (variant in listOf("cpu", "../../etc/passwd", "../gpu", "gpu/../gpu", "gpu\n---", "")) {
       assertThrows<IllegalArgumentException>("variant '$variant' must be rejected") {

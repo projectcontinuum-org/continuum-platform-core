@@ -1,6 +1,7 @@
 package org.projectcontinuum.core.cluster.manager.model
 
-import org.junit.jupiter.api.Assertions.*
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertNotEquals
 import org.junit.jupiter.api.Test
 
 class WorkbenchCreateRequestTest {
@@ -20,7 +21,7 @@ class WorkbenchCreateRequestTest {
     val request = WorkbenchCreateRequest(
       instanceName = "custom-wb",
       resources = resources,
-      image = "theiaide/theia:v2"
+      image = "theiaide/theia:v2",
     )
 
     assertEquals("custom-wb", request.instanceName)

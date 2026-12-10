@@ -45,6 +45,7 @@ abstract class FullContextWithoutExternalSystems {
     const val H2_DRIVER = "spring.datasource.driver-class-name=org.h2.Driver"
     const val H2_USER = "spring.datasource.username=sa"
     const val H2_PASSWORD = "spring.datasource.password="
+
     /**
      * PostgreSQL dialect on purpose: the RSQL auto-configuration (`RSQLJPAAutoConfiguration.entityManagerDatabase`)
      * references Hibernate's removed `DerbyDialect` for any other dialect. No SQL runs in these tests.

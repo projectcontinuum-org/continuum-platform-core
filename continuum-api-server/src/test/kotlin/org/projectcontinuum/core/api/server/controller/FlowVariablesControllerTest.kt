@@ -5,10 +5,11 @@ import org.hamcrest.Matchers.hasSize
 import org.junit.jupiter.api.Test
 import org.projectcontinuum.core.api.server.exception.ApiExceptionHandler
 import org.projectcontinuum.core.api.server.service.FlowVariablesService
-import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest
 import org.springframework.context.annotation.Import
 import org.springframework.http.MediaType
+import org.springframework.test.context.TestConstructor
+import org.springframework.test.context.TestConstructor.AutowireMode
 import org.springframework.test.web.servlet.MockMvc
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath
@@ -21,10 +22,10 @@ import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
  */
 @WebMvcTest(FlowVariablesController::class)
 @Import(FlowVariablesService::class, ApiExceptionHandler::class)
-class FlowVariablesControllerTest {
-
-  @Autowired
-  private lateinit var mockMvc: MockMvc
+@TestConstructor(autowireMode = AutowireMode.ALL)
+class FlowVariablesControllerTest(
+  private val mockMvc: MockMvc,
+) {
 
   private fun node(id: String) = """
     {"id": "$id", "type": "default", "position": {"x": 0, "y": 0}, "width": 1, "height": 1, "selected": false,
@@ -49,14 +50,12 @@ class FlowVariablesControllerTest {
   """.trimIndent()
 
   /** Own flow-variable output of a node, in the shape the request's `nodeToOutputsMap` carries per node. */
-  private fun ownVariables(vararg entries: Pair<String, String>) =
-    """{"${'$'}variable": {"status": "SUCCESS", "contentType": "application/json", "tableSpec": [], "data": {${entries.joinToString(",") { (name, literal) -> "\"$name\": $literal" }}}}}"""
+  private fun ownVariables(vararg entries: Pair<String, String>) = """{"${'$'}variable": {"status": "SUCCESS", "contentType": "application/json", "tableSpec": [], "data": {${entries.joinToString(",") { (name, literal) -> "\"$name\": $literal" }}}}}"""
 
-  private fun post(workflowJson: String, target: String, cachedJson: String = "{}") =
-    mockMvc.perform(
-      post("/api/v1/workflow/flow-variables").contentType(MediaType.APPLICATION_JSON)
-        .content("""{"workflow": $workflowJson, "targetNodeId": "$target", "nodeToOutputsMap": $cachedJson}""")
-    )
+  private fun post(workflowJson: String, target: String, cachedJson: String = "{}") = mockMvc.perform(
+    post("/api/v1/workflow/flow-variables").contentType(MediaType.APPLICATION_JSON)
+      .content("""{"workflow": $workflowJson, "targetNodeId": "$target", "nodeToOutputsMap": $cachedJson}"""),
+  )
 
   @Test
   fun `a variable an ancestor set is inherited, with its origin node and no own override`() {
@@ -104,7 +103,7 @@ class FlowVariablesControllerTest {
       edge(source = "A", target = "B"),
       edge(source = "A", target = "C"),
       edge(source = "B", target = "D", targetHandle = "first"),
-      edge(source = "C", target = "D", targetHandle = "second")
+      edge(source = "C", target = "D", targetHandle = "second"),
     )
     val workflow = """{"version": 1, "name": "/systest/wf.cwf", "nodes": [${nodes.joinToString(",")}], "edges": [${edges.joinToString(",")}]}"""
     val cached = """{"B": ${ownVariables("k" to "1")}, "C": ${ownVariables("k" to "2")}}"""

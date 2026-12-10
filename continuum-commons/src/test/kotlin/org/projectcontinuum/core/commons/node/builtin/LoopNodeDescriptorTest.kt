@@ -36,9 +36,9 @@ class LoopNodeDescriptorTest {
         "maxIterations" to 50,
         "onLimit" to "fail",
         "onNonBooleanResult" to "fail",
-        "check" to "after"
+        "check" to "after",
       ),
-      LoopNodeDescriptor.defaultProperties
+      LoopNodeDescriptor.defaultProperties,
     )
   }
 
@@ -56,7 +56,7 @@ class LoopNodeDescriptorTest {
     assertOneViolationOn(property = "check", overrides = mapOf("check" to "during"))
     assertEquals(
       emptyList<ValidationHelper.SchemaViolation>(),
-      violationsOf(overrides = mapOf("onLimit" to "stop-with-warning", "check" to "before"))
+      violationsOf(overrides = mapOf("onLimit" to "stop-with-warning", "check" to "before")),
     )
   }
 
@@ -128,9 +128,9 @@ class LoopNodeDescriptorTest {
         "#/properties/maxIterations",
         "#/properties/onLimit",
         "#/properties/onNonBooleanResult",
-        "#/properties/check"
+        "#/properties/check",
       ),
-      scopes
+      scopes,
     )
     assertEquals(mapOf("format" to "query", "language" to "CEL"), conditionControl["options"])
   }

@@ -30,7 +30,7 @@ import org.projectcontinuum.core.commons.validation.loop.LoopConditionVariables
 class CelLoopConditionEvaluator internal constructor(
   private val validator: CelLoopConditionValidator,
   private val environment: LoopCelEnvironment,
-  private val timeBudget: () -> CelEvaluationListener = { LoopConditionTimeBudget() }
+  private val timeBudget: () -> CelEvaluationListener = { LoopConditionTimeBudget() },
 ) : LoopConditionEvaluator {
 
   constructor() : this(validator = LoopConditionValidators.cel, environment = LoopCelEnvironment.shared)
@@ -39,25 +39,27 @@ class CelLoopConditionEvaluator internal constructor(
     const val WARM_UP_CONDITION = "vars[\"page\"] < 3 && vars[\"hasMore\"]"
   }
 
-  override fun compile(text: String): CompiledLoopCondition {
-    return when (val analysis = validator.analyze(text = text)) {
-      is CelLoopConditionValidator.Analysis.Rejected -> CompiledLoopCondition(
-        text = text,
-        resultType = null,
-        readVariables = emptySet(),
-        engineHandle = null,
-        invalid = analysis.issue
-      )
-      is CelLoopConditionValidator.Analysis.Accepted -> compileAccepted(text = text, analysis = analysis)
-    }
+  override fun compile(text: String): CompiledLoopCondition = when (val analysis = validator.analyze(text = text)) {
+    is CelLoopConditionValidator.Analysis.Rejected -> CompiledLoopCondition(
+      text = text,
+      resultType = null,
+      readVariables = emptySet(),
+      engineHandle = null,
+      invalid = analysis.issue,
+    )
+
+    is CelLoopConditionValidator.Analysis.Accepted -> compileAccepted(text = text, analysis = analysis)
   }
 
+  // The broad catch of RuntimeException is intentional: this is the top-level boundary that must never throw into
+  // workflow code. cel-java's evaluation failures are not a closed, documented set, so a specific catch would leak.
+  @Suppress("TooGenericExceptionCaught")
   override fun evaluate(compiled: CompiledLoopCondition, variables: Map<String, Any?>): LoopConditionOutcome {
     compiled.invalid?.let { invalid -> return LoopConditionIssues.failedFrom(invalid = invalid) }
     val program = compiled.engineHandle as? CelRuntime.Program
       ?: return LoopConditionIssues.failed(
         code = LoopConditionIssueCode.EVALUATION_ERROR,
-        detail = "the condition was not compiled by the cel-java evaluator"
+        detail = "the condition was not compiled by the cel-java evaluator",
       )
     return try {
       val celVariables = FlowVariableCelValues.toCelVariables(variables = variables)
@@ -66,9 +68,11 @@ class CelLoopConditionEvaluator internal constructor(
       outcomeOf(result = result)
     } catch (evaluationError: CelEvaluationException) {
       CelEvaluationFailures.failed(exception = evaluationError, readVariables = compiled.readVariables)
-    } catch (stackOverflow: StackOverflowError) {
+    } catch (_: StackOverflowError) {
+      // A pathological nesting overflows the evaluation stack; the message is not useful, so a fixed reason is returned.
       CelEvaluationFailures.nestedTooDeeply()
     } catch (unexpected: RuntimeException) {
+      // Any other cel-java or runtime failure is mapped to a failed outcome so this method never throws.
       CelEvaluationFailures.unexpected(exception = unexpected)
     }
   }
@@ -81,26 +85,28 @@ class CelLoopConditionEvaluator internal constructor(
   /** The names of every function and macro the evaluator offers (the same list as the validator's environment). */
   fun functionNames(): Set<String> = environment.functionNames()
 
-  private fun compileAccepted(text: String, analysis: CelLoopConditionValidator.Analysis.Accepted): CompiledLoopCondition =
-    try {
-      CompiledLoopCondition(
-        text = text,
-        resultType = analysis.resultType,
-        readVariables = analysis.readVariables,
-        engineHandle = environment.program(checkedAst = analysis.checkedAst)
-      )
-    } catch (programFailure: Exception) {
-      CompiledLoopCondition(
-        text = text,
-        resultType = analysis.resultType,
-        readVariables = analysis.readVariables,
-        engineHandle = null,
-        invalid = LoopConditionIssues.invalid(
-          code = LoopConditionIssueCode.SYNTAX,
-          detail = programFailure.message ?: programFailure.javaClass.simpleName
-        )
-      )
-    }
+  // The broad catch of Exception is intentional: program creation can fail in ways cel-java does not document as a
+  // specific type, and the evaluator must return a compiled condition (never throw) even on a hostile expression.
+  @Suppress("TooGenericExceptionCaught")
+  private fun compileAccepted(text: String, analysis: CelLoopConditionValidator.Analysis.Accepted): CompiledLoopCondition = try {
+    CompiledLoopCondition(
+      text = text,
+      resultType = analysis.resultType,
+      readVariables = analysis.readVariables,
+      engineHandle = environment.program(checkedAst = analysis.checkedAst),
+    )
+  } catch (programFailure: Exception) {
+    CompiledLoopCondition(
+      text = text,
+      resultType = analysis.resultType,
+      readVariables = analysis.readVariables,
+      engineHandle = null,
+      invalid = LoopConditionIssues.invalid(
+        code = LoopConditionIssueCode.SYNTAX,
+        detail = programFailure.message ?: programFailure.javaClass.simpleName,
+      ),
+    )
+  }
 
   private fun outcomeOf(result: Any?): LoopConditionOutcome = when (result) {
     true -> LoopConditionOutcome.True

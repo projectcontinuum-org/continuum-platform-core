@@ -61,16 +61,13 @@ class PartialRunGraph(workflow: ContinuumWorkflowModel) {
   fun allUnitIds(): Set<String> = membersByUnitId.keys
 
   /** The unit [unitId] and every unit it transitively receives data from. */
-  fun unitWithAncestors(unitId: String): Set<String> =
-    reachable(startUnitId = unitId, neighbours = parentUnitsByUnitId)
+  fun unitWithAncestors(unitId: String): Set<String> = reachable(startUnitId = unitId, neighbours = parentUnitsByUnitId)
 
   /** Every unit that transitively receives data from [unitId], not including [unitId] itself. */
-  fun descendantUnits(unitId: String): Set<String> =
-    reachable(startUnitId = unitId, neighbours = childUnitsByUnitId) - unitId
+  fun descendantUnits(unitId: String): Set<String> = reachable(startUnitId = unitId, neighbours = childUnitsByUnitId) - unitId
 
   /** All node ids of the given units, in `nodes` order. */
-  fun nodeIdsOf(unitIds: Set<String>): List<String> =
-    nodeIdsInOrder.filter { nodeId -> unitIdOf(nodeId = nodeId) in unitIds }
+  fun nodeIdsOf(unitIds: Set<String>): List<String> = nodeIdsInOrder.filter { nodeId -> unitIdOf(nodeId = nodeId) in unitIds }
 
   /** Breadth-first walk from [startUnitId] along [neighbours]; the visited set also stops on a cyclic model. */
   private fun reachable(startUnitId: String, neighbours: Map<String, Set<String>>): Set<String> {

@@ -4,13 +4,13 @@ import org.hamcrest.Matchers.containsString
 import org.hamcrest.Matchers.not
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Test
-import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.context.SpringBootTest
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc
 import org.springframework.http.MediaType
 import org.springframework.jdbc.core.JdbcTemplate
 import org.springframework.test.context.DynamicPropertyRegistry
 import org.springframework.test.context.DynamicPropertySource
+import org.springframework.test.context.TestConstructor
 import org.springframework.test.web.servlet.MockMvc
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put
@@ -32,13 +32,11 @@ import org.testcontainers.junit.jupiter.Testcontainers
 @Testcontainers(disabledWithoutDocker = true)
 @SpringBootTest
 @AutoConfigureMockMvc
-class NulCharacterRequestBodyPostgresTest {
-
-  @Autowired
-  private lateinit var mockMvc: MockMvc
-
-  @Autowired
-  private lateinit var jdbc: JdbcTemplate
+@TestConstructor(autowireMode = TestConstructor.AutowireMode.ALL)
+class NulCharacterRequestBodyPostgresTest(
+  private val mockMvc: MockMvc,
+  private val jdbc: JdbcTemplate,
+) {
 
   companion object {
     /** The user every request in this test acts for. */
@@ -64,14 +62,14 @@ class NulCharacterRequestBodyPostgresTest {
   private fun storedCredentialCount(): Int = jdbc.queryForObject(
     "SELECT COUNT(*) FROM credentials WHERE user_id = ?",
     Int::class.java,
-    USER_ID
+    USER_ID,
   )!!
 
   /** Number of stored versions of the credential type [type]. */
   private fun storedTypeCount(type: String): Int = jdbc.queryForObject(
     "SELECT COUNT(*) FROM credential_types WHERE type = ?",
     Int::class.java,
-    type
+    type,
   )!!
 
   /** Sends [json] as a create-credential body for [USER_ID]. */
@@ -79,7 +77,7 @@ class NulCharacterRequestBodyPostgresTest {
     post("/api/v1/credentials")
       .header("x-continuum-user-id", USER_ID)
       .contentType(MediaType.APPLICATION_JSON)
-      .content(json)
+      .content(json),
   )
 
   @Test
@@ -129,7 +127,7 @@ class NulCharacterRequestBodyPostgresTest {
       put("/api/v1/credentials/to-update")
         .header("x-continuum-user-id", USER_ID)
         .contentType(MediaType.APPLICATION_JSON)
-        .content("""{"description":"line\u0000"}""")
+        .content("""{"description":"line\u0000"}"""),
     )
       .andExpect(status().isBadRequest)
       .andExpect(jsonPath("$.pointer").value("/description"))
@@ -139,7 +137,7 @@ class NulCharacterRequestBodyPostgresTest {
       "SELECT description FROM credentials WHERE user_id = ? AND name = ?",
       String::class.java,
       USER_ID,
-      "to-update"
+      "to-update",
     )
     assertEquals(null, description)
   }

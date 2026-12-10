@@ -6,9 +6,10 @@ import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.ValueSource
 import org.projectcontinuum.core.api.server.openapi.FullContextWithoutExternalSystems
 import org.projectcontinuum.core.api.server.repository.jpa.WorkflowRunRepository
-import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.context.SpringBootTest
 import org.springframework.jdbc.core.JdbcTemplate
+import org.springframework.test.context.TestConstructor
+import org.springframework.test.context.TestConstructor.AutowireMode
 import java.sql.Timestamp
 import java.time.Instant
 import kotlin.test.assertEquals
@@ -29,16 +30,14 @@ import kotlin.test.assertEquals
     FullContextWithoutExternalSystems.H2_DIALECT,
     FullContextWithoutExternalSystems.NO_SCHEMA_INIT,
     FullContextWithoutExternalSystems.NO_MINIO_BUCKET_INIT,
-    FullContextWithoutExternalSystems.TEMPORAL_TARGET
-  ]
+    FullContextWithoutExternalSystems.TEMPORAL_TARGET,
+  ],
 )
-class WorkflowRunTerminationRecordTest : FullContextWithoutExternalSystems() {
-
-  @Autowired
-  private lateinit var workflowRunRepository: WorkflowRunRepository
-
-  @Autowired
-  private lateinit var jdbcTemplate: JdbcTemplate
+@TestConstructor(autowireMode = AutowireMode.ALL)
+class WorkflowRunTerminationRecordTest(
+  private val workflowRunRepository: WorkflowRunRepository,
+  private val jdbcTemplate: JdbcTemplate,
+) : FullContextWithoutExternalSystems() {
 
   private val lastEventAt: Instant = Instant.parse("2026-11-26T06:41:05Z")
   private val snapshot = """{"workflowSnapshot":{"version":1,"name":"loops.cwf"},"nodeToOutputMap":{"L1":{}}}"""
@@ -60,7 +59,7 @@ class WorkflowRunTerminationRecordTest : FullContextWithoutExternalSystems() {
           created_at          TIMESTAMP WITH TIME ZONE NOT NULL,
           updated_at          TIMESTAMP WITH TIME ZONE NOT NULL
       )
-      """.trimIndent()
+      """.trimIndent(),
     )
   }
 
@@ -68,21 +67,24 @@ class WorkflowRunTerminationRecordTest : FullContextWithoutExternalSystems() {
     jdbcTemplate.update(
       "INSERT INTO workflow_runs (workflow_id, workflow_type, owned_by, workflow_uri, progress_percentage, " +
         "status, data, created_at, updated_at) VALUES (?, 'IContinuumWorkflow', ?, 'loops.cwf', 83, ?, ?, ?, ?)",
-      workflowId, ownedBy, status, snapshot, Timestamp.from(lastEventAt), Timestamp.from(lastEventAt)
+      workflowId,
+      ownedBy,
+      status,
+      snapshot,
+      Timestamp.from(lastEventAt),
+      Timestamp.from(lastEventAt),
     )
   }
 
-  private fun column(workflowId: String, name: String): Any? =
-    jdbcTemplate.queryForMap("SELECT * FROM workflow_runs WHERE workflow_id = ?", workflowId)[name]
+  private fun column(workflowId: String, name: String): Any? = jdbcTemplate.queryForMap("SELECT * FROM workflow_runs WHERE workflow_id = ?", workflowId)[name]
 
   /** Rows whose `updated_at` is still the time of the run's last event. */
-  private fun rowsStillAtLastEvent(): Long =
-    jdbcTemplate.queryForObject("SELECT COUNT(*) FROM workflow_runs WHERE updated_at = ?", Long::class.java, Timestamp.from(lastEventAt))!!
+  private fun rowsStillAtLastEvent(): Long = jdbcTemplate.queryForObject("SELECT COUNT(*) FROM workflow_runs WHERE updated_at = ?", Long::class.java, Timestamp.from(lastEventAt))!!
 
   @ParameterizedTest
   @ValueSource(strings = ["PENDING", "STARTED", "RUNNING"])
   fun `a record that is not final becomes terminated with the end time, and its snapshot and progress are kept`(
-    currentStatus: String
+    currentStatus: String,
   ) {
     // Given a record of a run that has not ended
     insertRun(workflowId = "stuck", ownedBy = "alice", status = currentStatus)

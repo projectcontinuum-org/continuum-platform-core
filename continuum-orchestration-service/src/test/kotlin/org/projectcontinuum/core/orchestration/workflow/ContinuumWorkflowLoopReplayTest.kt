@@ -5,8 +5,8 @@ import org.junit.jupiter.api.Test
 import org.projectcontinuum.core.commons.model.ContinuumWorkflowModel.NodeStatus
 import org.projectcontinuum.core.commons.validation.loop.LoopConditionCheckResult
 import org.projectcontinuum.core.commons.validation.loop.LoopConditionIssueCode
-import org.projectcontinuum.core.commons.validation.loop.LoopConditionValidator
 import org.projectcontinuum.core.commons.validation.loop.LoopConditionOutcome
+import org.projectcontinuum.core.commons.validation.loop.LoopConditionValidator
 import org.projectcontinuum.core.loopcondition.CelLoopConditionEvaluator
 import org.projectcontinuum.core.loopcondition.LoopConditionValidators
 import org.projectcontinuum.core.orchestration.config.LoopConditionEngineConfig
@@ -27,6 +27,7 @@ import kotlin.test.assertTrue
  * validator or evaluator would now decide differently. The replay uses the harness's environment, whose data converter
  * knows the Kotlin model classes, as the orchestrator's does.
  */
+@Suppress("LargeClass")
 class ContinuumWorkflowLoopReplayTest {
 
   private val condition = "vars[\"page\"] < 3 && vars[\"hasMore\"]"
@@ -35,7 +36,7 @@ class ContinuumWorkflowLoopReplayTest {
     harness.fakeNodeActivity.flowVariablesByInvocation["fetch"] = listOf(
       mapOf("page" to 1, "hasMore" to true),
       mapOf("page" to 2, "hasMore" to true),
-      mapOf("page" to 3, "hasMore" to true)
+      mapOf("page" to 3, "hasMore" to true),
     )
     return harness.run(workflow = LoopFixtures.pagingWorkflow(loopProperties = mapOf("condition" to condition)))
   }
@@ -53,7 +54,7 @@ class ContinuumWorkflowLoopReplayTest {
       assertEquals(
         expected = 4,
         actual = sideEffects,
-        message = "one recorded start verdict and one outcome per condition check"
+        message = "one recorded start verdict and one outcome per condition check",
       )
       assertEquals(0, history.events.count { event -> event.eventType == EventType.EVENT_TYPE_WORKFLOW_TASK_FAILED })
 
@@ -66,7 +67,7 @@ class ContinuumWorkflowLoopReplayTest {
     val originalFactory = WorkflowLoopsFactory.current
     try {
       WorkflowLoopsFactory.current = factoryWithStartValidator(
-        validator = LoopConditionValidators.default
+        validator = LoopConditionValidators.default,
       )
       LoopRunHarness(evaluator = CelLoopConditionEvaluator()).use { harness ->
         val result = runPagingLoop(harness = harness)
@@ -76,9 +77,9 @@ class ContinuumWorkflowLoopReplayTest {
           validator = {
             LoopConditionCheckResult.Invalid(
               code = LoopConditionIssueCode.SYNTAX,
-              message = "the expression is no longer accepted"
+              message = "the expression is no longer accepted",
             )
-          }
+          },
         )
         harness.replay(history = history)
       }
@@ -106,14 +107,14 @@ class ContinuumWorkflowLoopReplayTest {
       assertTrue(!missing.succeeded)
       assertEquals(
         "Loop 'L': flow variable 'hasMore' is not set when the condition is checked in iteration 1 (column 5).",
-        harness.lastError(nodeId = "L")
+        harness.lastError(nodeId = "L"),
       )
     }
     LoopRunHarness(evaluator = CelLoopConditionEvaluator()).use { harness ->
       harness.fakeNodeActivity.flowVariablesByInvocation["fetch"] = listOf(mapOf("page" to 5), mapOf("page" to 1))
 
       val absorbed = harness.run(
-        workflow = LoopFixtures.pagingWorkflow(loopProperties = mapOf("condition" to "vars[\"hasMore\"] == true || vars[\"page\"] > 3"))
+        workflow = LoopFixtures.pagingWorkflow(loopProperties = mapOf("condition" to "vars[\"hasMore\"] == true || vars[\"page\"] > 3")),
       )
 
       assertTrue(!absorbed.succeeded, "iteration 2 has page 1 and no hasMore, so it fails there")
@@ -127,7 +128,7 @@ class ContinuumWorkflowLoopReplayTest {
       harness.fakeNodeActivity.flowVariablesByInvocation["fetch"] = listOf(mapOf("hasMore" to true), mapOf("hasMore" to "yes"))
 
       val result = harness.run(
-        workflow = LoopFixtures.pagingWorkflow(loopProperties = mapOf("condition" to "vars[\"hasMore\"]", "onNonBooleanResult" to "treat-as-false"))
+        workflow = LoopFixtures.pagingWorkflow(loopProperties = mapOf("condition" to "vars[\"hasMore\"]", "onNonBooleanResult" to "treat-as-false")),
       )
 
       assertTrue(result.succeeded, "run failed: ${result.failure}")
@@ -160,7 +161,7 @@ class ContinuumWorkflowLoopReplayTest {
       LoopRunHarness(
         evaluator = CelLoopConditionEvaluator(),
         runner = runner,
-        deadlockDetectionTimeoutMillis = STRICT_DEADLOCK_DETECTION_MILLIS
+        deadlockDetectionTimeoutMillis = STRICT_DEADLOCK_DETECTION_MILLIS,
       ).use { harness ->
         // A first run loads the workflow and loop classes, so the strict detector below measures the condition check only.
         val warmUp = harness.run(workflow = LoopFixtures.pagingWorkflow(loopProperties = mapOf("condition" to "has(vars.page)")))
@@ -182,7 +183,7 @@ class ContinuumWorkflowLoopReplayTest {
         assertEquals(
           expected = 2,
           actual = history.events.count { event -> event.eventType == EventType.EVENT_TYPE_MARKER_RECORDED },
-          message = "the start verdict and outcome are recorded"
+          message = "the start verdict and outcome are recorded",
         )
         harness.replay(history = history)
       }
@@ -212,11 +213,11 @@ class ContinuumWorkflowLoopReplayTest {
   }
 
   private fun factoryWithStartValidator(
-    validator: LoopConditionValidator
+    validator: LoopConditionValidator,
   ): WorkflowLoopsFactory = WorkflowLoopsFactory(
     startCheck = LoopStartCheck(
       validator = validator,
-      recorder = LoopStartCheckRecorder.TEMPORAL
-    )
+      recorder = LoopStartCheckRecorder.TEMPORAL,
+    ),
   )
 }

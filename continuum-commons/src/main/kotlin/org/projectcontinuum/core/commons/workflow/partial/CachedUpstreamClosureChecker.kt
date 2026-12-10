@@ -42,7 +42,7 @@ class CachedUpstreamClosureChecker {
     graph: PartialRunGraph,
     cachedOutputs: Map<String, Map<String, PortData>>,
     plan: PartialRunPlan,
-    excludedNodeIds: Set<String> = emptySet()
+    excludedNodeIds: Set<String> = emptySet(),
   ): List<String> {
     // Only nodes that would actually be reused need their providers; malformed entries are reported elsewhere
     val reusableNodeIds = cachedOutputs
@@ -53,23 +53,32 @@ class CachedUpstreamClosureChecker {
     val context = EdgeContext(
       graph = graph,
       cachedOutputs = cachedOutputs,
-      executingNodeIds = plan.executeNodeIds.toSet()
+      executingNodeIds = plan.executeNodeIds.toSet(),
     )
 
     // Judge every edge once and record what it says about the cached nodes it feeds
     val findings = Findings()
-    for (edge in workflow.edges) {
-      // A loop unit is judged as a whole: any cached member means the unit's external inputs must be consistent
-      val cachedMembers = cachedMembersFed(edge = edge, graph = graph, reusableNodeIds = reusableNodeIds)
-      if (cachedMembers.isEmpty()) continue
-      val kind = findingOf(edge = edge, context = context) ?: continue
-      // A loop that runs again is named by its own id; any other provider by its node id
-      val providerId = if (kind == Finding.LOOP_RUNS_AGAIN) graph.unitIdOf(nodeId = edge.source) else edge.source
-      cachedMembers.forEach { nodeId -> findings.add(kind = kind, nodeId = nodeId, providerId = providerId) }
-    }
+    workflow.edges.forEach { edge -> processEdge(edge = edge, graph = graph, reusableNodeIds = reusableNodeIds, context = context, findings = findings) }
 
     // Report in `nodes` order so the messages are stable
     return findings.messages(nodeIdsInOrder = workflow.nodes.map { node -> node.id })
+  }
+
+  /** Processes one edge: finds cached members it feeds and records any finding against them. */
+  private fun processEdge(
+    edge: ContinuumWorkflowModel.Edge,
+    graph: PartialRunGraph,
+    reusableNodeIds: Set<String>,
+    context: EdgeContext,
+    findings: Findings,
+  ) {
+    // A loop unit is judged as a whole: any cached member means the unit's external inputs must be consistent.
+    val cachedMembers = cachedMembersFed(edge = edge, graph = graph, reusableNodeIds = reusableNodeIds)
+    if (cachedMembers.isEmpty()) return
+    val kind = findingOf(edge = edge, context = context) ?: return
+    // A loop that runs again is named by its own id; any other provider by its node id.
+    val providerId = if (kind == Finding.LOOP_RUNS_AGAIN) graph.unitIdOf(nodeId = edge.source) else edge.source
+    cachedMembers.forEach { nodeId -> findings.add(kind = kind, nodeId = nodeId, providerId = providerId) }
   }
 
   /**
@@ -104,7 +113,7 @@ class CachedUpstreamClosureChecker {
   private class EdgeContext(
     val graph: PartialRunGraph,
     val cachedOutputs: Map<String, Map<String, PortData>>,
-    val executingNodeIds: Set<String>
+    val executingNodeIds: Set<String>,
   )
 
   /** The kinds of problem a cached node can have, each with the text that says why it cannot be reused. */
@@ -112,8 +121,8 @@ class CachedUpstreamClosureChecker {
     UNCACHED("its upstream node(s) %s have no reusable cached result"),
     LOOP_RUNS_AGAIN("its upstream loop(s) %s run again"),
     PORT_RERUN(
-      "its upstream node(s) %s run again, because a node that has to run reads a source port of them that is not cached"
-    )
+      "its upstream node(s) %s run again, because a node that has to run reads a source port of them that is not cached",
+    ),
   }
 
   /** Collects the providers per cached node and kind, and renders them as messages in a stable order. */
@@ -125,13 +134,12 @@ class CachedUpstreamClosureChecker {
     }
 
     /** One message per cached node and kind: nodes in the given order, kinds in declaration order, providers sorted. */
-    fun messages(nodeIdsInOrder: List<String>): List<String> =
-      nodeIdsInOrder.flatMap { nodeId ->
-        Finding.entries.mapNotNull { kind ->
-          providers[nodeId to kind]?.let { ids ->
-            "Cached output of node '$nodeId' cannot be reused: " + kind.reason.format(ids.sorted())
-          }
+    fun messages(nodeIdsInOrder: List<String>): List<String> = nodeIdsInOrder.flatMap { nodeId ->
+      Finding.entries.mapNotNull { kind ->
+        providers[nodeId to kind]?.let { ids ->
+          "Cached output of node '$nodeId' cannot be reused: " + kind.reason.format(ids.sorted())
         }
       }
+    }
   }
 }

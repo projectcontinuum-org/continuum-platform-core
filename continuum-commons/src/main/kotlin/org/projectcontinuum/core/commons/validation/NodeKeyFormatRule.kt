@@ -25,7 +25,7 @@ internal object NodeKeyFormatRule {
     return WorkflowIssue(
       message = "Node key '$printableKey' is not a valid node id: ${NodeIdRule.RULE_DESCRIPTION}. " +
         "Rename the node and update the edges that use it.",
-      node = key
+      node = key,
     )
   }
 }

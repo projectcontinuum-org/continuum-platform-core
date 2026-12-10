@@ -17,8 +17,7 @@ class LoopCelEnvironmentTest {
   private val validator = CelLoopConditionValidator()
   private val evaluator = CelLoopConditionEvaluator()
 
-  private fun evaluate(text: String, variables: Map<String, Any?> = emptyMap()): LoopConditionOutcome =
-    evaluator.evaluate(compiled = evaluator.compile(text = text), variables = variables)
+  private fun evaluate(text: String, variables: Map<String, Any?> = emptyMap()): LoopConditionOutcome = evaluator.evaluate(compiled = evaluator.compile(text = text), variables = variables)
 
   @Test
   fun `integers and doubles compare by value`() {
@@ -76,7 +75,7 @@ class LoopCelEnvironmentTest {
       "optional.unwrap", "or", "orValue", "regex.extract", "regex.extractAll", "regex.replace", "replace", "reverse",
       "sets.contains", "sets.equivalent", "sets.intersects", "size", "slice", "sort", "sortBy", "split",
       "startsWith", "string", "strings.quote", "substring", "timestamp", "transformList", "transformMap",
-      "transformMapEntry", "trim", "type", "uint", "upperAscii", "value"
+      "transformMapEntry", "trim", "type", "uint", "upperAscii", "value",
     )
   }
 }

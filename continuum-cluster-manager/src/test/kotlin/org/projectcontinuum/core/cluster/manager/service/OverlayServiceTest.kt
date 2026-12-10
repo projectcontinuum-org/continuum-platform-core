@@ -1,7 +1,9 @@
 package org.projectcontinuum.core.cluster.manager.service
 
 import freemarker.template.Configuration
-import org.junit.jupiter.api.Assertions.*
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertDoesNotThrow
@@ -11,6 +13,11 @@ import org.projectcontinuum.core.cluster.manager.config.OverlayProperties
 import java.nio.file.Files
 import java.nio.file.Path
 
+// Comprehensive test of the overlay merge logic: disabled/no-op scenarios, deployment/service/PVC/ingress
+// overlays, FreeMarker rendering, protected-field enforcement, error handling and variant validation.
+// The class is large because it exercises every resource type and merge edge case end-to-end;
+// splitting it would scatter a single coherent test narrative.
+@Suppress("LargeClass")
 class OverlayServiceTest {
 
   @TempDir
@@ -130,7 +137,7 @@ class OverlayServiceTest {
     "memoryRequest" to "512Mi",
     "memoryLimit" to "1Gi",
     "storageSize" to "5Gi",
-    "storageClassName" to ""
+    "storageClassName" to "",
   )
 
   @BeforeEach
@@ -154,11 +161,14 @@ class OverlayServiceTest {
 
   @Test
   fun `returns base unchanged when no variant specified`() {
-    Files.writeString(overlayDir.resolve("gpu--deployment.yaml"), """
+    Files.writeString(
+      overlayDir.resolve("gpu--deployment.yaml"),
+      """
       metadata:
         annotations:
           custom: value
-    """.trimIndent())
+      """.trimIndent(),
+    )
 
     val result = service.applyOverlay(baseDeploymentYaml, ResourceType.DEPLOYMENT, defaultModel, null)
     assertEquals(baseDeploymentYaml, result)
@@ -610,26 +620,38 @@ class OverlayServiceTest {
 
   @Test
   fun `each resource type reads its own variant overlay file`() {
-    Files.writeString(overlayDir.resolve("gpu--deployment.yaml"), """
+    Files.writeString(
+      overlayDir.resolve("gpu--deployment.yaml"),
+      """
       metadata:
         annotations:
           overlay: deployment
-    """.trimIndent())
-    Files.writeString(overlayDir.resolve("gpu--service.yaml"), """
+      """.trimIndent(),
+    )
+    Files.writeString(
+      overlayDir.resolve("gpu--service.yaml"),
+      """
       metadata:
         annotations:
           overlay: service
-    """.trimIndent())
-    Files.writeString(overlayDir.resolve("gpu--pvc.yaml"), """
+      """.trimIndent(),
+    )
+    Files.writeString(
+      overlayDir.resolve("gpu--pvc.yaml"),
+      """
       metadata:
         annotations:
           overlay: pvc
-    """.trimIndent())
-    Files.writeString(overlayDir.resolve("gpu--ingress.yaml"), """
+      """.trimIndent(),
+    )
+    Files.writeString(
+      overlayDir.resolve("gpu--ingress.yaml"),
+      """
       metadata:
         annotations:
           overlay: ingress
-    """.trimIndent())
+      """.trimIndent(),
+    )
 
     val deploymentResult = service.applyOverlay(baseDeploymentYaml, ResourceType.DEPLOYMENT, defaultModel, "gpu")
     val serviceResult = service.applyOverlay(baseServiceYaml, ResourceType.SERVICE, defaultModel, "gpu")
@@ -644,16 +666,22 @@ class OverlayServiceTest {
 
   @Test
   fun `different variants have isolated overlay files`() {
-    Files.writeString(overlayDir.resolve("gpu--deployment.yaml"), """
+    Files.writeString(
+      overlayDir.resolve("gpu--deployment.yaml"),
+      """
       metadata:
         annotations:
           variant: gpu
-    """.trimIndent())
-    Files.writeString(overlayDir.resolve("cpu--deployment.yaml"), """
+      """.trimIndent(),
+    )
+    Files.writeString(
+      overlayDir.resolve("cpu--deployment.yaml"),
+      """
       metadata:
         annotations:
           variant: cpu
-    """.trimIndent())
+      """.trimIndent(),
+    )
 
     val gpuResult = service.applyOverlay(baseDeploymentYaml, ResourceType.DEPLOYMENT, defaultModel, "gpu")
     val cpuResult = service.applyOverlay(baseDeploymentYaml, ResourceType.DEPLOYMENT, defaultModel, "cpu")
@@ -667,11 +695,14 @@ class OverlayServiceTest {
   @Test
   fun `missing overlay for one type does not affect another`() {
     // Only deployment overlay exists for the gpu variant
-    Files.writeString(overlayDir.resolve("gpu--deployment.yaml"), """
+    Files.writeString(
+      overlayDir.resolve("gpu--deployment.yaml"),
+      """
       metadata:
         annotations:
           custom: value
-    """.trimIndent())
+      """.trimIndent(),
+    )
 
     val deploymentResult = service.applyOverlay(baseDeploymentYaml, ResourceType.DEPLOYMENT, defaultModel, "gpu")
     val serviceResult = service.applyOverlay(baseServiceYaml, ResourceType.SERVICE, defaultModel, "gpu")

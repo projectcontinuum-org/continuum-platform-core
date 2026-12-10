@@ -14,8 +14,8 @@ import io.temporal.client.schedules.ScheduleSpec
 import io.temporal.common.interceptors.Header
 import org.projectcontinuum.core.api.server.entity.jpa.WorkflowScheduleEntity
 import org.projectcontinuum.core.api.server.exception.TemporalErrors
-import org.projectcontinuum.core.api.server.exception.WorkflowValidationException
 import org.projectcontinuum.core.api.server.exception.WorkflowScheduleNotFoundException
+import org.projectcontinuum.core.api.server.exception.WorkflowValidationException
 import org.projectcontinuum.core.api.server.model.CreateWorkflowScheduleRequest
 import org.projectcontinuum.core.api.server.model.WorkflowScheduleResponse
 import org.projectcontinuum.core.api.server.repository.jpa.WorkflowScheduleRepository
@@ -30,7 +30,7 @@ import java.util.UUID
 class WorkflowScheduleService(
   private val scheduleClient: ScheduleClient,
   private val workflowScheduleRepository: WorkflowScheduleRepository,
-  nodeExplorerService: NodeExplorerService
+  nodeExplorerService: NodeExplorerService,
 ) {
 
   private val workflowRunValidator = WorkflowRunValidator(nodeExplorerService)
@@ -39,15 +39,14 @@ class WorkflowScheduleService(
    * Runs [action] against the Temporal schedule [scheduleId]. A schedule that exists in the database but no longer in
    * Temporal (deleted there directly) is the same 404 as an unknown one; every other failure propagates.
    */
-  private fun <T> onTemporalSchedule(scheduleId: UUID, action: () -> T): T =
-    try {
-      action()
-    } catch (e: ScheduleException) {
-      if (TemporalErrors.grpcStatusCode(e) == Status.Code.NOT_FOUND) {
-        throw WorkflowScheduleNotFoundException("Schedule $scheduleId not found in Temporal")
-      }
-      throw e
+  private fun <T> onTemporalSchedule(scheduleId: UUID, action: () -> T): T = try {
+    action()
+  } catch (e: ScheduleException) {
+    if (TemporalErrors.grpcStatusCode(e) == Status.Code.NOT_FOUND) {
+      throw WorkflowScheduleNotFoundException("Schedule $scheduleId not found in Temporal")
     }
+    throw e
+  }
 
   fun createSchedule(request: CreateWorkflowScheduleRequest, ownedBy: String): WorkflowScheduleResponse {
     // The same checks as a start (graph, registered node properties, workflow name), before Temporal or the database.
@@ -65,8 +64,8 @@ class WorkflowScheduleService(
           .build(),
         ContinuumScheduleContext.HEADER_KEY to Payload.newBuilder()
           .setData(ByteString.copyFromUtf8(scheduleId.toString()))
-          .build()
-      )
+          .build(),
+      ),
     )
 
     val action = ScheduleActionStartWorkflow.newBuilder()
@@ -76,7 +75,7 @@ class WorkflowScheduleService(
         WorkflowOptions.newBuilder()
           .setWorkflowId(scheduleId.toString())
           .setTaskQueue(TaskQueues.WORKFLOW_TASK_QUEUE)
-          .build()
+          .build(),
       )
       .setHeader(header)
       .build()
@@ -103,16 +102,19 @@ class WorkflowScheduleService(
         ownedBy = ownedBy,
         cronExpression = request.cronExpression,
         timeZone = request.timeZone,
-        workflow = request.continuumWorkflowModel
-      )
+        workflow = request.continuumWorkflowModel,
+      ),
     )
 
     return toResponse(entity, scheduleClient.getHandle(scheduleId.toString()).describe())
   }
 
   fun listSchedules(ownedBy: String, name: String? = null): List<WorkflowScheduleResponse> {
-    val entities = if (name != null) workflowScheduleRepository.findByOwnedByAndName(ownedBy, name)
-                   else workflowScheduleRepository.findByOwnedBy(ownedBy)
+    val entities = if (name != null) {
+      workflowScheduleRepository.findByOwnedByAndName(ownedBy, name)
+    } else {
+      workflowScheduleRepository.findByOwnedBy(ownedBy)
+    }
     return entities.map { entity ->
       toResponse(entity, scheduleClient.getHandle(entity.scheduleId.toString()).describe())
     }
@@ -147,8 +149,7 @@ class WorkflowScheduleService(
     workflowScheduleRepository.deleteById(scheduleId)
   }
 
-  private fun findOwnedEntity(ownedBy: String, scheduleId: UUID): WorkflowScheduleEntity? =
-    workflowScheduleRepository.findById(scheduleId).orElse(null)?.takeIf { it.ownedBy == ownedBy }
+  private fun findOwnedEntity(ownedBy: String, scheduleId: UUID): WorkflowScheduleEntity? = workflowScheduleRepository.findById(scheduleId).orElse(null)?.takeIf { it.ownedBy == ownedBy }
 
   private fun requireOwned(ownedBy: String, scheduleId: UUID) {
     if (findOwnedEntity(ownedBy, scheduleId) == null) {
@@ -156,17 +157,16 @@ class WorkflowScheduleService(
     }
   }
 
-  private fun toResponse(entity: WorkflowScheduleEntity, description: ScheduleDescription): WorkflowScheduleResponse =
-    WorkflowScheduleResponse(
-      scheduleId = entity.scheduleId,
-      name = entity.name,
-      ownedBy = entity.ownedBy,
-      cronExpression = entity.cronExpression,
-      timeZone = entity.timeZone,
-      paused = description.schedule.state?.isPaused ?: false,
-      nextRunTimes = description.info.nextActionTimes,
-      createdAt = entity.createdAt,
-      updatedAt = entity.updatedAt,
-      continuumWorkflowModel = entity.workflow
-    )
+  private fun toResponse(entity: WorkflowScheduleEntity, description: ScheduleDescription): WorkflowScheduleResponse = WorkflowScheduleResponse(
+    scheduleId = entity.scheduleId,
+    name = entity.name,
+    ownedBy = entity.ownedBy,
+    cronExpression = entity.cronExpression,
+    timeZone = entity.timeZone,
+    paused = description.schedule.state?.isPaused ?: false,
+    nextRunTimes = description.info.nextActionTimes,
+    createdAt = entity.createdAt,
+    updatedAt = entity.updatedAt,
+    continuumWorkflowModel = entity.workflow,
+  )
 }

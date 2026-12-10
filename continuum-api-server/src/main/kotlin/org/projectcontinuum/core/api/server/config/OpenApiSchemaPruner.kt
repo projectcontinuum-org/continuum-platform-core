@@ -29,14 +29,12 @@ object OpenApiSchemaPruner {
     schemas.keys.retainAll(reachable)
   }
 
-  private fun referencedSchemaNames(json: String): Set<String> =
-    SCHEMA_REF.findAll(json).map { match -> match.groupValues[1] }.toSet()
+  private fun referencedSchemaNames(json: String): Set<String> = SCHEMA_REF.findAll(json).map { match -> match.groupValues[1] }.toSet()
 
-  private fun io.swagger.v3.oas.models.Components.copyWithoutSchemas() =
-    io.swagger.v3.oas.models.Components()
-      .responses(responses)
-      .parameters(parameters)
-      .requestBodies(requestBodies)
-      .headers(headers)
-      .examples(examples)
+  private fun io.swagger.v3.oas.models.Components.copyWithoutSchemas() = io.swagger.v3.oas.models.Components()
+    .responses(responses)
+    .parameters(parameters)
+    .requestBodies(requestBodies)
+    .headers(headers)
+    .examples(examples)
 }

@@ -13,5 +13,5 @@ data class NodeAvailabilityRow(
   @Column("node_id")
   val nodeId: String,
   @Column("live")
-  val live: Boolean
+  val live: Boolean,
 )

@@ -32,7 +32,7 @@ data class GraphNode(
   val properties: Map<String, Any?>? = null,
   val embedded: ContinuumWorkflowModel.NodeData? = null,
   val type: String? = null,
-  val parent: String? = null
+  val parent: String? = null,
 )
 
 data class GraphEdge(val from: String?, val fromPort: String?, val to: String?, val toPort: String?)
@@ -48,7 +48,7 @@ data class WorkflowIssue(
   @field:Schema(description = "Id of the edge concerned (`edges[].id`).", requiredMode = Schema.RequiredMode.NOT_REQUIRED, example = "reactflow__edge-createdata-normalizedata")
   val edge: String? = null,
   @field:Schema(description = "Top-level node property concerned.", requiredMode = Schema.RequiredMode.NOT_REQUIRED, example = "inputCol")
-  val property: String? = null
+  val property: String? = null,
 )
 
 data class WorkflowValidationResult(val errors: List<WorkflowIssue>, val warnings: List<WorkflowIssue>) {

@@ -40,11 +40,11 @@ class S3BucketInitializer(
   @param:Value("\${continuum.core.api-server.storage.bucket-name}")
   private val bucketName: String,
   @param:Value("\${continuum.core.api-server.storage.bucket-region}")
-  private val bucketRegion: String
+  private val bucketRegion: String,
 ) {
 
   companion object {
-    private val LOGGER = LoggerFactory.getLogger(S3BucketInitializer::class.java)
+    private val logger = LoggerFactory.getLogger(S3BucketInitializer::class.java)
   }
 
   /**
@@ -58,14 +58,15 @@ class S3BucketInitializer(
    * @throws Exception if there is an error connecting to MinIO or creating the bucket
    */
   @PostConstruct
+  @Suppress("TooGenericExceptionCaught", "SwallowedException") // NoSuchBucketException is the expected "create it" signal; other runtime errors are rethrown
   fun initializeBucket() {
     val s3Client = S3Client.builder()
       .endpointOverride(URI.create(minioEndpoint))
       .region(Region.of(bucketRegion))
       .credentialsProvider(
         StaticCredentialsProvider.create(
-          AwsBasicCredentials.create(minioAccessKey, minioSecretKey)
-        )
+          AwsBasicCredentials.create(minioAccessKey, minioSecretKey),
+        ),
       )
       .forcePathStyle(true)
       .build()
@@ -75,24 +76,26 @@ class S3BucketInitializer(
       s3Client.headBucket(
         HeadBucketRequest.builder()
           .bucket(bucketName)
-          .build()
+          .build(),
       )
-      LOGGER.info("Bucket '$bucketName' already exists in MinIO")
+      logger.info("Bucket '$bucketName' already exists in MinIO")
     } catch (e: NoSuchBucketException) {
-      // Create the bucket if it doesn't exist
-      LOGGER.info("Bucket '$bucketName' does not exist. Creating it...")
+      // The bucket does not exist yet: create it. The exception is handled, not rethrown, because a
+      // missing bucket is the expected condition this initializer is here to fix.
+      logger.info("Bucket '$bucketName' does not exist. Creating it...")
       s3Client.createBucket(
         CreateBucketRequest.builder()
           .bucket(bucketName)
-          .build()
+          .build(),
       )
-      LOGGER.info("Bucket '$bucketName' created successfully in MinIO")
-    } catch (e: Exception) {
-      LOGGER.error("Error checking/creating bucket '$bucketName': ${e.message}", e)
+      logger.info("Bucket '$bucketName' created successfully in MinIO")
+    } catch (e: RuntimeException) {
+      // Any other runtime error (connection refused, authentication, SDK error) is logged and rethrown
+      // so the application fails to start when the bucket cannot be verified or created.
+      logger.error("Error checking/creating bucket '$bucketName': ${e.message}", e)
       throw e
     } finally {
       s3Client.close()
     }
   }
 }
-

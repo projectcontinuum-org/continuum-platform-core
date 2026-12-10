@@ -11,9 +11,9 @@ import org.mockito.kotlin.whenever
 import org.projectcontinuum.core.credentials.model.CredentialTypeResponse
 import org.projectcontinuum.core.credentials.service.CredentialService
 import org.projectcontinuum.core.credentials.service.CredentialTypeService
-import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest
 import org.springframework.http.MediaType
+import org.springframework.test.context.TestConstructor
 import org.springframework.test.context.bean.override.mockito.MockitoBean
 import org.springframework.test.web.servlet.MockMvc
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post
@@ -28,22 +28,18 @@ import java.time.Instant
  * credentials server's problem shape (`detail`, the legacy `error`, plus `pointer`). Runs without Docker; the real
  * database effect is pinned by [NulCharacterRequestBodyPostgresTest].
  */
+@Suppress("LargeClass")
 @WebMvcTest(controllers = [CredentialController::class, CredentialTypeController::class])
-class NulCharacterRequestBodyAdviceTest {
-
-  @Autowired
-  private lateinit var mockMvc: MockMvc
-
-  @MockitoBean
-  private lateinit var credentialService: CredentialService
-
-  @MockitoBean
-  private lateinit var credentialTypeService: CredentialTypeService
+@TestConstructor(autowireMode = TestConstructor.AutowireMode.ALL)
+class NulCharacterRequestBodyAdviceTest(
+  private val mockMvc: MockMvc,
+  @MockitoBean private val credentialService: CredentialService,
+  @MockitoBean private val credentialTypeService: CredentialTypeService,
+) {
 
   /** The message the client gets for a NUL at [pointer]. */
-  private fun expectedDetail(pointer: String): String =
-    "The request body contains a NUL character (\\u0000) at '$pointer'. " +
-      "NUL cannot be stored; remove it from every string value and object key."
+  private fun expectedDetail(pointer: String): String = "The request body contains a NUL character (\\u0000) at '$pointer'. " +
+    "NUL cannot be stored; remove it from every string value and object key."
 
   @Test
   fun `a NUL in a credential value on create is a 400 problem and the service is never called`() {
@@ -55,7 +51,7 @@ class NulCharacterRequestBodyAdviceTest {
       post("/api/v1/credentials")
         .header("x-continuum-user-id", "alice")
         .contentType(MediaType.APPLICATION_JSON)
-        .content(body)
+        .content(body),
     )
       .andExpect(status().isBadRequest)
       .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
@@ -79,7 +75,7 @@ class NulCharacterRequestBodyAdviceTest {
       put("/api/v1/credentials/aws")
         .header("x-continuum-user-id", "alice")
         .contentType(MediaType.APPLICATION_JSON)
-        .content("""{"name":"aws\u0000"}""")
+        .content("""{"name":"aws\u0000"}"""),
     )
       // Then the body check answers before bean validation or the service
       .andExpect(status().isBadRequest)
@@ -114,14 +110,14 @@ class NulCharacterRequestBodyAdviceTest {
         uiSchema = emptyMap(),
         version = "1.0.0",
         createdAt = now,
-        updatedAt = now
-      )
+        updatedAt = now,
+      ),
     )
 
     mockMvc.perform(
       post("/api/v1/credential-types")
         .contentType(MediaType.APPLICATION_JSON)
-        .content("""{"type":"pg","schema":{"type":"object","description":"line\nbreak\ttab"}}""")
+        .content("""{"type":"pg","schema":{"type":"object","description":"line\nbreak\ttab"}}"""),
     )
       .andExpect(status().isCreated)
       .andExpect(jsonPath("$.type").value("pg"))
@@ -133,7 +129,7 @@ class NulCharacterRequestBodyAdviceTest {
     mockMvc.perform(
       post("/api/v1/credentials")
         .contentType(MediaType.APPLICATION_JSON)
-        .content("""{"name":"a\u0000""")
+        .content("""{"name":"a\u0000"""),
     )
       .andExpect(status().isBadRequest)
       .andExpect(jsonPath("$.pointer").doesNotExist())
@@ -141,8 +137,7 @@ class NulCharacterRequestBodyAdviceTest {
   }
 
   /** The JSON fields of a valid credential type registration, with [description] inside its schema. */
-  private fun credentialTypeBody(description: String): String =
-    """{"type":"pg","schema":{"type":"object","description":"$description"}}"""
+  private fun credentialTypeBody(description: String): String = """{"type":"pg","schema":{"type":"object","description":"$description"}}"""
 
   /** A clean type registration, so the service answers 201 when a body reaches it. */
   private fun stubTypeCreation() {
@@ -154,8 +149,8 @@ class NulCharacterRequestBodyAdviceTest {
         uiSchema = emptyMap(),
         version = "1.0.0",
         createdAt = now,
-        updatedAt = now
-      )
+        updatedAt = now,
+      ),
     )
   }
 
@@ -173,7 +168,7 @@ class NulCharacterRequestBodyAdviceTest {
       post("/api/v1/credentials")
         .header("x-continuum-user-id", "alice")
         .contentType("application/json;charset=ISO-8859-1")
-        .content(body)
+        .content(body),
     )
       .andExpect(status().isBadRequest)
       .andExpect(jsonPath("$.title").value("Invalid request body"))
@@ -210,7 +205,7 @@ class NulCharacterRequestBodyAdviceTest {
       post("/api/v1/credentials")
         .header("x-continuum-user-id", "alice")
         .contentType("application/json;charset=windows-1252")
-        .content(body)
+        .content(body),
     )
       .andExpect(status().isBadRequest)
       .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
@@ -229,7 +224,7 @@ class NulCharacterRequestBodyAdviceTest {
     mockMvc.perform(
       post("/api/v1/credential-types")
         .contentType("application/json;charset=klingon")
-        .content(credentialTypeBody(description = "x"))
+        .content(credentialTypeBody(description = "x")),
     )
       // Then it is the same 400 as an undecodable body, with the legacy error, and the made-up name is not echoed
       .andExpect(status().isBadRequest)

@@ -2,7 +2,6 @@ package org.projectcontinuum.core.orchestration.registration
 
 import jakarta.annotation.PreDestroy
 import org.projectcontinuum.core.commons.registration.ExecutorDelayedTaskScheduler
-import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.context.event.ApplicationReadyEvent
 import org.springframework.cloud.stream.function.StreamBridge
 import org.springframework.context.event.EventListener
@@ -34,15 +33,15 @@ class BuiltinNodeRegistrationPublisher internal constructor(
   private val retryPolicy: RegistrationRetryPolicy,
   private val ttlSeconds: Int,
   private val heartbeat: BuiltinNodeRegistrationHeartbeat,
-  private val shutdownAction: () -> Unit
+  private val shutdownAction: () -> Unit,
 ) {
 
   /** Production wiring: the real sender and one daemon thread named `builtin-node-registration`. */
-  @Autowired
+  @org.springframework.beans.factory.annotation.Autowired
   constructor(streamBridge: StreamBridge, properties: BuiltinRegistrationProperties) : this(
     sender = BuiltinNodeRegistrationSender(streamBridge = streamBridge),
     executor = newRegistrationExecutor(),
-    properties = properties
+    properties = properties,
   )
 
   /**
@@ -52,7 +51,7 @@ class BuiltinNodeRegistrationPublisher internal constructor(
   private constructor(
     sender: RegistrationSender,
     executor: ScheduledExecutorService,
-    properties: BuiltinRegistrationProperties
+    properties: BuiltinRegistrationProperties,
   ) : this(
     sender = sender,
     scheduler = executorScheduler(executor = executor),
@@ -61,17 +60,16 @@ class BuiltinNodeRegistrationPublisher internal constructor(
     heartbeat = BuiltinNodeRegistrationHeartbeat(
       sender = sender,
       timing = properties.timing,
-      scheduler = ExecutorDelayedTaskScheduler(executor = executor)
+      scheduler = ExecutorDelayedTaskScheduler(executor = executor),
     ),
-    shutdownAction = { executor.shutdownNow() }
+    shutdownAction = { executor.shutdownNow() },
   )
 
   private companion object {
     /** The single daemon thread that runs start-up sends and renewals, so it never blocks application start-up or JVM exit. */
-    fun newRegistrationExecutor(): ScheduledExecutorService =
-      Executors.newSingleThreadScheduledExecutor { runnable ->
-        Thread(runnable, "builtin-node-registration").apply { isDaemon = true }
-      }
+    fun newRegistrationExecutor(): ScheduledExecutorService = Executors.newSingleThreadScheduledExecutor { runnable ->
+      Thread(runnable, "builtin-node-registration").apply { isDaemon = true }
+    }
 
     /** Adapts the executor to the [RetryScheduler] shape the retrying registration expects. */
     fun executorScheduler(executor: ScheduledExecutorService): RetryScheduler {
@@ -92,13 +90,15 @@ class BuiltinNodeRegistrationPublisher internal constructor(
     // Start-up registration: every definition is sent with retries (Kafka or the schema registry may come up late).
     definitions.forEach { definition ->
       RetryingRegistration(
-        definition = definition,
-        workerId = workerId,
-        registeredAt = registeredAt,
-        ttlSeconds = ttlSeconds,
+        identity = RegistrationIdentity(
+          definition = definition,
+          workerId = workerId,
+          registeredAt = registeredAt,
+          ttlSeconds = ttlSeconds,
+        ),
         sender = sender,
         scheduler = scheduler,
-        policy = retryPolicy
+        policy = retryPolicy,
       ).start()
     }
     // Renewal: from one interval on, announce again so the registry does not expire the nodes.

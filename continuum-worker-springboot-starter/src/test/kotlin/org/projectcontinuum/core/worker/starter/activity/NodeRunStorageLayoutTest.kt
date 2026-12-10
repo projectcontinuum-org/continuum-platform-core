@@ -21,6 +21,7 @@ import java.nio.file.Path
  * (`<workflowId>/<nodeId>/<executionFolder>/...`); a workflow id or combined folder name that could leave the cache
  * folder is refused, and a node id must follow the platform's node id rule.
  */
+@Suppress("LargeClass") // many parameterized tests covering the storage layout's safety checks
 class NodeRunStorageLayoutTest {
 
   @TempDir
@@ -32,12 +33,12 @@ class NodeRunStorageLayoutTest {
   private fun layout(
     workflowId: String = this.workflowId,
     nodeId: String = "n1",
-    executionFolder: String = this.executionFolder
+    executionFolder: String = this.executionFolder,
   ) = NodeRunStorageLayout.forWorkflow(
     workflowId = workflowId,
     nodeId = nodeId,
     executionFolder = executionFolder,
-    cacheStoragePath = cacheRoot
+    cacheStoragePath = cacheRoot,
   )
 
   @Test
@@ -50,7 +51,7 @@ class NodeRunStorageLayoutTest {
   fun `an input file is named after its port inside the execution folder`() {
     assertEquals(
       cacheRoot.resolve("$workflowId-n1").resolve(executionFolder).resolve("input.data.parquet"),
-      layout().inputFile(nodeId = "n1", portId = "data")
+      layout().inputFile(nodeId = "n1", portId = "data"),
     )
   }
 
@@ -97,7 +98,7 @@ class NodeRunStorageLayoutTest {
       "20261203T142501123Z-6F1C2A3B-4D5E-4F60-8A7B-9C0D1E2F3A4B",
       "20261203T142501123Z", "6f1c2a3b-4d5e-4f60-8a7b-9c0d1e2f3a4b",
       "20261203T142501123Z-6f1c2a3b-4d5e-4f60-8a7b-9c0d1e2f3a4b/..",
-    ]
+    ],
   )
   fun `an unsafe or malformed execution folder is refused as non-retriable`(unsafeFolder: String) {
     // When the layout is built for an execution folder that is not a generated name or could leave the node folder
@@ -121,12 +122,12 @@ class NodeRunStorageLayoutTest {
     val scheduledLayout = assertDoesNotThrow { layout(workflowId = scheduledWorkflowId) }
     assertEquals(
       cacheRoot.resolve("$scheduledWorkflowId-n1").resolve(executionFolder),
-      scheduledLayout.nodeCacheFolder(nodeId = "n1")
+      scheduledLayout.nodeCacheFolder(nodeId = "n1"),
     )
     // and the object-storage key nests by workflow id (unchanged), keeping the colons
     assertEquals(
       "$scheduledWorkflowId/n1/$executionFolder/output.data.parquet",
-      scheduledLayout.outputFileKey(nodeId = "n1", portId = "data")
+      scheduledLayout.outputFileKey(nodeId = "n1", portId = "data"),
     )
   }
 
@@ -146,8 +147,8 @@ class NodeRunStorageLayoutTest {
   @ValueSource(
     strings = [
       "", ".", "..", "a/b", "../escape", "../../escape", "a\\b", "..\\escape", "/abs",
-      "a\u0000b", "\u0000", "a\tb", "a\nb"
-    ]
+      "a\u0000b", "\u0000", "a\tb", "a\nb",
+    ],
   )
   fun `an unsafe node id is refused as non-retriable when the layout is built`(unsafeNodeId: String) {
     // When the layout is built for a node whose key could leave the cache folder
@@ -282,7 +283,7 @@ class NodeRunStorageLayoutTest {
     val safeLayout = assertDoesNotThrow { layout(workflowId = hyphenatedWorkflowId, nodeId = nodeId) }
     assertEquals(
       cacheRoot.resolve("$hyphenatedWorkflowId-$nodeId").resolve(executionFolder),
-      safeLayout.nodeCacheFolder(nodeId = nodeId)
+      safeLayout.nodeCacheFolder(nodeId = nodeId),
     )
   }
 }

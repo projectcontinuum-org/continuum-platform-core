@@ -7,7 +7,7 @@ import java.time.Instant
 
 enum class NodeTreeEntryType {
   CATEGORY,
-  CONTINUUM_NODE
+  CONTINUUM_NODE,
 }
 
 @Table("node_tree_entries")
@@ -43,5 +43,5 @@ data class NodeTreeEntryEntity(
    * only while this is set and in the future; null means the worker reported no time to live. Categories carry null.
    */
   @Column("expires_at")
-  val expiresAt: Instant? = null
+  val expiresAt: Instant? = null,
 )

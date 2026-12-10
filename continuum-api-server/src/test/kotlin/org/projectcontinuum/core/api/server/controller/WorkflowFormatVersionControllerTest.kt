@@ -38,10 +38,11 @@ import org.projectcontinuum.core.commons.model.ContinuumWorkflowModel
 import org.projectcontinuum.core.commons.model.PortData
 import org.projectcontinuum.core.commons.model.WorkflowVersionNotIntegerException
 import org.projectcontinuum.core.commons.workflow.IContinuumWorkflow
-import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest
 import org.springframework.context.annotation.Import
 import org.springframework.http.MediaType
+import org.springframework.test.context.TestConstructor
+import org.springframework.test.context.TestConstructor.AutowireMode
 import org.springframework.test.context.bean.override.mockito.MockitoBean
 import org.springframework.test.web.servlet.MockMvc
 import org.springframework.test.web.servlet.ResultActions
@@ -65,39 +66,29 @@ import java.time.Instant
  */
 @WebMvcTest(controllers = [WorkflowController::class, WorkflowScheduleController::class])
 @Import(WorkflowService::class, WorkflowScheduleService::class, TimerWorkflowStopScheduler::class, ApiExceptionHandler::class)
-class WorkflowFormatVersionControllerTest {
-
-  @Autowired
-  private lateinit var mockMvc: MockMvc
-
-  @MockitoBean
-  private lateinit var workflowClient: WorkflowClient
-
-  @MockitoBean
-  private lateinit var workflowRunRepository: WorkflowRunRepository
-
-  @MockitoBean
-  private lateinit var scheduleClient: ScheduleClient
-
-  @MockitoBean
-  private lateinit var workflowScheduleRepository: WorkflowScheduleRepository
-
-  @MockitoBean
-  private lateinit var nodeExplorerService: NodeExplorerService
+@TestConstructor(autowireMode = AutowireMode.ALL)
+@Suppress("LargeClass")
+class WorkflowFormatVersionControllerTest(
+  private val mockMvc: MockMvc,
+  @MockitoBean private val workflowClient: WorkflowClient,
+  @MockitoBean private val workflowRunRepository: WorkflowRunRepository,
+  @MockitoBean private val scheduleClient: ScheduleClient,
+  @MockitoBean private val workflowScheduleRepository: WorkflowScheduleRepository,
+  // Required in the Spring context (WorkflowService depends on it) but not referenced directly in tests.
+  @Suppress("UnusedPrivateProperty")
+  @MockitoBean private val nodeExplorerService: NodeExplorerService,
+) {
 
   /**
    * An empty workflow body (no nodes, so the registry is never asked), with [versionMember] as its version member,
    * e.g. `"version": 1, ` or an empty string for no version at all. It never carries a workflow `id`.
    */
-  private fun workflowBody(versionMember: String) =
-    """{$versionMember"name": "examples/version-check.cwf", "nodes": [], "edges": []}"""
+  private fun workflowBody(versionMember: String) = """{$versionMember"name": "examples/version-check.cwf", "nodes": [], "edges": []}"""
 
   /** A schedule request whose workflow is [workflowBody] with [versionMember]. */
-  private fun scheduleBody(versionMember: String) =
-    """{"name": "Hourly run", "cronExpression": "0 * * * *", "continuumWorkflowModel": ${workflowBody(versionMember = versionMember)}}"""
+  private fun scheduleBody(versionMember: String) = """{"name": "Hourly run", "cronExpression": "0 * * * *", "continuumWorkflowModel": ${workflowBody(versionMember = versionMember)}}"""
 
-  private fun post(path: String, body: String): ResultActions =
-    mockMvc.perform(post(path).contentType(MediaType.APPLICATION_JSON).content(body))
+  private fun post(path: String, body: String): ResultActions = mockMvc.perform(post(path).contentType(MediaType.APPLICATION_JSON).content(body))
 
   /** Checks that a refused request wrote nothing and reached neither Temporal nor the schedule store. */
   private fun assertNothingStartedOrSaved() {
@@ -151,16 +142,15 @@ class WorkflowFormatVersionControllerTest {
    * (`errors` with one entry, empty `warnings`), whose detail is the fixed text that names `version` and says it must
    * be an integer.
    */
-  private fun ResultActions.andExpectVersionMustBeInteger(): ResultActions =
-    andExpect(status().isBadRequest)
-      .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
-      .andExpect(jsonPath("$.title").value("Bad Request"))
-      .andExpect(jsonPath("$.detail").value(WorkflowVersionNotIntegerException.MESSAGE))
-      .andExpect(jsonPath("$.detail", containsString("\"version\"")))
-      .andExpect(jsonPath("$.detail", containsString("JSON integer")))
-      .andExpect(jsonPath("$.errors", hasSize<Any>(1)))
-      .andExpect(jsonPath("$.errors[0].message").value(WorkflowVersionNotIntegerException.MESSAGE))
-      .andExpect(jsonPath("$.warnings", hasSize<Any>(0)))
+  private fun ResultActions.andExpectVersionMustBeInteger(): ResultActions = andExpect(status().isBadRequest)
+    .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+    .andExpect(jsonPath("$.title").value("Bad Request"))
+    .andExpect(jsonPath("$.detail").value(WorkflowVersionNotIntegerException.MESSAGE))
+    .andExpect(jsonPath("$.detail", containsString("\"version\"")))
+    .andExpect(jsonPath("$.detail", containsString("JSON integer")))
+    .andExpect(jsonPath("$.errors", hasSize<Any>(1)))
+    .andExpect(jsonPath("$.errors[0].message").value(WorkflowVersionNotIntegerException.MESSAGE))
+    .andExpect(jsonPath("$.warnings", hasSize<Any>(0)))
 
   @ParameterizedTest(name = "a start with version {0} is 400")
   @MethodSource("nonIntegerVersions")
@@ -207,7 +197,7 @@ class WorkflowFormatVersionControllerTest {
     listOf(
       "/api/v1/workflow" to workflowBody(versionMember = versionMember),
       "/api/v1/workflow/validate" to workflowBody(versionMember = versionMember),
-      "/api/v1/workflow/schedule" to scheduleBody(versionMember = versionMember)
+      "/api/v1/workflow/schedule" to scheduleBody(versionMember = versionMember),
     ).forEach { (path, body) ->
       post(path = path, body = body)
         .andExpect(status().isBadRequest)
@@ -275,7 +265,7 @@ class WorkflowFormatVersionControllerTest {
   fun `a start of version 1 without an id is accepted and gets a server-assigned workflow id`() {
     // Given Temporal accepts the start and assigns the workflow id it was given
     whenever(
-      methodCall = workflowClient.newWorkflowStub(Mockito.eq(IContinuumWorkflow::class.java), any<WorkflowOptions>())
+      methodCall = workflowClient.newWorkflowStub(Mockito.eq(IContinuumWorkflow::class.java), any<WorkflowOptions>()),
     ).thenReturn(mock<IContinuumWorkflow>())
     Mockito.mockStatic(WorkflowClient::class.java).use { static ->
       static.`when`<WorkflowExecution> {
@@ -309,20 +299,19 @@ class WorkflowFormatVersionControllerTest {
   }
 
   /** What Temporal describes for a freshly created, unpaused hourly schedule. */
-  private fun scheduleDescription(): ScheduleDescription =
-    ScheduleDescription(
-      "schedule",
-      ScheduleInfo(0, 0, 0, emptyList(), emptyList(), emptyList(), Instant.now(), Instant.now()),
-      Schedule.newBuilder()
-        .setAction(ScheduleActionStartWorkflow.newBuilder().setWorkflowType("IContinuumWorkflow").build())
-        .setSpec(ScheduleSpec.newBuilder().setCronExpressions(listOf("0 * * * *")).build())
-        .setState(ScheduleState.newBuilder().setPaused(false).build())
-        .build(),
-      emptyMap(),
-      null,
-      emptyMap(),
-      null
-    )
+  private fun scheduleDescription(): ScheduleDescription = ScheduleDescription(
+    "schedule",
+    ScheduleInfo(0, 0, 0, emptyList(), emptyList(), emptyList(), Instant.now(), Instant.now()),
+    Schedule.newBuilder()
+      .setAction(ScheduleActionStartWorkflow.newBuilder().setWorkflowType("IContinuumWorkflow").build())
+      .setSpec(ScheduleSpec.newBuilder().setCronExpressions(listOf("0 * * * *")).build())
+      .setState(ScheduleState.newBuilder().setPaused(false).build())
+      .build(),
+    emptyMap(),
+    null,
+    emptyMap(),
+    null,
+  )
 
   companion object {
 
@@ -333,7 +322,6 @@ class WorkflowFormatVersionControllerTest {
      * they are written.
      */
     @JvmStatic
-    fun nonIntegerVersions(): List<String> =
-      listOf("1.9", "1.0", "1e0", "\"1\"", "true", "null", "[]", "{}", "2147483648", "-2147483649")
+    fun nonIntegerVersions(): List<String> = listOf("1.9", "1.0", "1e0", "\"1\"", "true", "null", "[]", "{}", "2147483648", "-2147483649")
   }
 }

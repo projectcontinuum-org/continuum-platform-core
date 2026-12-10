@@ -12,7 +12,7 @@ object CelConditionTable {
     val variables: Map<String, Any?>,
     val onNonBooleanResult: String,
     val expect: String,
-    val messageContains: String?
+    val messageContains: String?,
   )
 
   data class Row(
@@ -23,7 +23,7 @@ object CelConditionTable {
     val column: Int?,
     val resultType: String?,
     val readsVariables: Set<String>,
-    val evaluations: List<Evaluation>
+    val evaluations: List<Evaluation>,
   )
 
   private val mapper = jacksonObjectMapper()
@@ -45,11 +45,10 @@ object CelConditionTable {
     column = node.get("column")?.asInt(),
     resultType = node.get("resultType")?.asString(),
     readsVariables = elementsOf(node = node.get("readsVariables")).map { name -> name.asString() }.toSet(),
-    evaluations = elementsOf(node = node.get("evaluations")).map { evaluation -> evaluationOf(node = evaluation) }
+    evaluations = elementsOf(node = node.get("evaluations")).map { evaluation -> evaluationOf(node = evaluation) },
   )
 
-  private fun elementsOf(node: JsonNode?): List<JsonNode> =
-    if (node == null) emptyList() else (0 until node.size()).map { index -> node.get(index) }
+  private fun elementsOf(node: JsonNode?): List<JsonNode> = if (node == null) emptyList() else (0 until node.size()).map { index -> node.get(index) }
 
   private fun evaluationOf(node: JsonNode): Evaluation {
     @Suppress("UNCHECKED_CAST")
@@ -60,7 +59,7 @@ object CelConditionTable {
       variables = variables,
       onNonBooleanResult = node.get("onNonBooleanResult")?.asString() ?: "fail",
       expect = expect,
-      messageContains = node.get("messageContains")?.asString()
+      messageContains = node.get("messageContains")?.asString(),
     )
   }
 }

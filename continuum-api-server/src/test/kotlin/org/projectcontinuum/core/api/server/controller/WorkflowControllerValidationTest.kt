@@ -16,10 +16,11 @@ import org.projectcontinuum.core.api.server.service.NodeExplorerService
 import org.projectcontinuum.core.api.server.service.TimerWorkflowStopScheduler
 import org.projectcontinuum.core.api.server.service.WorkflowService
 import org.projectcontinuum.core.commons.model.ContinuumWorkflowModel
-import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest
 import org.springframework.context.annotation.Import
 import org.springframework.http.MediaType
+import org.springframework.test.context.TestConstructor
+import org.springframework.test.context.TestConstructor.AutowireMode
 import org.springframework.test.context.bean.override.mockito.MockitoBean
 import org.springframework.test.web.servlet.MockMvc
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post
@@ -32,31 +33,27 @@ import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
  */
 @WebMvcTest(WorkflowController::class)
 @Import(WorkflowService::class, TimerWorkflowStopScheduler::class, ApiExceptionHandler::class)
-class WorkflowControllerValidationTest {
-
-  @Autowired
-  private lateinit var mockMvc: MockMvc
-
-  @MockitoBean
-  private lateinit var workflowClient: WorkflowClient
-
-  @MockitoBean
-  private lateinit var workflowRunRepository: WorkflowRunRepository
-
-  @MockitoBean
-  private lateinit var nodeExplorerService: NodeExplorerService
+@TestConstructor(autowireMode = AutowireMode.ALL)
+class WorkflowControllerValidationTest(
+  private val mockMvc: MockMvc,
+  @MockitoBean private val workflowClient: WorkflowClient,
+  @MockitoBean private val workflowRunRepository: WorkflowRunRepository,
+  @MockitoBean private val nodeExplorerService: NodeExplorerService,
+) {
 
   @BeforeEach
   fun registerNode() {
     whenever(nodeExplorerService.getNodeMetadata("org.test.Typed")).thenReturn(
       ContinuumWorkflowModel.NodeData(
-        description = "", title = "Typed", nodeModel = "org.test.Typed",
+        description = "",
+        title = "Typed",
+        nodeModel = "org.test.Typed",
         propertiesSchema = mapOf(
           "type" to "object",
           "properties" to mapOf("width" to mapOf("type" to "integer")),
-          "required" to listOf("width")
-        )
-      )
+          "required" to listOf("width"),
+        ),
+      ),
     )
   }
 
@@ -89,7 +86,7 @@ class WorkflowControllerValidationTest {
   @Test
   fun `start with invalid node properties is 400 and nothing reaches Temporal or the database`() {
     assertRejected(
-      workflowJson("\"wide\"", """{"type": "object", "properties": {"width": {"type": "integer"}}, "required": ["width"]}""")
+      workflowJson("\"wide\"", """{"type": "object", "properties": {"width": {"type": "integer"}}, "required": ["width"]}"""),
     )
   }
 

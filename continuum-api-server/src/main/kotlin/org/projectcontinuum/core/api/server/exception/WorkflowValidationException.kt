@@ -8,7 +8,7 @@ import org.projectcontinuum.core.commons.validation.WorkflowIssue
  */
 class WorkflowValidationException(
   val errors: List<WorkflowIssue>,
-  val warnings: List<WorkflowIssue>
+  val warnings: List<WorkflowIssue>,
 ) : InvalidRequestException(
-  "Invalid workflow: ${errors.size} error(s). " + errors.joinToString(" ") { it.message }
+  "Invalid workflow: ${errors.size} error(s). " + errors.joinToString(" ") { it.message },
 )

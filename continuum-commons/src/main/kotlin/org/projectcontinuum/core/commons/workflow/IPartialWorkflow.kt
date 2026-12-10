@@ -30,6 +30,6 @@ interface IPartialWorkflow : IWorkflowRunControl {
   fun runPartial(
     continuumWorkflow: ContinuumWorkflowModel,
     nodeToOutputsMap: Map<String, Map<String, PortData>>,
-    targetNodeId: String
+    targetNodeId: String,
   ): Map<String, Map<String, PortData>>
 }

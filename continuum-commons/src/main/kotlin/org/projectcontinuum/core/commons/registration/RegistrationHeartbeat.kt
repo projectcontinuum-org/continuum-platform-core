@@ -27,7 +27,7 @@ class RegistrationHeartbeat(
   private val logger: Logger = LoggerFactory.getLogger(RegistrationHeartbeat::class.java),
   private val onBeatFailure: (Throwable) -> Unit = { failure ->
     logger.error("Registration beat '{}' failed; it is repeated at the next interval", name, failure)
-  }
+  },
 ) {
 
   /** True once [start] has been called; makes a second [start] a no-op so only one beat chain ever exists. */
@@ -67,6 +67,9 @@ class RegistrationHeartbeat(
       return
     }
     // Run the work. Any Throwable is caught so one bad beat can never end the loop.
+    // A beat may throw any error (including an Error like NoClassDefFoundError); catching
+    // Throwable is deliberate so a failed beat is reported and the loop continues.
+    @Suppress("TooGenericExceptionCaught")
     try {
       beat()
     } catch (failure: Throwable) {

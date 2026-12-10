@@ -80,7 +80,7 @@ class NodeTreeEntryRepositoryPostgresTest {
     val workerIds = fixture.jdbc.queryForList(
       "SELECT worker_id FROM node_tree_entries WHERE node_id = :nodeId",
       mapOf("nodeId" to "node-1"),
-      String::class.java
+      String::class.java,
     )
     assertEquals(expected = listOf("worker-b"), actual = workerIds)
   }
@@ -108,7 +108,7 @@ class NodeTreeEntryRepositoryPostgresTest {
       """
         INSERT INTO node_tree_entries (type, name, node_id, task_queue, worker_id, node_manifest)
         VALUES ('CONTINUUM_NODE', 'Old node', 'old-node', 'queue', 'worker', '{"title":"Old node"}')
-      """.trimIndent()
+      """.trimIndent(),
     )
 
     fixture.runBridgeSchema()
@@ -130,7 +130,7 @@ class NodeTreeEntryRepositoryPostgresTest {
     assertEquals(expected = 1, actual = rowCount())
     assertEquals(
       expected = listOf<Instant?>(registeredAt.plusSeconds(180)),
-      actual = fixture.expiresAtOf(nodeId = "node-1")
+      actual = fixture.expiresAtOf(nodeId = "node-1"),
     )
   }
 
@@ -144,7 +144,7 @@ class NodeTreeEntryRepositoryPostgresTest {
         WHERE table_name = 'node_tree_entries' AND column_name = 'expires_at'
       """.trimIndent(),
       emptyMap<String, Any>(),
-      Boolean::class.java
+      Boolean::class.java,
     )
 
     assertEquals(expected = true, actual = isNullable)
@@ -154,7 +154,7 @@ class NodeTreeEntryRepositoryPostgresTest {
   private fun upsert(
     nodeId: String,
     workerId: String = "worker-1",
-    expiresAt: Instant?
+    expiresAt: Instant?,
   ) {
     fixture.repository.upsertNodeEntry(
       parentId = null,
@@ -168,14 +168,14 @@ class NodeTreeEntryRepositoryPostgresTest {
       extensions = "{}",
       registeredAt = registeredAt,
       lastSeenAt = registeredAt,
-      expiresAt = expiresAt
+      expiresAt = expiresAt,
     )
   }
 
   private fun rowCount(): Int = fixture.jdbc.queryForObject(
     "SELECT COUNT(*) FROM node_tree_entries",
     emptyMap<String, Any>(),
-    Int::class.java
+    Int::class.java,
   ) ?: 0
 
   private fun columnExists(columnName: String): Boolean = fixture.jdbc.queryForObject(
@@ -184,7 +184,7 @@ class NodeTreeEntryRepositoryPostgresTest {
       WHERE table_name = 'node_tree_entries' AND column_name = :columnName
     """.trimIndent(),
     mapOf("columnName" to columnName),
-    Boolean::class.java
+    Boolean::class.java,
   ) ?: false
 
   companion object {

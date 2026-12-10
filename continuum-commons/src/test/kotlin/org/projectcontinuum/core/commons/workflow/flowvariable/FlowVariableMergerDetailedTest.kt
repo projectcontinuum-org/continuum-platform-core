@@ -29,11 +29,11 @@ class FlowVariableMergerDetailedTest {
       title = id,
       nodeModel = "test.node.$id",
       inputs = inputPortIds.associateWith { textPort }.ifEmpty { null },
-      outputs = mapOf("out" to textPort)
+      outputs = mapOf("out" to textPort),
     ),
     width = 1,
     height = 1,
-    selected = false
+    selected = false,
   )
 
   private fun graphEdge(source: String, target: String, targetHandle: String = "in") = ContinuumWorkflowModel.Edge(
@@ -41,7 +41,7 @@ class FlowVariableMergerDetailedTest {
     source = source,
     target = target,
     sourceHandle = "out",
-    targetHandle = targetHandle
+    targetHandle = targetHandle,
   )
 
   private fun completed(ownVariables: Map<String, Any> = emptyMap()): Map<String, PortData> {
@@ -54,7 +54,7 @@ class FlowVariableMergerDetailedTest {
     version = WORKFLOW_SUPPORTED_VERSION_MAX,
     name = "chain",
     nodes = listOf(graphNode(id = "A"), graphNode(id = "B", inputPortIds = listOf("in")), graphNode(id = "C", inputPortIds = listOf("in"))),
-    edges = listOf(graphEdge(source = "A", target = "B"), graphEdge(source = "B", target = "C"))
+    edges = listOf(graphEdge(source = "A", target = "B"), graphEdge(source = "B", target = "C")),
   )
 
   @Test
@@ -66,7 +66,7 @@ class FlowVariableMergerDetailedTest {
     val result = FlowVariableMerger.collectInputVariablesDetailed(
       continuumWorkflow = chain,
       node = chain.nodes.single { node -> node.id == "C" },
-      nodeToOutputsMap = outputs
+      nodeToOutputsMap = outputs,
     )
 
     // Then: the value's provenance names A (the ultimate origin), with the ancestor scope.
@@ -87,25 +87,25 @@ class FlowVariableMergerDetailedTest {
         graphNode(id = "A"),
         graphNode(id = "B", inputPortIds = listOf("in")),
         graphNode(id = "D"),
-        graphNode(id = "C", inputPortIds = listOf("first", "second"))
+        graphNode(id = "C", inputPortIds = listOf("first", "second")),
       ),
       edges = listOf(
         graphEdge(source = "A", target = "B"),
         graphEdge(source = "B", target = "C", targetHandle = "first"),
-        graphEdge(source = "D", target = "C", targetHandle = "second")
-      )
+        graphEdge(source = "D", target = "C", targetHandle = "second"),
+      ),
     )
     val outputs = mapOf("A" to completed(mapOf("k" to "from-A")), "B" to completed(), "D" to completed(mapOf("k" to "from-D")))
 
     val result = FlowVariableMerger.collectInputVariablesDetailed(
       continuumWorkflow = diamond,
       node = diamond.nodes.single { node -> node.id == "C" },
-      nodeToOutputsMap = outputs
+      nodeToOutputsMap = outputs,
     )
 
     assertEquals(
       listOf(FlowVariableMerger.Conflict(key = "k", targetNodeId = "C", keptFromNodeId = "B", ignoredFromNodeId = "D")),
-      result.conflicts
+      result.conflicts,
     )
     // The kept value's provenance still points past B to A, the node that actually set it.
     assertEquals("A", result.variables.getValue("k").sourceId)
@@ -118,12 +118,12 @@ class FlowVariableMergerDetailedTest {
     val plain = FlowVariableMerger.collectInputVariables(
       continuumWorkflow = chain,
       node = chain.nodes.single { node -> node.id == "C" },
-      nodeToOutputsMap = outputs
+      nodeToOutputsMap = outputs,
     )
     val detailed = FlowVariableMerger.collectInputVariablesDetailed(
       continuumWorkflow = chain,
       node = chain.nodes.single { node -> node.id == "C" },
-      nodeToOutputsMap = outputs
+      nodeToOutputsMap = outputs,
     )
 
     assertEquals(plain.variables, detailed.variables.mapValues { (_, sourced) -> sourced.value })
@@ -138,7 +138,7 @@ class FlowVariableMergerDetailedTest {
       version = WORKFLOW_SUPPORTED_VERSION_MAX,
       name = "cyclic",
       nodes = listOf(graphNode(id = "A", inputPortIds = listOf("in")), graphNode(id = "B", inputPortIds = listOf("in"))),
-      edges = listOf(graphEdge(source = "A", target = "B"), graphEdge(source = "B", target = "A"))
+      edges = listOf(graphEdge(source = "A", target = "B"), graphEdge(source = "B", target = "A")),
     )
 
     // When/Then: resolving either node terminates (no StackOverflowError) and yields no variables, since each node's
@@ -146,7 +146,7 @@ class FlowVariableMergerDetailedTest {
     val result = FlowVariableMerger.collectInputVariablesDetailed(
       continuumWorkflow = cyclic,
       node = cyclic.nodes.single { node -> node.id == "A" },
-      nodeToOutputsMap = emptyMap()
+      nodeToOutputsMap = emptyMap(),
     )
     assertTrue(result.variables.isEmpty())
   }

@@ -16,7 +16,7 @@ import org.projectcontinuum.core.commons.validation.loop.LoopConditionValidator
  */
 class LoopStartCheck(
   private val validator: LoopConditionValidator,
-  private val recorder: LoopStartCheckRecorder = LoopStartCheckRecorder.DIRECT
+  private val recorder: LoopStartCheckRecorder = LoopStartCheckRecorder.DIRECT,
 ) {
 
   sealed interface Result {
@@ -27,7 +27,7 @@ class LoopStartCheck(
   fun check(loopId: String, properties: Map<String, Any?>): Result {
     val recorded = recorder.record {
       RecordedLoopStartCheck.from(
-        result = validate(loopId = loopId, properties = properties)
+        result = validate(loopId = loopId, properties = properties),
       )
     }
     return recorded.toResult()
@@ -65,8 +65,8 @@ class LoopStartCheck(
         maxIterations = maxIterations!!,
         onLimit = onLimit!!,
         onNonBooleanResult = onNonBooleanResult!!,
-        check = check!!
-      )
+        check = check!!,
+      ),
     )
   }
 
@@ -74,7 +74,7 @@ class LoopStartCheck(
     property: String,
     properties: Map<String, Any?>,
     problems: MutableList<String>,
-    lookup: (String) -> T?
+    lookup: (String) -> T?,
   ): T? {
     val rawValue = properties[property]
     val resolved = (rawValue as? String)?.let(lookup)
@@ -114,7 +114,7 @@ class RecordedLoopStartCheck(
   var maxIterations: Int = 0,
   var onLimit: String? = null,
   var onNonBooleanResult: String? = null,
-  var check: String? = null
+  var check: String? = null,
 ) {
 
   fun toResult(): LoopStartCheck.Result {
@@ -126,8 +126,8 @@ class RecordedLoopStartCheck(
         onLimit = LimitBehaviour.valueOf(onLimit.orEmpty()),
         onNonBooleanResult = NonBooleanResultStrategy.forPropertyValue(value = onNonBooleanResult.orEmpty())
           ?: error("Recorded loop-start verdict has an unknown non-boolean strategy"),
-        check = ConditionCheckTiming.valueOf(check.orEmpty())
-      )
+        check = ConditionCheckTiming.valueOf(check.orEmpty()),
+      ),
     )
   }
 
@@ -135,15 +135,16 @@ class RecordedLoopStartCheck(
     fun from(result: LoopStartCheck.Result): RecordedLoopStartCheck = when (result) {
       is LoopStartCheck.Result.Rejected -> RecordedLoopStartCheck(
         accepted = false,
-        message = result.message
+        message = result.message,
       )
+
       is LoopStartCheck.Result.Accepted -> RecordedLoopStartCheck(
         accepted = true,
         condition = result.settings.condition,
         maxIterations = result.settings.maxIterations,
         onLimit = result.settings.onLimit.name,
         onNonBooleanResult = result.settings.onNonBooleanResult.propertyValue,
-        check = result.settings.check.name
+        check = result.settings.check.name,
       )
     }
   }

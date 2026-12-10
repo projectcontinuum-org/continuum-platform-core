@@ -33,15 +33,13 @@ internal object ReservedIdRules {
   }
 
   /** The issue for an edge port ([side] `source` or `target`) that uses the reserved prefix. */
-  fun edgePortIssue(label: String, side: String, portId: String?): WorkflowIssue =
-    WorkflowIssue(
-      message = "Edge $label: $side port '$portId' starts with '$SYSTEM_PREFIX', $RESERVED_PREFIX_REASON",
-      edge = label
-    )
+  fun edgePortIssue(label: String, side: String, portId: String?): WorkflowIssue = WorkflowIssue(
+    message = "Edge $label: $side port '$portId' starts with '$SYSTEM_PREFIX', $RESERVED_PREFIX_REASON",
+    edge = label,
+  )
 
-  private fun declaredPortIssue(key: String, source: String, direction: String, portId: String): WorkflowIssue =
-    WorkflowIssue(
-      message = "Node '$key': the $source declares $direction port '$portId'. It starts with '$SYSTEM_PREFIX', $RESERVED_PREFIX_REASON",
-      node = key
-    )
+  private fun declaredPortIssue(key: String, source: String, direction: String, portId: String): WorkflowIssue = WorkflowIssue(
+    message = "Node '$key': the $source declares $direction port '$portId'. It starts with '$SYSTEM_PREFIX', $RESERVED_PREFIX_REASON",
+    node = key,
+  )
 }

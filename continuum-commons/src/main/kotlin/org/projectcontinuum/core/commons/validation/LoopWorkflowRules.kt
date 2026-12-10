@@ -41,10 +41,9 @@ internal object LoopWorkflowRules {
    * ([ValidationMode.AUTHORING]: merged over the registered defaults; [ValidationMode.RUN]: as sent) and whether those
    * checks already reported its condition.
    */
-  fun loopProperties(graph: CheckedGraph): List<LoopConditionRules.LoopCondition> =
-    graph.nodes.resolvedNodes.values
-      .filter { node -> node.nodeId == LoopNode.NODE_MODEL && node.descriptor != null }
-      .map { node -> loopPropertiesOf(node = node, mode = graph.mode) }
+  fun loopProperties(graph: CheckedGraph): List<LoopConditionRules.LoopCondition> = graph.nodes.resolvedNodes.values
+    .filter { node -> node.nodeId == LoopNode.NODE_MODEL && node.descriptor != null }
+    .map { node -> loopPropertiesOf(node = node, mode = graph.mode) }
 
   private fun loopPropertiesOf(node: ResolvedNode, mode: ValidationMode): LoopConditionRules.LoopCondition {
     val conditionProperty = LoopNodeDescriptor.CONDITION_PROPERTY
@@ -56,7 +55,7 @@ internal object LoopWorkflowRules {
       loopKey = node.key,
       condition = validated[conditionProperty],
       schemaRejected = node.propertyIssues.any { issue -> issue.property == conditionProperty },
-      maxIterations = (validated[LoopNodeDescriptor.MAX_ITERATIONS_PROPERTY] as? Number)?.toInt()
+      maxIterations = (validated[LoopNodeDescriptor.MAX_ITERATIONS_PROPERTY] as? Number)?.toInt(),
     )
   }
 }

@@ -7,10 +7,10 @@ import org.projectcontinuum.core.commons.model.PortData
 import org.projectcontinuum.core.commons.model.PortDataStatus
 import org.projectcontinuum.core.commons.utils.FlowVariables
 import org.projectcontinuum.core.commons.validation.loop.LoopConditionOutcome
-import org.projectcontinuum.core.loopcondition.LoopConditionValidators
-import org.projectcontinuum.core.orchestration.workflow.fixtures.LoopFixtures
 import org.projectcontinuum.core.commons.workflow.fixtures.LoopWorkflowBuilder
 import org.projectcontinuum.core.commons.workflow.loop.LoopTopology
+import org.projectcontinuum.core.loopcondition.LoopConditionValidators
+import org.projectcontinuum.core.orchestration.workflow.fixtures.LoopFixtures
 import org.projectcontinuum.core.orchestration.workflow.fixtures.ScriptedLoopConditionEvaluator
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -28,14 +28,14 @@ class LoopRunnerTest {
       topology = LoopTopology.of(workflow = workflow),
       nodeToOutputsMap = outputs,
       nodeErrorsMap = errors,
-      setNodeStatus = { node, status -> node.data.status = status }
+      setNodeStatus = { node, status -> node.data.status = status },
     )
     return LoopRunner(
       context = context,
       evaluator = { evaluator },
       startCheck = LoopStartCheck(validator = LoopConditionValidators.default),
       conditionCheck = LoopConditionCheck(recorder = ConditionOutcomeRecorder.DIRECT),
-      historyGuard = LoopHistoryGuard(history = { 0L to 0L })
+      historyGuard = LoopHistoryGuard(history = { 0L to 0L }),
     )
   }
 
@@ -52,7 +52,7 @@ class LoopRunnerTest {
   fun `a loop waits for its outside input, then starts iteration 1 with check after`() {
     val workflow = LoopFixtures.withLoopProperties(
       workflow = LoopWorkflowBuilder().source(id = "seed").loop(id = "L").step(id = "m", parent = "L").edge(from = "seed", to = "m").build(),
-      loopProperties = mapOf("maxIterations" to 3)
+      loopProperties = mapOf("maxIterations" to 3),
     )
     val runner = runnerFor(workflow = workflow, evaluator = ScriptedLoopConditionEvaluator())
 
@@ -69,7 +69,7 @@ class LoopRunnerTest {
   fun `a finished iteration with a true condition resets the member and starts the next one`() {
     val workflow = LoopFixtures.withLoopProperties(
       workflow = LoopWorkflowBuilder().loop(id = "L").source(id = "m", parent = "L").build(),
-      loopProperties = mapOf("maxIterations" to 3)
+      loopProperties = mapOf("maxIterations" to 3),
     )
     val runner = runnerFor(workflow = workflow, evaluator = ScriptedLoopConditionEvaluator(scriptedOutcomes = listOf(LoopConditionOutcome.True)))
     runner.advance()

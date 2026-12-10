@@ -5,6 +5,8 @@ package org.projectcontinuum.core.api.server.controller
  * `continuum-feature-base` (Create Table → Text Normalizer) connected by one edge, so it validates against a platform
  * with that worker registered.
  */
+// LargeClass: shared OpenAPI example constants for every controller; a single object keeps the examples consistent.
+@Suppress("LargeClass")
 object ApiExamples {
 
   const val WORKFLOW_ID = "6b1f0e4e-8f4a-4d8c-9d61-3c2b7f1a9e10"
@@ -340,4 +342,3 @@ object ApiExamples {
   "warnings": []
 }"""
 }
-

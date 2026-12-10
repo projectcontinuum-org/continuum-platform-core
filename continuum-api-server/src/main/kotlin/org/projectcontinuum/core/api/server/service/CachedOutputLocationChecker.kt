@@ -33,7 +33,7 @@ fun interface RunOwnershipLookup {
  * @param runOwnership ownership lookup, backed by the run repository in production
  */
 class CachedOutputLocationChecker(
-  private val runOwnership: RunOwnershipLookup
+  private val runOwnership: RunOwnershipLookup,
 ) {
 
   companion object {
@@ -61,7 +61,7 @@ class CachedOutputLocationChecker(
    */
   fun check(
     nodeToOutputsMap: Map<String, Map<String, PortData>>,
-    ownedBy: String
+    ownedBy: String,
   ): List<WorkflowIssue> {
     // Ownership answers are remembered per workflow id so a request with many outputs of one run asks once
     val ownershipByWorkflowId = mutableMapOf<String, Boolean>()
@@ -77,7 +77,7 @@ class CachedOutputLocationChecker(
             ownershipByWorkflowId.getOrPut(key = workflowId) {
               runOwnership.isOwnedBy(workflowId = workflowId, ownedBy = ownedBy)
             }
-          }
+          },
         )
         if (problem != null) {
           issues += WorkflowIssue(message = "Cached output '$portId' of node '$nodeId' $problem", node = nodeId)
@@ -92,7 +92,7 @@ class CachedOutputLocationChecker(
     nodeId: String,
     portId: String,
     portData: PortData,
-    isOwned: (String) -> Boolean
+    isOwned: (String) -> Boolean,
   ): String? {
     // A failed result was never a usable output of a run
     if (portData.status == PortDataStatus.FAILED || portId == ERROR_PORT) {
@@ -116,20 +116,24 @@ class CachedOutputLocationChecker(
     nodeId: String,
     portId: String,
     location: String,
-    isOwned: (String) -> Boolean
+    isOwned: (String) -> Boolean,
   ): String? {
     val malformed = "has an invalid location; expected " +
       "'$REMOTE_PREFIX<workflowId>/<nodeId>/<executionFolder>/output.<port>.$FILE_EXTENSION' of this node and port."
 
     // The prefix and the exact segment shape
-    if (!location.startsWith(prefix = REMOTE_PREFIX)) {
+    val segments = if (!location.startsWith(prefix = REMOTE_PREFIX)) {
+      null
+    } else {
+      location.removePrefix(prefix = REMOTE_PREFIX).split("/")
+    }
+    if (segments == null || segments.size != SEGMENT_COUNT) {
       return malformed
     }
-    val segments = location.removePrefix(prefix = REMOTE_PREFIX).split("/")
-    if (segments.size != SEGMENT_COUNT) {
-      return malformed
-    }
-    val (workflowId, locationNodeId, executionFolder, fileName) = segments
+    val workflowId = segments[0]
+    val locationNodeId = segments[1]
+    val executionFolder = segments[2]
+    val fileName = segments[3]
 
     // Every segment is an allow-listed id (no '..', no separators) and names this node and port
     val isShapeValid = NodeOutputIdRules.isValidWorkflowId(value = workflowId) &&
@@ -141,9 +145,10 @@ class CachedOutputLocationChecker(
     }
 
     // The run must be the caller's. Not owned and nonexistent share one message on purpose.
-    if (!isOwned(workflowId)) {
-      return "does not point to an output of one of your runs."
+    return if (!isOwned(workflowId)) {
+      "does not point to an output of one of your runs."
+    } else {
+      null
     }
-    return null
   }
 }

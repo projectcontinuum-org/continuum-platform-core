@@ -40,7 +40,7 @@ import org.projectcontinuum.core.commons.validation.loop.LoopStructureRules
  */
 class WorkflowValidator(
   conditionValidator: LoopConditionValidator? = null,
-  private val descriptors: NodeDescriptorSource
+  private val descriptors: NodeDescriptorSource,
 ) {
 
   /** The checker without a condition validator (the trailing-lambda form `WorkflowValidator { nodeModel -> ... }`). */
@@ -48,7 +48,7 @@ class WorkflowValidator(
 
   /** The condition rule runs right after the node checks, so its issues follow the property errors of the loop. */
   private val conditionRules: List<WorkflowRule> = listOfNotNull(
-    conditionValidator?.let { validator -> LoopWorkflowRules.conditionRule(validator = validator) }
+    conditionValidator?.let { validator -> LoopWorkflowRules.conditionRule(validator = validator) },
   )
 
   /** The rules that run once nodes and edges are checked, in reporting order. */
@@ -58,7 +58,7 @@ class WorkflowValidator(
     CycleRule,
     ConnectionWarningRule,
     LoopWorkflowRules.emptyLoopWarnings,
-    LoopWorkflowRules.budgetWarnings
+    LoopWorkflowRules.budgetWarnings,
   )
 
   fun validate(nodes: List<GraphNode>, edges: List<GraphEdge>, mode: ValidationMode): WorkflowValidationResult {
@@ -70,7 +70,7 @@ class WorkflowValidator(
     val ruleIssues = listOf(checkedNodes.issues) + (conditionRules + graphRules).map { rule -> rule.check(graph = graph) }
     return WorkflowValidationResult(
       errors = ruleIssues.flatMap { issues -> issues.errors },
-      warnings = ruleIssues.flatMap { issues -> issues.warnings }
+      warnings = ruleIssues.flatMap { issues -> issues.warnings },
     )
   }
 }

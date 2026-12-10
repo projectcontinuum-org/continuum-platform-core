@@ -13,7 +13,7 @@ data class RegistrationRetryPolicy(
   val maxAttempts: Int = 5,
   val initialDelay: Duration = Duration.ofSeconds(5),
   val multiplier: Double = 2.0,
-  val maxDelay: Duration = Duration.ofSeconds(60)
+  val maxDelay: Duration = Duration.ofSeconds(60),
 ) {
 
   init {

@@ -30,9 +30,9 @@ import org.projectcontinuum.core.commons.activity.IContinuumNodeActivity.NodeOut
 import org.projectcontinuum.core.commons.annotation.ContinuumNode
 import org.projectcontinuum.core.commons.context.ExecutionContext
 import org.projectcontinuum.core.commons.model.ContinuumWorkflowModel
-import org.projectcontinuum.core.commons.model.WORKFLOW_SUPPORTED_VERSION_MAX
 import org.projectcontinuum.core.commons.model.PortData
 import org.projectcontinuum.core.commons.model.PortDataStatus
+import org.projectcontinuum.core.commons.model.WORKFLOW_SUPPORTED_VERSION_MAX
 import org.projectcontinuum.core.commons.model.WorkflowSnapshot
 import org.projectcontinuum.core.commons.node.ProcessNodeModel
 import org.projectcontinuum.core.commons.node.TriggerNodeModel
@@ -65,6 +65,7 @@ import java.util.concurrent.atomic.AtomicReference
  * Flow variables at the activity level: `inputs["$variable"]` reaches the node through [ExecutionContext] and is never
  * downloaded; `outputs["$variable"]` carries only what the node set itself, within the configured size cap.
  */
+@Suppress("LargeClass") // comprehensive flow-variable test fixture with nested node models and a host workflow
 class ContinuumNodeActivityFlowVariablesTest {
 
   /** Records the inherited flow variables it received and sets [variablesToSet]. */
@@ -74,11 +75,14 @@ class ContinuumNodeActivityFlowVariablesTest {
     val receivedDataPortIds = AtomicReference<Set<String>?>()
     var variablesToSet: Map<String, Any> = emptyMap()
     var rowsToWrite: Map<String, Int> = emptyMap()
+
     /** Runs before the outputs are written, with this attempt's execution folder (null without [cacheRoot]). */
     var beforeWrite: (executionFolder: Path?) -> Unit = {}
     val folderContentsDuringRun = AtomicReference<List<String>?>()
+
     /** When true, the node records what is in its execution folder while it runs. */
     @Volatile var watchExecutionFolder: Boolean = false
+
     /** The worker's cache root, so the node can find its own execution folder from its [ExecutionContext]. */
     @Volatile var cacheRoot: Path? = null
 
@@ -93,7 +97,9 @@ class ContinuumNodeActivityFlowVariablesTest {
     override val outputPorts = emptyMap<String, ContinuumWorkflowModel.NodePort>()
     override val categories = listOf("Test")
     override val metadata = ContinuumWorkflowModel.NodeData(
-      description = "test", title = "Variables", nodeModel = VariableProcessNode::class.java.name
+      description = "test",
+      title = "Variables",
+      nodeModel = VariableProcessNode::class.java.name,
     )
 
     override fun execute(
@@ -101,7 +107,7 @@ class ContinuumNodeActivityFlowVariablesTest {
       inputs: Map<String, NodeInputReader>,
       nodeOutputWriter: NodeOutputWriter,
       nodeProgressCallback: NodeProgressCallback,
-      executionContext: ExecutionContext
+      executionContext: ExecutionContext,
     ) {
       receivedFlowVariables.set(executionContext.inputFlowVariables)
       receivedDataPortIds.set(inputs.keys)
@@ -126,13 +132,15 @@ class ContinuumNodeActivityFlowVariablesTest {
     override val outputPorts = emptyMap<String, ContinuumWorkflowModel.NodePort>()
     override val categories = listOf("Test")
     override val metadata = ContinuumWorkflowModel.NodeData(
-      description = "test", title = "Variable trigger", nodeModel = VariableTriggerNode::class.java.name
+      description = "test",
+      title = "Variable trigger",
+      nodeModel = VariableTriggerNode::class.java.name,
     )
 
     override fun execute(
       properties: Map<String, Any>?,
       nodeOutputWriter: NodeOutputWriter,
-      executionContext: ExecutionContext
+      executionContext: ExecutionContext,
     ) {
       executionContext.setFlowVariable(name = "runLabel", value = "nightly")
       executionContext.setFlowVariable(name = "batch", value = 1)
@@ -140,7 +148,7 @@ class ContinuumNodeActivityFlowVariablesTest {
   }
 
   /**
-   * Minimal parent workflow: runs the node activity once with [NEXT_INPUTS] and accepts the worker's progress signals
+   * Minimal parent workflow: runs the node activity once with [nextInputs] and accepts the worker's progress signals
    * (an activity-only test environment cannot deliver them, and the worker signals 100% after every node).
    */
   class HostWorkflow : IContinuumWorkflow {
@@ -151,16 +159,16 @@ class ContinuumNodeActivityFlowVariablesTest {
           .setTaskQueue(ACTIVITY_TASK_QUEUE)
           .setStartToCloseTimeout(Duration.ofMinutes(1))
           .setRetryOptions(RetryOptions.newBuilder().setMaximumAttempts(3).setInitialInterval(Duration.ofMillis(1)).build())
-          .build()
+          .build(),
       )
-      runCatching { activity.run(continuumWorkflow.nodes.single(), NEXT_INPUTS) }
+      runCatching { activity.run(continuumWorkflow.nodes.single(), nextInputs) }
       return emptyMap()
     }
 
     override fun getWorkflowSnapshot(): WorkflowSnapshot = WorkflowSnapshot(nodeToOutputsMap = emptyMap())
-    override fun updateNodeProgressSignal(continuumNodeActivitySignal: ContinuumNodeActivitySignal) {}
-    override fun notifyCancelling(reason: String?) {}
-    override fun notifyTerminating(reason: String?) {}
+    override fun updateNodeProgressSignal(continuumNodeActivitySignal: ContinuumNodeActivitySignal) { /* no-op: test workflow ignores progress signals */ }
+    override fun notifyCancelling(reason: String?) { /* no-op: test workflow ignores cancellation */ }
+    override fun notifyTerminating(reason: String?) { /* no-op: test workflow ignores termination */ }
   }
 
   companion object {
@@ -169,7 +177,7 @@ class ContinuumNodeActivityFlowVariablesTest {
 
     /** Inputs the [HostWorkflow] passes to the activity; set by the test before starting it (same JVM). */
     @Volatile
-    var NEXT_INPUTS: Map<String, PortData> = emptyMap()
+    var nextInputs: Map<String, PortData> = emptyMap()
   }
 
   /** Counts attempts and keeps the last output the activity returned. */
@@ -215,7 +223,7 @@ class ContinuumNodeActivityFlowVariablesTest {
       cacheStoragePath = cacheDir,
       progressReportRateLimitMs = 5000,
       heartbeatIntervalMs = 60_000,
-      maxFlowVariablesSizeBytes = maxFlowVariablesSizeBytes
+      maxFlowVariablesSizeBytes = maxFlowVariablesSizeBytes,
     ).apply { onInit() }
     counting = Counting(activity)
 
@@ -227,7 +235,7 @@ class ContinuumNodeActivityFlowVariablesTest {
     testEnv = TestWorkflowEnvironment.newInstance(
       TestEnvironmentOptions.newBuilder()
         .setWorkflowClientOptions(WorkflowClientOptions.newBuilder().setDataConverter(dataConverter).build())
-        .build()
+        .build(),
     ).apply {
       newWorker(WORKFLOW_TASK_QUEUE).registerWorkflowImplementationTypes(HostWorkflow::class.java)
       newWorker(ACTIVITY_TASK_QUEUE).registerActivitiesImplementations(counting)
@@ -241,23 +249,28 @@ class ContinuumNodeActivityFlowVariablesTest {
   }
 
   private fun workflowNode(data: ContinuumWorkflowModel.NodeData) = ContinuumWorkflowModel.Node(
-    id = "n1", type = "default", position = ContinuumWorkflowModel.Position(0.0, 0.0),
-    data = data, width = 1, height = 1, selected = false
+    id = "n1",
+    type = "default",
+    position = ContinuumWorkflowModel.Position(0.0, 0.0),
+    data = data,
+    width = 1,
+    height = 1,
+    selected = false,
   )
 
   /** Runs [node] through Temporal (so inputs are serialized like in production) and returns the activity's output. */
   private fun runActivity(
     node: ContinuumWorkflowModel.Node,
     inputs: Map<String, PortData>,
-    workflowId: String = "flow-variables-${UUID.randomUUID()}"
+    workflowId: String = "flow-variables-${UUID.randomUUID()}",
   ): IContinuumNodeActivity.NodeActivityOutput {
-    NEXT_INPUTS = inputs
+    nextInputs = inputs
     val workflow = testEnv!!.workflowClient.newWorkflowStub(
       IContinuumWorkflow::class.java,
       WorkflowOptions.newBuilder()
         .setWorkflowId(workflowId)
         .setTaskQueue(WORKFLOW_TASK_QUEUE)
-        .build()
+        .build(),
     )
     WorkflowClient.execute(workflow::start, ContinuumWorkflowModel(version = WORKFLOW_SUPPORTED_VERSION_MAX, name = "wf", nodes = listOf(node)))
       .get(30, TimeUnit.SECONDS)
@@ -266,20 +279,17 @@ class ContinuumNodeActivityFlowVariablesTest {
     return output!!
   }
 
-  private fun variableInputs(variables: Map<String, Any>) =
-    mapOf(NodeOutputSystemPort.VARIABLE.key to FlowVariables.toPortData(variables = variables))
+  private fun variableInputs(variables: Map<String, Any>) = mapOf(NodeOutputSystemPort.VARIABLE.key to FlowVariables.toPortData(variables = variables))
 
   /** Default variable prefixes of node `n1` of the two test node types. */
   private val processPrefix = "variableProcessNode_n1"
   private val triggerPrefix = "variableTriggerNode_n1"
 
   /** The emitted flow variables without the defaults the framework adds under [prefix]. */
-  private fun nodeSetVariables(outputs: Map<String, PortData>, prefix: String) =
-    FlowVariables.extract(ports = outputs).filterKeys { name -> !name.startsWith("$prefix.") }
+  private fun nodeSetVariables(outputs: Map<String, PortData>, prefix: String) = FlowVariables.extract(ports = outputs).filterKeys { name -> !name.startsWith("$prefix.") }
 
   /** The defaults the framework exported under [prefix]. */
-  private fun defaultVariables(outputs: Map<String, PortData>, prefix: String) =
-    FlowVariables.extract(ports = outputs).filterKeys { name -> name.startsWith("$prefix.") }
+  private fun defaultVariables(outputs: Map<String, PortData>, prefix: String) = FlowVariables.extract(ports = outputs).filterKeys { name -> name.startsWith("$prefix.") }
 
   @Test
   fun `inherited variables reach the node and the variable key is never downloaded`() {
@@ -311,7 +321,7 @@ class ContinuumNodeActivityFlowVariablesTest {
     assertEquals(
       setOf("executionStatus", "startTimestamp", "endTimestamp", "durationMs", "inputCount", "outputCount")
         .map { "$processPrefix.$it" }.toSet(),
-      defaults.keys
+      defaults.keys,
     )
     assertEquals("SUCCESS", defaults["$processPrefix.executionStatus"])
     val start = (defaults.getValue("$processPrefix.startTimestamp") as Number).toLong()
@@ -332,7 +342,7 @@ class ContinuumNodeActivityFlowVariablesTest {
 
     assertEquals(
       mapOf("left" to 3L, "right" to 1L),
-      defaultVariables(outputs = output.outputs, prefix = processPrefix)["$processPrefix.outputCount"]
+      defaultVariables(outputs = output.outputs, prefix = processPrefix)["$processPrefix.outputCount"],
     )
   }
 
@@ -387,7 +397,7 @@ class ContinuumNodeActivityFlowVariablesTest {
 
     val output = runActivity(
       node = workflowNode(processNode.metadata),
-      inputs = variableInputs(mapOf("big" to "x".repeat(1000)))
+      inputs = variableInputs(mapOf("big" to "x".repeat(1000))),
     )
 
     assertEquals(mapOf("a" to 1), nodeSetVariables(outputs = output.outputs, prefix = processPrefix))
@@ -441,9 +451,9 @@ class ContinuumNodeActivityFlowVariablesTest {
           status = PortDataStatus.SUCCESS,
           contentType = "application/parquet",
           tableSpec = emptyList(),
-          data = "{remote}upstream/u1/output.table.parquet"
-        )
-      )
+          data = "{remote}upstream/u1/output.table.parquet",
+        ),
+      ),
     )
 
     // Then the retry downloaded again instead of reusing a truncated file, and the node ran on the complete input
@@ -495,15 +505,15 @@ class ContinuumNodeActivityFlowVariablesTest {
           status = PortDataStatus.SUCCESS,
           contentType = "application/parquet",
           tableSpec = emptyList(),
-          data = "{remote}$workflowId/up/20261203T142500000Z-0a1b2c3d-4e5f-4a6b-9c7d-8e9f0a1b2c3d/output.table.parquet"
-        )
-      )
+          data = "{remote}$workflowId/up/20261203T142500000Z-0a1b2c3d-4e5f-4a6b-9c7d-8e9f0a1b2c3d/output.table.parquet",
+        ),
+      ),
     )
 
     // Then the input is downloaded from exactly the upstream reference, execution folder included
     assertEquals(
       listOf("base/$workflowId/up/20261203T142500000Z-0a1b2c3d-4e5f-4a6b-9c7d-8e9f0a1b2c3d/output.table.parquet"),
-      downloadedKeys.toList()
+      downloadedKeys.toList(),
     )
     assertFalse(staleInputBeforeDownload.get(), "the new execution folder must not hold the earlier input")
     // and the stale output of the earlier attempt is not uploaded again; its folder is left alone
@@ -537,7 +547,7 @@ class ContinuumNodeActivityFlowVariablesTest {
     val uploadedKey = uploads.allValues.single().putObjectRequest().key()
     assertTrue(
       uploadedKey.matches(regex = Regex(pattern = "base/${Regex.escape(literal = workflowId)}/n1/[^/]+/output\\.fresh\\.parquet")),
-      uploadedKey
+      uploadedKey,
     )
   }
 }

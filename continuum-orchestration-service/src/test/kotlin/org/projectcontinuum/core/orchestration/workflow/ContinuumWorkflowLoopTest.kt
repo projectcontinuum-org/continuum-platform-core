@@ -6,9 +6,9 @@ import org.projectcontinuum.core.commons.model.ContinuumWorkflowModel.NodeStatus
 import org.projectcontinuum.core.commons.utils.FlowVariables
 import org.projectcontinuum.core.commons.validation.loop.LoopConditionIssueCode
 import org.projectcontinuum.core.commons.validation.loop.LoopConditionOutcome
+import org.projectcontinuum.core.commons.workflow.fixtures.LoopWorkflowBuilder
 import org.projectcontinuum.core.orchestration.workflow.fixtures.LoopFixtures
 import org.projectcontinuum.core.orchestration.workflow.fixtures.LoopRunHarness
-import org.projectcontinuum.core.commons.workflow.fixtures.LoopWorkflowBuilder
 import org.projectcontinuum.core.orchestration.workflow.fixtures.ScriptedLoopConditionEvaluator
 import org.projectcontinuum.core.orchestration.workflow.loop.LoopHistoryGuard
 import org.projectcontinuum.core.orchestration.workflow.loop.RunHistory
@@ -23,6 +23,7 @@ import kotlin.test.assertTrue
  * failures, non-boolean results and nested loops behave as the Loop documentation says. The condition outcomes are
  * scripted, so these tests do not depend on the CEL engine.
  */
+@Suppress("LargeClass")
 class ContinuumWorkflowLoopTest {
 
   private val members = listOf("fetch", "parse", "append")
@@ -79,11 +80,11 @@ class ContinuumWorkflowLoopTest {
       }
       assertEquals(
         expected = listOf(1, 2, 3),
-        actual = busyLoopNodes.mapNotNull { node -> node.data.iterationCount }.distinct()
+        actual = busyLoopNodes.mapNotNull { node -> node.data.iterationCount }.distinct(),
       )
       assertTrue(
         actual = busyLoopNodes.all { node -> node.data.maxIterations == 50 },
-        message = "live counts must use the validated maximum"
+        message = "live counts must use the validated maximum",
       )
       val terminalLoop = harness.lastPublished(nodeId = "L")
       assertEquals(expected = 3, actual = terminalLoop.data.iterationCount)
@@ -98,7 +99,7 @@ class ContinuumWorkflowLoopTest {
     val submittedWorkflow = LoopFixtures.pagingWorkflow().copy(
       nodes = LoopFixtures.pagingWorkflow().nodes.map { node ->
         node.copy(data = node.data.copy(iterationCount = 99, maxIterations = 999))
-      }
+      },
     )
     LoopRunHarness(evaluator = ScriptedLoopConditionEvaluator.whileTrue(name = "hasMore")).use { harness ->
       harness.fakeNodeActivity.flowVariablesByInvocation["fetch"] = hasMoreFor(false)
@@ -176,7 +177,7 @@ class ContinuumWorkflowLoopTest {
       harness.fakeNodeActivity.flowVariablesByInvocation["fetch"] = (1..5).map { page -> mapOf("page" to page) }
 
       val result = harness.run(
-        workflow = LoopFixtures.pagingWorkflow(loopProperties = mapOf("maxIterations" to 5, "onLimit" to "stop-with-warning"))
+        workflow = LoopFixtures.pagingWorkflow(loopProperties = mapOf("maxIterations" to 5, "onLimit" to "stop-with-warning")),
       )
 
       assertTrue(result.succeeded, "run failed: ${result.failure}")
@@ -252,10 +253,10 @@ class ContinuumWorkflowLoopTest {
           .edge(from = "b", to = "after")
           .build(),
         loopProperties = mapOf("maxIterations" to 2, "onLimit" to "stop-with-warning"),
-        loopId = "O"
+        loopId = "O",
       ),
       loopProperties = mapOf("maxIterations" to 3, "onLimit" to "stop-with-warning"),
-      loopId = "I"
+      loopId = "I",
     )
     val evaluator = ScriptedLoopConditionEvaluator(decide = { _, _ -> LoopConditionOutcome.True })
     LoopRunHarness(evaluator = evaluator).use { harness ->
@@ -270,12 +271,12 @@ class ContinuumWorkflowLoopTest {
       assertEquals(
         expected = 2,
         actual = evaluator.compiledTexts.size,
-        message = "each loop condition is compiled once for the workflow run"
+        message = "each loop condition is compiled once for the workflow run",
       )
       assertEquals(
         expected = 10,
         actual = sideEffectMarkers(harness = harness, workflowId = result.workflowId),
-        message = "each loop start is recorded once"
+        message = "each loop start is recorded once",
       )
       assertNestedLoopRuntimeCountsRestart(harness = harness)
     }
@@ -293,7 +294,7 @@ class ContinuumWorkflowLoopTest {
     // Then the second nested execution starts from one and the stored terminal data describes that execution only.
     assertEquals(
       expected = listOf(1 to 1, 1 to 2, 1 to 3, 2 to 1, 2 to 2, 2 to 3),
-      actual = innerBusyIterations
+      actual = innerBusyIterations,
     )
     val terminalInnerLoop = harness.lastPublished(nodeId = "I")
     assertEquals(expected = 3, actual = terminalInnerLoop.data.iterationCount)
@@ -372,7 +373,7 @@ class ContinuumWorkflowLoopTest {
       harness.fakeNodeActivity.flowVariablesByInvocation["fetch"] = listOf(
         mapOf("token" to "t1", "page" to 2, "hasMore" to true),
         mapOf("hasMore" to true),
-        mapOf("hasMore" to false)
+        mapOf("hasMore" to false),
       )
 
       val result = harness.run(workflow = workflow)
@@ -390,15 +391,14 @@ class ContinuumWorkflowLoopTest {
       val seedVariables = mapOf("page" to 1)
       assertTrue(
         FlowVariables.valuesEqual(first = seedVariables + displayedCarried, second = fetchInLastIteration),
-        "the displayed carried set is what the last iteration's entry member received over the outside value: $fetchInLastIteration"
+        "the displayed carried set is what the last iteration's entry member received over the outside value: $fetchInLastIteration",
       )
     }
   }
 
-  private fun sideEffectMarkers(harness: LoopRunHarness, workflowId: String): Int =
-    harness.history(workflowId = workflowId).eventsList.count { event ->
-      event.eventType == EventType.EVENT_TYPE_MARKER_RECORDED && event.markerRecordedEventAttributes.markerName == "SideEffect"
-    }
+  private fun sideEffectMarkers(harness: LoopRunHarness, workflowId: String): Int = harness.history(workflowId = workflowId).eventsList.count { event ->
+    event.eventType == EventType.EVENT_TYPE_MARKER_RECORDED && event.markerRecordedEventAttributes.markerName == "SideEffect"
+  }
 
   private val alwaysTrueAtTheHighestLimit = mapOf("maxIterations" to 10_000, "onLimit" to "stop-with-warning")
 
@@ -406,7 +406,7 @@ class ContinuumWorkflowLoopTest {
   fun `an empty loop runs no iteration and ends with a warning at once, even with the highest limit`() {
     val workflow = LoopFixtures.withLoopProperties(
       workflow = LoopWorkflowBuilder().source(id = "seed").loop(id = "L").build(),
-      loopProperties = alwaysTrueAtTheHighestLimit
+      loopProperties = alwaysTrueAtTheHighestLimit,
     )
     val evaluator = ScriptedLoopConditionEvaluator(decide = { _, _ -> LoopConditionOutcome.True })
     LoopRunHarness(evaluator = evaluator).use { harness ->
@@ -420,7 +420,7 @@ class ContinuumWorkflowLoopTest {
       assertEquals(
         expected = 1,
         actual = sideEffectMarkers(harness = harness, workflowId = result.workflowId),
-        message = "the start verdict is recorded"
+        message = "the start verdict is recorded",
       )
       assertEquals("FINISHED", harness.events.last().data.status)
     }
@@ -430,7 +430,7 @@ class ContinuumWorkflowLoopTest {
   fun `a loop holding only an empty loop, both at the highest limit, ends at once without checking a condition`() {
     val workflow = LoopFixtures.withLoopProperties(
       workflow = LoopWorkflowBuilder().source(id = "seed").loop(id = "O").loop(id = "I", parent = "O").build(),
-      loopProperties = alwaysTrueAtTheHighestLimit
+      loopProperties = alwaysTrueAtTheHighestLimit,
     )
     LoopRunHarness(evaluator = ScriptedLoopConditionEvaluator(decide = { _, _ -> LoopConditionOutcome.True })).use { harness ->
       val result = harness.run(workflow = workflow)
@@ -441,7 +441,7 @@ class ContinuumWorkflowLoopTest {
       assertEquals(
         expected = 1,
         actual = sideEffectMarkers(harness = harness, workflowId = result.workflowId),
-        message = "the outer start verdict is recorded once"
+        message = "the outer start verdict is recorded once",
       )
     }
   }
@@ -458,10 +458,10 @@ class ContinuumWorkflowLoopTest {
           .edge(from = "seed", to = "a")
           .build(),
         loopProperties = mapOf("maxIterations" to 6, "onLimit" to "stop-with-warning"),
-        loopId = "O"
+        loopId = "O",
       ),
       loopProperties = alwaysTrueAtTheHighestLimit,
-      loopId = "I"
+      loopId = "I",
     )
     LoopRunHarness(evaluator = ScriptedLoopConditionEvaluator(decide = { _, _ -> LoopConditionOutcome.True })).use { harness ->
       val result = harness.run(workflow = workflow)
@@ -473,7 +473,7 @@ class ContinuumWorkflowLoopTest {
       assertEquals(
         expected = 8,
         actual = sideEffectMarkers(harness = harness, workflowId = result.workflowId),
-        message = "the two start verdicts are recorded once, with one marker per outer condition check"
+        message = "the two start verdicts are recorded once, with one marker per outer condition check",
       )
     }
   }
@@ -487,7 +487,7 @@ class ContinuumWorkflowLoopTest {
         .step(id = "after")
         .edge(from = "unfed", to = "after")
         .build(),
-      loopProperties = alwaysTrueAtTheHighestLimit
+      loopProperties = alwaysTrueAtTheHighestLimit,
     )
     val evaluator = ScriptedLoopConditionEvaluator(decide = { _, _ -> LoopConditionOutcome.True })
     LoopRunHarness(evaluator = evaluator).use { harness ->
@@ -504,7 +504,7 @@ class ContinuumWorkflowLoopTest {
       assertEquals(
         expected = 1,
         actual = sideEffectMarkers(harness = harness, workflowId = result.workflowId),
-        message = "the start verdict is recorded"
+        message = "the start verdict is recorded",
       )
     }
   }
@@ -512,7 +512,7 @@ class ContinuumWorkflowLoopTest {
   @Test
   fun `a non-boolean result fails the loop under fail and names the type, a preview and the iteration`() {
     val evaluator = ScriptedLoopConditionEvaluator(
-      scriptedOutcomes = listOf(LoopConditionOutcome.True, LoopConditionOutcome.NonBoolean(typeName = "string", preview = "\"yes\""))
+      scriptedOutcomes = listOf(LoopConditionOutcome.True, LoopConditionOutcome.NonBoolean(typeName = "string", preview = "\"yes\"")),
     )
     LoopRunHarness(evaluator = evaluator).use { harness ->
       val result = harness.run(workflow = LoopFixtures.pagingWorkflow())
@@ -521,7 +521,7 @@ class ContinuumWorkflowLoopTest {
       assertEquals(NodeStatus.FAILED, harness.lastPublished(nodeId = "L").data.status)
       assertEquals(
         "Loop 'L': the condition returned a string (\"yes\") in iteration 2, not true or false.",
-        harness.lastError(nodeId = "L")
+        harness.lastError(nodeId = "L"),
       )
     }
   }
@@ -529,7 +529,7 @@ class ContinuumWorkflowLoopTest {
   @Test
   fun `a non-boolean result under treat-as-false ends the loop with a warning and the node after it runs`() {
     val evaluator = ScriptedLoopConditionEvaluator(
-      scriptedOutcomes = listOf(LoopConditionOutcome.True, LoopConditionOutcome.NonBoolean(typeName = "string", preview = "\"yes\""))
+      scriptedOutcomes = listOf(LoopConditionOutcome.True, LoopConditionOutcome.NonBoolean(typeName = "string", preview = "\"yes\"")),
     )
     LoopRunHarness(evaluator = evaluator).use { harness ->
       harness.fakeNodeActivity.flowVariablesByInvocation["fetch"] = listOf(mapOf("page" to 1), mapOf("page" to 2))
@@ -550,7 +550,7 @@ class ContinuumWorkflowLoopTest {
     val evaluator = ScriptedLoopConditionEvaluator(scriptedOutcomes = listOf(LoopConditionOutcome.NonBoolean(typeName = "int", preview = "3")))
     LoopRunHarness(evaluator = evaluator).use { harness ->
       val result = harness.run(
-        workflow = LoopFixtures.pagingWorkflow(loopProperties = mapOf("check" to "before", "onNonBooleanResult" to "treat-as-false"))
+        workflow = LoopFixtures.pagingWorkflow(loopProperties = mapOf("check" to "before", "onNonBooleanResult" to "treat-as-false")),
       )
 
       assertTrue(result.succeeded, "run failed: ${result.failure}")
@@ -569,9 +569,9 @@ class ContinuumWorkflowLoopTest {
           code = LoopConditionIssueCode.MISSING_VARIABLE,
           message = "reads a flow variable that is not set: 'hasMore' (column 1)",
           variableName = "hasMore",
-          column = 1
-        )
-      )
+          column = 1,
+        ),
+      ),
     )
     LoopRunHarness(evaluator = evaluator).use { harness ->
       val result = harness.run(workflow = LoopFixtures.pagingWorkflow())
@@ -579,7 +579,7 @@ class ContinuumWorkflowLoopTest {
       assertTrue(!result.succeeded)
       assertEquals(
         "Loop 'L': flow variable 'hasMore' is not set when the condition is checked in iteration 3 (column 1).",
-        harness.lastError(nodeId = "L")
+        harness.lastError(nodeId = "L"),
       )
     }
   }
@@ -614,7 +614,7 @@ class ContinuumWorkflowLoopTest {
       assertEquals(
         expected = 4,
         actual = markers,
-        message = "one start verdict plus one marker per condition check"
+        message = "one start verdict plus one marker per condition check",
       )
     }
   }
@@ -631,7 +631,7 @@ class ContinuumWorkflowLoopTest {
       LoopRunHarness(evaluator = ScriptedLoopConditionEvaluator(decide = { _, _ -> LoopConditionOutcome.True })).use { harness ->
         // When the second prospective iteration exceeds the history budget.
         val result = harness.run(
-          workflow = LoopFixtures.pagingWorkflow(loopProperties = mapOf("onLimit" to "stop-with-warning", "maxIterations" to 50))
+          workflow = LoopFixtures.pagingWorkflow(loopProperties = mapOf("onLimit" to "stop-with-warning", "maxIterations" to 50)),
         )
 
         // Then the terminal count remains at one instead of including the rejected second iteration.
@@ -655,7 +655,7 @@ class ContinuumWorkflowLoopTest {
     listOf(
       mapOf("condition" to "now() > 1") to "does not type-check",
       mapOf("onNonBooleanResult" to "maybe") to "onNonBooleanResult 'maybe'",
-      mapOf("maxIterations" to 0) to "maxIterations must be a whole number"
+      mapOf("maxIterations" to 0) to "maxIterations must be a whole number",
     ).forEach { (properties, expectedReason) ->
       LoopRunHarness(evaluator = ScriptedLoopConditionEvaluator()).use { harness ->
         // When the orchestration service performs its own loop-start validation.

@@ -6,11 +6,11 @@ import org.junit.jupiter.api.Assertions.assertNotEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.projectcontinuum.core.credentials.config.H2JdbcConfig
-import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.beans.factory.annotation.Qualifier
 import org.springframework.boot.test.context.SpringBootTest
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc
 import org.springframework.context.annotation.Import
+import org.springframework.test.context.TestConstructor
 import org.springframework.test.web.servlet.MockMvc
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
@@ -38,12 +38,16 @@ import java.io.File
     "spring.sql.init.schema-locations=classpath:schema-h2.sql",
     "continuum.core.credentials.encryption.master-key=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
     // Relative: the committed spec works against any host, directly or behind a proxy prefix.
-    "continuum.core.api-docs.server-url=/"
-  ]
+    "continuum.core.api-docs.server-url=/",
+  ],
 )
 @Import(H2JdbcConfig::class)
 @AutoConfigureMockMvc
-class OpenApiSpecTest {
+@TestConstructor(autowireMode = TestConstructor.AutowireMode.ALL)
+class OpenApiSpecTest(
+  private val mockMvc: MockMvc,
+  @param:Qualifier("requestMappingHandlerMapping") private val handlerMapping: RequestMappingHandlerMapping,
+) {
 
   companion object {
     /** `src/test/resources/application.yml` shadows the main one, so the real springdoc/server settings are imported. */
@@ -51,13 +55,6 @@ class OpenApiSpecTest {
     private const val CONTROLLER_PACKAGE = "org.projectcontinuum.core.credentials"
     private val HTTP_METHODS = setOf("get", "put", "post", "delete", "patch", "head", "options", "trace")
   }
-
-  @Autowired
-  private lateinit var mockMvc: MockMvc
-
-  @Autowired
-  @Qualifier("requestMappingHandlerMapping")
-  private lateinit var handlerMapping: RequestMappingHandlerMapping
 
   private val objectMapper = ObjectMapper()
 
@@ -72,25 +69,23 @@ class OpenApiSpecTest {
     return objectMapper.readTree(body)
   }
 
-  private fun operations(spec: JsonNode): List<Pair<String, JsonNode>> =
-    spec.path("paths").properties().flatMap { (path, pathItem) ->
-      pathItem.properties()
-        .filter { (method, _) -> method in HTTP_METHODS }
-        .map { (method, operation) -> "${method.uppercase()} $path" to operation }
-    }
+  private fun operations(spec: JsonNode): List<Pair<String, JsonNode>> = spec.path("paths").properties().flatMap { (path, pathItem) ->
+    pathItem.properties()
+      .filter { (method, _) -> method in HTTP_METHODS }
+      .map { (method, operation) -> "${method.uppercase()} $path" to operation }
+  }
 
-  private fun restControllerOperationKeys(): Set<String> =
-    handlerMapping.handlerMethods.entries
-      .filter { (_, handler) ->
-        handler.beanType.isAnnotationPresent(RestController::class.java) &&
-          handler.beanType.packageName.startsWith(CONTROLLER_PACKAGE)
-      }
-      .flatMap { (mapping, _) ->
-        val paths: Set<String> = mapping.pathPatternsCondition?.patternValues.orEmpty()
-        val methods: List<String> = mapping.methodsCondition.methods.map { requestMethod -> requestMethod.name }
-        paths.flatMap { path -> methods.map { method -> "$method $path" } }
-      }
-      .toSet()
+  private fun restControllerOperationKeys(): Set<String> = handlerMapping.handlerMethods.entries
+    .filter { (_, handler) ->
+      handler.beanType.isAnnotationPresent(RestController::class.java) &&
+        handler.beanType.packageName.startsWith(CONTROLLER_PACKAGE)
+    }
+    .flatMap { (mapping, _) ->
+      val paths: Set<String> = mapping.pathPatternsCondition?.patternValues.orEmpty()
+      val methods: List<String> = mapping.methodsCondition.methods.map { requestMethod -> requestMethod.name }
+      paths.flatMap { path -> methods.map { method -> "$method $path" } }
+    }
+    .toSet()
 
   @Test
   fun `every request mapping is documented`() {
@@ -190,7 +185,7 @@ class OpenApiSpecTest {
       committedSpecFile.readText(),
       generated,
       "The API changed but ${committedSpecFile.name} was not regenerated. Run " +
-        "./gradlew :continuum-credentials-server:test --tests '*OpenApiSpecTest*' -PupdateOpenApiSpec and review the diff."
+        "./gradlew :continuum-credentials-server:test --tests '*OpenApiSpecTest*' -PupdateOpenApiSpec and review the diff.",
     )
   }
 }

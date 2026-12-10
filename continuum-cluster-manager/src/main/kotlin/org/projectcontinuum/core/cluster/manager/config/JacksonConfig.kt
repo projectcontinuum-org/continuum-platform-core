@@ -17,9 +17,7 @@ import tools.jackson.module.kotlin.KotlinModule
 class JacksonConfig {
 
   @Bean
-  fun kotlinModule(): KotlinModule {
-    return KotlinModule.Builder()
-      .enable(KotlinFeature.NullIsSameAsDefault)
-      .build()
-  }
+  fun kotlinModule(): KotlinModule = KotlinModule.Builder()
+    .enable(KotlinFeature.NullIsSameAsDefault)
+    .build()
 }

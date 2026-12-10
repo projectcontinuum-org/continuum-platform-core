@@ -50,7 +50,7 @@ class WorkflowRunRepositoryPostgresTest {
           created_at TIMESTAMPTZ NOT NULL,
           updated_at TIMESTAMPTZ NOT NULL
         )
-      """.trimIndent()
+      """.trimIndent(),
     )
   }
 
@@ -135,7 +135,7 @@ class WorkflowRunRepositoryPostgresTest {
     val runIdColumns = jdbc.queryForObject(
       "SELECT COUNT(*) FROM information_schema.columns WHERE table_name = 'workflow_runs' AND column_name = 'run_id'",
       emptyMap<String, Any>(),
-      Int::class.java
+      Int::class.java,
     )
     assertEquals(expected = 0, actual = runIdColumns)
   }
@@ -145,7 +145,7 @@ class WorkflowRunRepositoryPostgresTest {
     status: String,
     progress: Int,
     data: String,
-    updatedAt: Instant
+    updatedAt: Instant,
   ): Int = jdbc.update(
     upsertSql,
     mapOf(
@@ -157,8 +157,8 @@ class WorkflowRunRepositoryPostgresTest {
       "progressPercentage" to progress,
       "status" to status,
       "data" to """{"snapshot":"$data"}""",
-      "updatedAt" to Timestamp.from(updatedAt)
-    )
+      "updatedAt" to Timestamp.from(updatedAt),
+    ),
   )
 
   /** Asserts the stored row of the test workflow. */
@@ -169,7 +169,7 @@ class WorkflowRunRepositoryPostgresTest {
         FROM workflow_runs
         WHERE workflow_id = :workflowId
       """.trimIndent(),
-      mapOf("workflowId" to "workflow-1", "expectedUpdatedAt" to Timestamp.from(updatedAt))
+      mapOf("workflowId" to "workflow-1", "expectedUpdatedAt" to Timestamp.from(updatedAt)),
     )
     assertEquals(expected = status, actual = row["status"])
     assertEquals(expected = progress, actual = row["progress_percentage"])
@@ -188,7 +188,7 @@ class WorkflowRunRepositoryPostgresTest {
     Int::class.javaPrimitiveType,
     String::class.java,
     String::class.java,
-    Instant::class.java
+    Instant::class.java,
   ).getAnnotation(Query::class.java).value
 
   companion object {

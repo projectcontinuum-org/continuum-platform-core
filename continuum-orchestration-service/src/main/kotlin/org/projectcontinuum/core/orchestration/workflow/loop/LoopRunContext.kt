@@ -14,7 +14,7 @@ class LoopRunContext(
   val topology: LoopTopology,
   val nodeToOutputsMap: MutableMap<String, Map<String, PortData>>,
   val nodeErrorsMap: MutableMap<String, Map<String, PortData>>,
-  val setNodeStatus: (node: ContinuumWorkflowModel.Node, status: ContinuumWorkflowModel.NodeStatus) -> Unit
+  val setNodeStatus: (node: ContinuumWorkflowModel.Node, status: ContinuumWorkflowModel.NodeStatus) -> Unit,
 ) {
   private val nodesById: Map<String, ContinuumWorkflowModel.Node> = workflow.nodes.associateBy { node -> node.id }
 

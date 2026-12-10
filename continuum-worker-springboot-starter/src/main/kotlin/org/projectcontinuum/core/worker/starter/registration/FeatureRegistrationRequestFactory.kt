@@ -21,9 +21,8 @@ object FeatureRegistrationRequestFactory {
     workerId: String,
     taskQueue: String,
     ttlSeconds: Int,
-    now: Instant
-  ): FeatureRegistrationRequest =
-    // Copy the node's data and this announcement's identity/timing into the Avro message. The ttlSeconds field is
+    now: Instant,
+  ): FeatureRegistrationRequest = // Copy the node's data and this announcement's identity/timing into the Avro message. The ttlSeconds field is
     // what lets the registry expire the node when announcements stop; extensions are reserved and always empty.
     FeatureRegistrationRequest.newBuilder()
       .setNodeId(snapshot.nodeId)

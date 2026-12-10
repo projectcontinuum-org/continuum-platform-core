@@ -1,6 +1,8 @@
 package org.projectcontinuum.core.commons.node
 
-import org.junit.jupiter.api.Assertions.*
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
 import org.junit.jupiter.api.condition.EnabledOnOs
@@ -20,7 +22,7 @@ class KnimeNodeModelTest {
 
   private class TestKnimeNode(
     override val knimeExecutablePath: String,
-    root: Path
+    root: Path,
   ) : KnimeNodeModel() {
     override val knimeWorkspacesRoot: String = root.resolve("workspaces").toString()
     override val knimeWorkflowRootDir: String = root.resolve("workflows").toString()
@@ -32,7 +34,7 @@ class KnimeNodeModelTest {
     override val metadata = ContinuumWorkflowModel.NodeData(
       description = "test",
       title = "Test",
-      nodeModel = "TestKnimeNode"
+      nodeModel = "TestKnimeNode",
     )
 
     override fun getProcessingNodeSettingsTemplate(): String = ""

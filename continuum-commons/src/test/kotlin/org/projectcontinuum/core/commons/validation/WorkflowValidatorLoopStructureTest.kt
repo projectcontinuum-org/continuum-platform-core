@@ -8,6 +8,7 @@ import org.projectcontinuum.core.commons.model.LoopNode
 import org.projectcontinuum.core.commons.node.builtin.LoopNodeDescriptor
 
 /** Loop structure rules, loop property checks and the collapsed-graph cycle check of [WorkflowValidator]. */
+@Suppress("LargeClass")
 class WorkflowValidatorLoopStructureTest {
 
   private val table = ContinuumWorkflowModel.NodePort(name = "table", contentType = "application/x-parquet")
@@ -17,14 +18,14 @@ class WorkflowValidatorLoopStructureTest {
     title = "Step",
     nodeModel = STEP,
     inputs = mapOf("in" to table),
-    outputs = mapOf("out" to table)
+    outputs = mapOf("out" to table),
   )
 
   private val source = ContinuumWorkflowModel.NodeData(
     description = "",
     title = "Source",
     nodeModel = SOURCE,
-    outputs = mapOf("out" to table)
+    outputs = mapOf("out" to table),
   )
 
   private val validator = WorkflowValidator { nodeModel ->
@@ -41,22 +42,17 @@ class WorkflowValidatorLoopStructureTest {
     const val SOURCE = "org.test.Source"
   }
 
-  private fun loop(key: String, parent: String? = null, properties: Map<String, Any?> = LoopNodeDescriptor.defaultProperties) =
-    GraphNode(key = key, nodeId = LoopNode.NODE_MODEL, properties = properties, type = LoopNode.NODE_TYPE, parent = parent)
+  private fun loop(key: String, parent: String? = null, properties: Map<String, Any?> = LoopNodeDescriptor.defaultProperties) = GraphNode(key = key, nodeId = LoopNode.NODE_MODEL, properties = properties, type = LoopNode.NODE_TYPE, parent = parent)
 
-  private fun step(key: String, parent: String? = null, type: String? = "BaseNode") =
-    GraphNode(key = key, nodeId = STEP, properties = emptyMap(), type = type, parent = parent)
+  private fun step(key: String, parent: String? = null, type: String? = "BaseNode") = GraphNode(key = key, nodeId = STEP, properties = emptyMap(), type = type, parent = parent)
 
-  private fun source(key: String, parent: String? = null) =
-    GraphNode(key = key, nodeId = SOURCE, properties = emptyMap(), type = "BaseNode", parent = parent)
+  private fun source(key: String, parent: String? = null) = GraphNode(key = key, nodeId = SOURCE, properties = emptyMap(), type = "BaseNode", parent = parent)
 
   private fun edge(from: String, to: String) = GraphEdge(from = from, fromPort = "out", to = to, toPort = "in")
 
-  private fun validate(nodes: List<GraphNode>, edges: List<GraphEdge>, mode: ValidationMode = ValidationMode.RUN) =
-    validator.validate(nodes = nodes, edges = edges, mode = mode)
+  private fun validate(nodes: List<GraphNode>, edges: List<GraphEdge>, mode: ValidationMode = ValidationMode.RUN) = validator.validate(nodes = nodes, edges = edges, mode = mode)
 
-  private fun assertValid(result: WorkflowValidationResult) =
-    assertTrue(result.valid, "expected valid, errors: ${result.errors.map { issue -> issue.message }}")
+  private fun assertValid(result: WorkflowValidationResult) = assertTrue(result.valid, "expected valid, errors: ${result.errors.map { issue -> issue.message }}")
 
   private fun assertSingleError(result: WorkflowValidationResult): WorkflowIssue {
     assertEquals(1, result.errors.size, "expected one error: ${result.errors.map { issue -> issue.message }}")
@@ -70,13 +66,13 @@ class WorkflowValidatorLoopStructureTest {
     step(key = "fetch", parent = "L"),
     step(key = "parse", parent = "L"),
     step(key = "append", parent = "L"),
-    step(key = "write")
+    step(key = "write"),
   )
   private val exampleEdges = listOf(
     edge(from = "seed", to = "fetch"),
     edge(from = "fetch", to = "parse"),
     edge(from = "parse", to = "append"),
-    edge(from = "append", to = "write")
+    edge(from = "append", to = "write"),
   )
 
   @Test
@@ -97,7 +93,7 @@ class WorkflowValidatorLoopStructureTest {
       step(key = "a", parent = "outer"),
       loop(key = "inner", parent = "outer"),
       step(key = "b", parent = "inner"),
-      step(key = "c", parent = "inner")
+      step(key = "c", parent = "inner"),
     )
     val edges = listOf(edge(from = "seed", to = "a"), edge(from = "a", to = "b"), edge(from = "b", to = "c"))
 
@@ -128,7 +124,7 @@ class WorkflowValidatorLoopStructureTest {
     assertEquals(
       "Node 'x': its parent 'missing' is not a node of this workflow. Set parent to the key of the loop the node is " +
         "inside, or remove it.",
-      error.message
+      error.message,
     )
     assertEquals("x", error.node)
   }
@@ -141,7 +137,7 @@ class WorkflowValidatorLoopStructureTest {
 
     assertEquals(
       "Node 'x': its parent 's' is not a loop. Only a loop (nodeId 'org.projectcontinuum.core.builtin.Loop') can contain nodes.",
-      error.message
+      error.message,
     )
   }
 
@@ -152,7 +148,7 @@ class WorkflowValidatorLoopStructureTest {
     assertEquals(
       "Node 'x': type 'Loop' is only for the built-in loop (nodeId 'org.projectcontinuum.core.builtin.Loop'), but this " +
         "node has nodeId 'org.test.Step'. Use type 'BaseNode' for registered nodes.",
-      error.message
+      error.message,
     )
     assertEquals("x", error.node)
   }
@@ -166,7 +162,7 @@ class WorkflowValidatorLoopStructureTest {
 
     assertEquals(
       "Node 'L': the built-in loop (nodeId 'org.projectcontinuum.core.builtin.Loop') needs type 'Loop', not 'BaseNode'.",
-      error.message
+      error.message,
     )
   }
 
@@ -188,9 +184,9 @@ class WorkflowValidatorLoopStructureTest {
     assertEquals(
       listOf(
         "Edge s.out -> L.in: 'L' is a loop. A loop has no ports; connect the nodes inside it instead.",
-        "Edge L.out -> after.in: 'L' is a loop. A loop has no ports; connect the nodes inside it instead."
+        "Edge L.out -> after.in: 'L' is a loop. A loop has no ports; connect the nodes inside it instead.",
       ),
-      result.errors.map { issue -> issue.message }
+      result.errors.map { issue -> issue.message },
     )
     assertEquals(listOf("s.out -> L.in", "L.out -> after.in"), result.errors.map { issue -> issue.edge })
   }
@@ -205,7 +201,7 @@ class WorkflowValidatorLoopStructureTest {
     assertEquals(
       "The edges leave loop 'L' and come back into it through 'Y'. A node outside a loop cannot run between its " +
         "iterations; move 'Y' into 'L' or remove one of the edges.",
-      error.message
+      error.message,
     )
     assertEquals("L", error.node)
   }
@@ -226,7 +222,7 @@ class WorkflowValidatorLoopStructureTest {
       loop(key = "inner", parent = "outer"),
       step(key = "i1", parent = "inner"),
       step(key = "middle", parent = "outer"),
-      step(key = "i2", parent = "inner")
+      step(key = "i2", parent = "inner"),
     )
     val edges = listOf(edge(from = "seed", to = "i1"), edge(from = "i1", to = "middle"), edge(from = "middle", to = "i2"))
 
@@ -262,7 +258,7 @@ class WorkflowValidatorLoopStructureTest {
       "onLimit" to "ignore",
       "check" to "during",
       "condition" to "",
-      "condition" to "x".repeat(2049)
+      "condition" to "x".repeat(2049),
     )
     ValidationMode.entries.forEach { mode ->
       badValues.forEach { (property, value) ->
@@ -287,14 +283,14 @@ class WorkflowValidatorLoopStructureTest {
 
     assertEquals(
       listOf("Edge a.out -> missing.in: target node key 'missing' does not exist. Node keys: s, a, lonely."),
-      result.errors.map { issue -> issue.message }
+      result.errors.map { issue -> issue.message },
     )
     assertEquals(
       listOf(
         "Node 'lonely' is not connected to any other node.",
-        "Node 'lonely': input port 'in' has no incoming edge. The node is skipped at run time, so nodes that depend on it do not run."
+        "Node 'lonely': input port 'in' has no incoming edge. The node is skipped at run time, so nodes that depend on it do not run.",
       ),
-      result.warnings.map { issue -> issue.message }
+      result.warnings.map { issue -> issue.message },
     )
   }
 

@@ -7,9 +7,9 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Nested
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
-import org.projectcontinuum.core.commons.exception.PropertiesValidationException
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.ValueSource
+import org.projectcontinuum.core.commons.exception.PropertiesValidationException
 import org.projectcontinuum.core.commons.utils.ValidationHelper.SchemaViolation
 
 /**
@@ -25,8 +25,7 @@ class ValidationHelperRealSchemasTest {
 
   private fun schema(json: String): Map<String, Any> = mapper.readValue(json, object : TypeReference<Map<String, Any>>() {})
 
-  private fun violations(properties: Map<String, Any?>, schema: Map<String, Any>): List<SchemaViolation> =
-    ValidationHelper.findSchemaViolations(properties, schema)
+  private fun violations(properties: Map<String, Any?>, schema: Map<String, Any>): List<SchemaViolation> = ValidationHelper.findSchemaViolations(properties, schema)
 
   private fun assertValid(properties: Map<String, Any?>, schema: Map<String, Any>) {
     val found = violations(properties, schema)
@@ -58,7 +57,7 @@ class ValidationHelperRealSchemasTest {
         },
         "required": ["method", "url"]
       }
-      """
+      """,
     )
 
     /** `FingerprintNodeModel` (cheminformatics): enum next to a bounded integer. */
@@ -75,14 +74,14 @@ class ValidationHelperRealSchemasTest {
           "radius":  { "type": "integer", "default": 2, "minimum": 1, "maximum": 10 }
         }
       }
-      """
+      """,
     )
 
     @Test
     fun `the node's registered defaults are valid`() {
       assertValid(
         mapOf("method" to "GET", "url" to "https://api.example.com/data?id=\${row.id}", "payload" to "", "authType" to "None", "credential" to ""),
-        rest
+        rest,
       )
       assertValid(mapOf("smilesColumn" to "smiles", "fingerprintType" to "Morgan", "numBits" to 2048, "radius" to 2), fingerprint)
     }
@@ -119,7 +118,9 @@ class ValidationHelperRealSchemasTest {
       assertViolations(
         mapOf("fingerprintType" to "ECFP4", "numBits" to 32, "radius" to 11),
         fingerprint,
-        "enum" to "/fingerprintType", "minimum" to "/numBits", "maximum" to "/radius"
+        "enum" to "/fingerprintType",
+        "minimum" to "/numBits",
+        "maximum" to "/radius",
       )
     }
 
@@ -141,7 +142,7 @@ class ValidationHelperRealSchemasTest {
         },
         "required": ["smilesColumn", "descriptors"]
       }
-      """
+      """,
     )
 
     @Test
@@ -150,7 +151,8 @@ class ValidationHelperRealSchemasTest {
       assertViolations(
         mapOf("smilesColumn" to "smiles", "descriptors" to listOf("AMW", "LogP", "TPSA", "MolWt")),
         descriptors,
-        "enum" to "/descriptors/1", "enum" to "/descriptors/3"
+        "enum" to "/descriptors/1",
+        "enum" to "/descriptors/3",
       )
     }
 
@@ -203,11 +205,10 @@ class ValidationHelperRealSchemasTest {
         },
         "required": ["workflowLocation", "executionUploadUrl"]
       }
-      """
+      """,
     )
 
-    private fun props(vararg extra: Pair<String, Any?>) =
-      mapOf<String, Any?>("workflowLocation" to "s3://bucket/wf.knwf", "executionUploadUrl" to "https://x/upload") + extra
+    private fun props(vararg extra: Pair<String, Any?>) = mapOf<String, Any?>("workflowLocation" to "s3://bucket/wf.knwf", "executionUploadUrl" to "https://x/upload") + extra
 
     @Test
     fun `the node's registered defaults are valid`() {
@@ -219,9 +220,9 @@ class ValidationHelperRealSchemasTest {
       assertValid(
         props(
           "workflowVariables" to listOf(mapOf("name" to "threshold", "value" to "0.5", "type" to "double")),
-          "workflowCredentials" to listOf(mapOf("name" to "db", "credential" to "prod-db"))
+          "workflowCredentials" to listOf(mapOf("name" to "db", "credential" to "prod-db")),
         ),
-        knime
+        knime,
       )
     }
 
@@ -240,7 +241,7 @@ class ValidationHelperRealSchemasTest {
       assertViolations(
         props("workflowVariables" to listOf(mapOf("name" to "a", "value" to "1", "type" to "integer"))),
         knime,
-        "enum" to "/workflowVariables/0/type"
+        "enum" to "/workflowVariables/0/type",
       )
     }
 
@@ -249,7 +250,7 @@ class ValidationHelperRealSchemasTest {
       assertViolations(
         props("workflowVariables" to listOf(mapOf("name" to "a", "value" to 1, "type" to "int"))),
         knime,
-        "type" to "/workflowVariables/0/value"
+        "type" to "/workflowVariables/0/value",
       )
     }
 
@@ -264,12 +265,12 @@ class ValidationHelperRealSchemasTest {
         props(
           "timeoutSeconds" to 5,
           "workflowVariables" to listOf(mapOf("name" to "a", "value" to "1", "type" to "float")),
-          "workflowCredentials" to listOf(mapOf("name" to "db"))
+          "workflowCredentials" to listOf(mapOf("name" to "db")),
         ),
         knime,
         "minimum" to "/timeoutSeconds",
         "enum" to "/workflowVariables/0/type",
-        "required" to "/workflowCredentials/0"
+        "required" to "/workflowCredentials/0",
       )
     }
 
@@ -310,14 +311,14 @@ class ValidationHelperRealSchemasTest {
         },
         "required": ["backend"]
       }
-      """
+      """,
     )
 
     private fun exclusiveMinimum(dialect: String?, value: Any) = schema(
       """
       { ${dialect?.let { "\"\$schema\": \"$it\"," } ?: ""}
         "type": "object", "properties": { "n": { "type": "number", "minimum": 0, "exclusiveMinimum": ${mapper.writeValueAsString(value)} } } }
-      """
+      """,
     )
 
     private val draft7Ids = listOf(null, "http://json-schema.org/draft-07/schema#", "http://json-schema.org/draft-07/schema")
@@ -366,8 +367,8 @@ class ValidationHelperRealSchemasTest {
         "https://json-schema.org/draft-07/schema#",
         "http://json-schema.org/draft-06/schema#",
         "https://json-schema.org/draft/2019-09/schema",
-        "https://json-schema.org/draft/2020-12/schema"
-      ]
+        "https://json-schema.org/draft/2020-12/schema",
+      ],
     )
     fun `other ids the backend knows also treat oneOf-const as an enum`(dialect: String) {
       // Backend only: the workbench's Ajv (draft-07 build) knows only the http:// draft-07 id and cannot compile
@@ -382,8 +383,8 @@ class ValidationHelperRealSchemasTest {
       strings = [
         "http://json-schema.org/draft-03/schema#",
         "https://example.com/my-dialect",
-        "not a uri"
-      ]
+        "not a uri",
+      ],
     )
     fun `an unknown $schema is an invalid schema, not a crash and not a silent pass`(dialect: String) {
       // Remote fetching is off, so nothing is downloaded. Ajv also refuses these.

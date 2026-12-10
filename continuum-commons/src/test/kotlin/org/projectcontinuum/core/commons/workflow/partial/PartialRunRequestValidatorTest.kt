@@ -10,6 +10,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 /** Request rules of [PartialRunRequestValidator]; pure, no Temporal involved. */
+@Suppress("LargeClass")
 class PartialRunRequestValidatorTest {
 
   private val validator = PartialRunRequestValidator()
@@ -26,27 +27,25 @@ class PartialRunRequestValidatorTest {
     .edge(from = "A", to = "m1").edge(from = "m1", to = "m2").edge(from = "m2", to = "Z")
     .build()
 
-  private fun validate(model: ContinuumWorkflowModel, cached: Set<String>, target: String): List<String> =
-    validate(
-      model = model,
-      outputs = cached.associateWith { nodeId -> mapOf("out" to output(nodeId = nodeId)) },
-      target = target
-    )
+  private fun validate(model: ContinuumWorkflowModel, cached: Set<String>, target: String): List<String> = validate(
+    model = model,
+    outputs = cached.associateWith { nodeId -> mapOf("out" to output(nodeId = nodeId)) },
+    target = target,
+  )
 
   /** Validates a concrete output map. */
   private fun validate(
     model: ContinuumWorkflowModel,
     outputs: Map<String, Map<String, PortData>>,
-    target: String
-  ): List<String> =
-    validator.validate(workflow = model, nodeToOutputsMap = outputs, targetNodeId = target)
+    target: String,
+  ): List<String> = validator.validate(workflow = model, nodeToOutputsMap = outputs, targetNodeId = target)
 
   /** A successful cached table output for [nodeId]. */
   private fun output(nodeId: String): PortData = PortData(
     status = PortDataStatus.SUCCESS,
     contentType = "application/parquet",
     tableSpec = emptyList(),
-    data = "{remote}source/$nodeId/folder/output.out.parquet"
+    data = "{remote}source/$nodeId/folder/output.out.parquet",
   )
 
   @Test
@@ -77,7 +76,7 @@ class PartialRunRequestValidatorTest {
     val violations = validate(
       model = chain(),
       outputs = mapOf("A" to mapOf("unconnected" to output(nodeId = "A"))),
-      target = "B"
+      target = "B",
     )
 
     assertEquals(expected = emptyList(), actual = violations)
@@ -97,7 +96,7 @@ class PartialRunRequestValidatorTest {
 
     assertEquals(
       expected = listOf("Cached output(s) for [ghost] do not belong to a node of the workflow"),
-      actual = violations
+      actual = violations,
     )
   }
 
@@ -120,7 +119,7 @@ class PartialRunRequestValidatorTest {
     // Then the downstream output is named
     assertContains(
       iterable = violations,
-      element = "Target 'C' cannot run: node(s) [D] downstream of it already have outputs"
+      element = "Target 'C' cannot run: node(s) [D] downstream of it already have outputs",
     )
   }
 
@@ -130,7 +129,7 @@ class PartialRunRequestValidatorTest {
 
     assertContains(
       iterable = violations,
-      element = "Target 'B' cannot run: node(s) [C, D] downstream of it already have outputs"
+      element = "Target 'B' cannot run: node(s) [C, D] downstream of it already have outputs",
     )
   }
 
@@ -170,7 +169,7 @@ class PartialRunRequestValidatorTest {
   fun `a required loop with cached outputs is not a violation`() {
     assertEquals(
       expected = emptyList(),
-      actual = validate(model = loopWorkflow(), cached = setOf("A", "m1", "m2"), target = "Z")
+      actual = validate(model = loopWorkflow(), cached = setOf("A", "m1", "m2"), target = "Z"),
     )
   }
 
@@ -186,7 +185,7 @@ class PartialRunRequestValidatorTest {
 
     assertContains(
       iterable = violations,
-      element = "Target 'B' cannot run: node(s) [m1] downstream of it already have outputs"
+      element = "Target 'B' cannot run: node(s) [m1] downstream of it already have outputs",
     )
   }
 
@@ -208,7 +207,7 @@ class PartialRunRequestValidatorTest {
     // Then C is rejected, naming the missing provider B
     assertEquals(
       expected = listOf("Cached output of node 'C' cannot be reused: its upstream node(s) [B] have no reusable cached result"),
-      actual = violations
+      actual = violations,
     )
   }
 
@@ -223,13 +222,13 @@ class PartialRunRequestValidatorTest {
     val violations = validate(
       model = chain(),
       outputs = mapOf("A" to mapOf("out" to failed), "B" to mapOf("out" to output(nodeId = "B"))),
-      target = "C"
+      target = "C",
     )
 
     // The malformed ancestor entry is reported as well as the node that depended on it
     assertContains(
       iterable = violations,
-      element = "Cached output of node 'B' cannot be reused: its upstream node(s) [A] have no reusable cached result"
+      element = "Cached output of node 'B' cannot be reused: its upstream node(s) [A] have no reusable cached result",
     )
   }
 
@@ -239,14 +238,14 @@ class PartialRunRequestValidatorTest {
       model = chain(),
       outputs = mapOf(
         "A" to mapOf("unconnected" to output(nodeId = "A")),
-        "B" to mapOf("out" to output(nodeId = "B"))
+        "B" to mapOf("out" to output(nodeId = "B")),
       ),
-      target = "C"
+      target = "C",
     )
 
     assertEquals(
       expected = listOf("Cached output of node 'B' cannot be reused: its upstream node(s) [A] have no reusable cached result"),
-      actual = violations
+      actual = violations,
     )
   }
 
@@ -268,7 +267,7 @@ class PartialRunRequestValidatorTest {
 
     assertEquals(
       expected = listOf("Cached output of node 'Y' cannot be reused: its upstream node(s) [X] have no reusable cached result"),
-      actual = violations
+      actual = violations,
     )
   }
 
@@ -278,7 +277,7 @@ class PartialRunRequestValidatorTest {
 
     assertEquals(
       expected = listOf("Cached output of node 'm2' cannot be reused: its upstream node(s) [A] have no reusable cached result"),
-      actual = violations
+      actual = violations,
     )
   }
 
@@ -286,7 +285,7 @@ class PartialRunRequestValidatorTest {
   fun `a cached loop member with the cached ancestors of the loop is accepted`() {
     assertEquals(
       expected = emptyList(),
-      actual = validate(model = loopWorkflow(), cached = setOf("A", "m2"), target = "Z")
+      actual = validate(model = loopWorkflow(), cached = setOf("A", "m2"), target = "Z"),
     )
   }
 
@@ -297,7 +296,7 @@ class PartialRunRequestValidatorTest {
 
     assertEquals(
       expected = listOf("Target 'C' cannot run: node(s) [D] downstream of it already have outputs"),
-      actual = violations
+      actual = violations,
     )
   }
 
@@ -317,7 +316,7 @@ class PartialRunRequestValidatorTest {
     // reused (this test does not depend on the required-loop exemption; the serial-loop tests below do)
     assertEquals(
       expected = listOf("Cached output of node 'N' cannot be reused: its upstream loop(s) [L] run again"),
-      actual = violations
+      actual = violations,
     )
   }
 
@@ -346,7 +345,7 @@ class PartialRunRequestValidatorTest {
           "X-R" -> edge.copy(sourceHandle = "p")
           else -> edge
         }
-      }
+      },
     )
   }
 
@@ -355,7 +354,7 @@ class PartialRunRequestValidatorTest {
     // Given X cached with only port q, C cached (reads X.q), R uncached (reads X.p), target T
     val outputs = mapOf(
       "X" to mapOf("q" to output(nodeId = "X")),
-      "C" to mapOf("out" to output(nodeId = "C"))
+      "C" to mapOf("out" to output(nodeId = "C")),
     )
 
     val violations = validate(model = portModel(), outputs = outputs, target = "T")
@@ -364,9 +363,9 @@ class PartialRunRequestValidatorTest {
     assertEquals(
       expected = listOf(
         "Cached output of node 'C' cannot be reused: its upstream node(s) [X] run again, " +
-          "because a node that has to run reads a source port of them that is not cached"
+          "because a node that has to run reads a source port of them that is not cached",
       ),
-      actual = violations
+      actual = violations,
     )
   }
 
@@ -374,7 +373,7 @@ class PartialRunRequestValidatorTest {
   fun `a cached provider that has every port a running node reads is accepted`() {
     val outputs = mapOf(
       "X" to mapOf("q" to output(nodeId = "X"), "p" to output(nodeId = "X")),
-      "C" to mapOf("out" to output(nodeId = "C"))
+      "C" to mapOf("out" to output(nodeId = "C")),
     )
 
     assertEquals(expected = emptyList(), actual = validate(model = portModel(), outputs = outputs, target = "T"))
@@ -394,7 +393,7 @@ class PartialRunRequestValidatorTest {
     // B cached without A: B was computed from an A that would run again
     assertEquals(
       expected = listOf("Cached output of node 'B' cannot be reused: its upstream node(s) [A] have no reusable cached result"),
-      actual = validate(model = diamond, cached = setOf("B"), target = "D")
+      actual = validate(model = diamond, cached = setOf("B"), target = "D"),
     )
   }
 
@@ -403,7 +402,7 @@ class PartialRunRequestValidatorTest {
     // A cached target is rejected on its own; its uncached ancestors add no second message
     assertEquals(
       expected = listOf("Target 'C' cannot run: it already has an output"),
-      actual = validate(model = chain(), cached = setOf("C"), target = "C")
+      actual = validate(model = chain(), cached = setOf("C"), target = "C"),
     )
   }
 
@@ -434,7 +433,7 @@ class PartialRunRequestValidatorTest {
           "A-m1" -> edge.copy(sourceHandle = "p")
           else -> edge
         }
-      }
+      },
     )
   }
 
@@ -443,13 +442,13 @@ class PartialRunRequestValidatorTest {
     // Given A cached with only port p, R (uncached) reading A.q, loop L { m1 } reading A.p, and Z reading m1 and R
     val outputs = mapOf(
       "A" to mapOf("p" to output(nodeId = "A")),
-      "m1" to mapOf("out" to output(nodeId = "m1"))
+      "m1" to mapOf("out" to output(nodeId = "m1")),
     )
 
     // Then A must run again for R, but m1 sits in a required loop and its output is dropped, so it is accepted
     assertEquals(
       expected = emptyList(),
-      actual = validate(model = forcedRerunModel(readerInLoop = true), outputs = outputs, target = "Z")
+      actual = validate(model = forcedRerunModel(readerInLoop = true), outputs = outputs, target = "Z"),
     )
   }
 
@@ -458,15 +457,15 @@ class PartialRunRequestValidatorTest {
     // Given the same shape with a plain node in place of the loop member
     val outputs = mapOf(
       "A" to mapOf("p" to output(nodeId = "A")),
-      "m1" to mapOf("out" to output(nodeId = "m1"))
+      "m1" to mapOf("out" to output(nodeId = "m1")),
     )
 
     assertEquals(
       expected = listOf(
         "Cached output of node 'm1' cannot be reused: its upstream node(s) [A] run again, " +
-          "because a node that has to run reads a source port of them that is not cached"
+          "because a node that has to run reads a source port of them that is not cached",
       ),
-      actual = validate(model = forcedRerunModel(readerInLoop = false), outputs = outputs, target = "Z")
+      actual = validate(model = forcedRerunModel(readerInLoop = false), outputs = outputs, target = "Z"),
     )
   }
 
@@ -477,7 +476,7 @@ class PartialRunRequestValidatorTest {
 
     assertEquals(
       expected = listOf("Cached output of node 'N' cannot be reused: its upstream node(s) [m2] have no reusable cached result"),
-      actual = violations
+      actual = violations,
     )
   }
 
@@ -492,18 +491,17 @@ class PartialRunRequestValidatorTest {
 
     assertEquals(
       expected = listOf("Cached output of node 'D' cannot be reused: its upstream node(s) [B, C] have no reusable cached result"),
-      actual = validate(model = diamond, cached = setOf("D"), target = "E")
+      actual = validate(model = diamond, cached = setOf("D"), target = "E"),
     )
     // With A and B cached, only C is still missing; B itself is fine
     assertEquals(
       expected = listOf("Cached output of node 'D' cannot be reused: its upstream node(s) [C] have no reusable cached result"),
-      actual = validate(model = diamond, cached = setOf("A", "B", "D"), target = "E")
+      actual = validate(model = diamond, cached = setOf("A", "B", "D"), target = "E"),
     )
   }
 
   /** The same model with the given edge ids read from the given source ports instead of `out`. */
-  private fun withSourceHandles(model: ContinuumWorkflowModel, handles: Map<String, String>): ContinuumWorkflowModel =
-    model.copy(edges = model.edges.map { edge -> edge.copy(sourceHandle = handles[edge.id] ?: edge.sourceHandle) })
+  private fun withSourceHandles(model: ContinuumWorkflowModel, handles: Map<String, String>): ContinuumWorkflowModel = model.copy(edges = model.edges.map { edge -> edge.copy(sourceHandle = handles[edge.id] ?: edge.sourceHandle) })
 
   @Test
   fun `providers inside one message are sorted although they were added unsorted`() {
@@ -517,7 +515,7 @@ class PartialRunRequestValidatorTest {
     // Then the message lists them sorted
     assertEquals(
       expected = listOf("Cached output of node 'D' cannot be reused: its upstream node(s) [B, C] have no reusable cached result"),
-      actual = validate(model = model, cached = setOf("D"), target = "E")
+      actual = validate(model = model, cached = setOf("D"), target = "E"),
     )
   }
 
@@ -540,9 +538,9 @@ class PartialRunRequestValidatorTest {
       expected = listOf(
         "Cached output of node 'D2' cannot be reused: its upstream node(s) [X] have no reusable cached result",
         "Cached output of node 'D1' cannot be reused: its upstream node(s) [X] have no reusable cached result",
-        "Cached output of node 'D1' cannot be reused: its upstream loop(s) [L] run again"
+        "Cached output of node 'D1' cannot be reused: its upstream loop(s) [L] run again",
       ),
-      actual = violations
+      actual = violations,
     )
   }
 
@@ -558,16 +556,16 @@ class PartialRunRequestValidatorTest {
     // When A is cached with only p and m1 is cached: R must run and needs A.q, so A runs again
     val outputs = mapOf(
       "A" to mapOf("p" to output(nodeId = "A")),
-      "m1" to mapOf("out" to output(nodeId = "m1"))
+      "m1" to mapOf("out" to output(nodeId = "m1")),
     )
 
     // Then m1 is kept (the loop does not run, so its output is not dropped) on top of an A that runs again: rejected
     assertEquals(
       expected = listOf(
         "Cached output of node 'm1' cannot be reused: its upstream node(s) [A] run again, " +
-          "because a node that has to run reads a source port of them that is not cached"
+          "because a node that has to run reads a source port of them that is not cached",
       ),
-      actual = validate(model = model, outputs = outputs, target = "Z")
+      actual = validate(model = model, outputs = outputs, target = "Z"),
     )
   }
 
@@ -588,7 +586,7 @@ class PartialRunRequestValidatorTest {
     // Then N is rejected because the loop it reads from runs again
     assertEquals(
       expected = listOf("Cached output of node 'N' cannot be reused: its upstream loop(s) [L] run again"),
-      actual = violations
+      actual = violations,
     )
   }
 
@@ -602,7 +600,7 @@ class PartialRunRequestValidatorTest {
       expected = listOf("L", "m1", "m2").map { nodeId ->
         "Cached output of node '$nodeId' cannot be reused: its upstream node(s) [A] have no reusable cached result"
       },
-      actual = violations
+      actual = violations,
     )
   }
 
@@ -622,7 +620,7 @@ class PartialRunRequestValidatorTest {
       expected = listOf("L2", "b1").map { nodeId ->
         "Cached output of node '$nodeId' cannot be reused: its upstream node(s) [a1] have no reusable cached result"
       },
-      actual = validate(model = model, cached = setOf("A", "L1", "L2", "b1"), target = "Z")
+      actual = validate(model = model, cached = setOf("A", "L1", "L2", "b1"), target = "Z"),
     )
   }
 }

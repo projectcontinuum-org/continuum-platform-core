@@ -55,7 +55,7 @@ object LoopNodeDescriptor {
     MAX_ITERATIONS_PROPERTY to DEFAULT_MAX_ITERATIONS,
     ON_LIMIT_PROPERTY to ON_LIMIT_VALUES.first(),
     ON_NON_BOOLEAN_RESULT_PROPERTY to ON_NON_BOOLEAN_RESULT_VALUES.first(),
-    CHECK_PROPERTY to CHECK_VALUES.last()
+    CHECK_PROPERTY to CHECK_VALUES.last(),
   )
 
   /** JSON Schema (draft 7, no `$schema`) of the loop properties. */
@@ -67,15 +67,15 @@ object LoopNodeDescriptor {
       MAX_ITERATIONS_PROPERTY,
       ON_LIMIT_PROPERTY,
       ON_NON_BOOLEAN_RESULT_PROPERTY,
-      CHECK_PROPERTY
+      CHECK_PROPERTY,
     ),
     "properties" to mapOf(
       CONDITION_PROPERTY to conditionSchema(),
       MAX_ITERATIONS_PROPERTY to maxIterationsSchema(),
       ON_LIMIT_PROPERTY to onLimitSchema(),
       ON_NON_BOOLEAN_RESULT_PROPERTY to onNonBooleanResultSchema(),
-      CHECK_PROPERTY to checkSchema()
-    )
+      CHECK_PROPERTY to checkSchema(),
+    ),
   )
 
   /** JSONForms UI schema: the condition first (query renderer), then the limit, the non-boolean rule and the check timing. */
@@ -85,13 +85,13 @@ object LoopNodeDescriptor {
       mapOf(
         "type" to "Control",
         "scope" to "#/properties/$CONDITION_PROPERTY",
-        "options" to mapOf("format" to "query", "language" to "CEL")
+        "options" to mapOf("format" to "query", "language" to "CEL"),
       ),
       mapOf("type" to "Control", "scope" to "#/properties/$MAX_ITERATIONS_PROPERTY"),
       mapOf("type" to "Control", "scope" to "#/properties/$ON_LIMIT_PROPERTY"),
       mapOf("type" to "Control", "scope" to "#/properties/$ON_NON_BOOLEAN_RESULT_PROPERTY"),
-      mapOf("type" to "Control", "scope" to "#/properties/$CHECK_PROPERTY")
-    )
+      mapOf("type" to "Control", "scope" to "#/properties/$CHECK_PROPERTY"),
+    ),
   )
 
   /** The loop documentation shown by the workbench and the MCP documentation tool. */
@@ -120,7 +120,7 @@ object LoopNodeDescriptor {
     outputs = null,
     properties = defaultProperties,
     propertiesSchema = propertiesSchema,
-    propertiesUISchema = propertiesUISchema
+    propertiesUISchema = propertiesUISchema,
   )
 
   private fun conditionSchema(): Map<String, Any> = mapOf(
@@ -130,7 +130,7 @@ object LoopNodeDescriptor {
       "vars[\"hasMore\"] == true or vars[\"page\"] < 10 && vars[\"hasMore\"].",
     "minLength" to 1,
     "maxLength" to LoopConditionLimits.MAX_EXPRESSION_LENGTH,
-    "default" to DEFAULT_CONDITION
+    "default" to DEFAULT_CONDITION,
   )
 
   private fun maxIterationsSchema(): Map<String, Any> = mapOf(
@@ -140,7 +140,7 @@ object LoopNodeDescriptor {
       "limit is set by 'When the limit is reached'.",
     "minimum" to MIN_MAX_ITERATIONS,
     "maximum" to MAX_MAX_ITERATIONS,
-    "default" to DEFAULT_MAX_ITERATIONS
+    "default" to DEFAULT_MAX_ITERATIONS,
   )
 
   private fun onLimitSchema(): Map<String, Any> = mapOf(
@@ -149,7 +149,7 @@ object LoopNodeDescriptor {
     "description" to "fail: the loop and the run fail. stop-with-warning: the loop stops with a warning and the " +
       "nodes after it run with the last iteration's outputs.",
     "enum" to ON_LIMIT_VALUES,
-    "default" to ON_LIMIT_VALUES.first()
+    "default" to ON_LIMIT_VALUES.first(),
   )
 
   private fun onNonBooleanResultSchema(): Map<String, Any> = mapOf(
@@ -159,7 +159,7 @@ object LoopNodeDescriptor {
       "treat-as-false: the loop stops as if the condition were false and ends with a warning; the nodes after it run " +
       "with the last iteration's outputs.",
     "enum" to ON_NON_BOOLEAN_RESULT_VALUES,
-    "default" to ON_NON_BOOLEAN_RESULT_VALUES.first()
+    "default" to ON_NON_BOOLEAN_RESULT_VALUES.first(),
   )
 
   private fun checkSchema(): Map<String, Any> = mapOf(
@@ -168,7 +168,6 @@ object LoopNodeDescriptor {
     "description" to "after: run the nodes inside at least once, then check after each iteration. before: check " +
       "before each iteration, so the loop may run zero times.",
     "enum" to CHECK_VALUES,
-    "default" to CHECK_VALUES.last()
+    "default" to CHECK_VALUES.last(),
   )
 }
-

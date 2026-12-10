@@ -14,11 +14,12 @@ import java.nio.charset.Charset
  * @param charset the declared charset, or null when the declared name is not a charset this server supports (the
  *   client-supplied name is then not echoed)
  */
-class UndecodableRequestBodyException(val charset: Charset?) : RuntimeException(
-  if (charset != null) {
-    "The request body is not valid text in its declared charset '${charset.name()}'. " +
-      "Send the body in the charset named in Content-Type, preferably UTF-8."
-  } else {
-    "The Content-Type of the request names a charset this server does not support. Send the body as UTF-8."
-  }
-)
+class UndecodableRequestBodyException(val charset: Charset?) :
+  RuntimeException(
+    if (charset != null) {
+      "The request body is not valid text in its declared charset '${charset.name()}'. " +
+        "Send the body in the charset named in Content-Type, preferably UTF-8."
+    } else {
+      "The Content-Type of the request names a charset this server does not support. Send the body as UTF-8."
+    },
+  )

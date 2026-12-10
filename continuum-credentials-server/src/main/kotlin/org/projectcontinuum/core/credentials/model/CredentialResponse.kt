@@ -26,5 +26,5 @@ data class CredentialResponse(
   @field:Schema(description = "When it was last changed (ISO-8601, UTC).", example = "2026-11-21T09:00:00Z")
   val updatedAt: Instant,
   @field:Schema(description = "When it was last returned by a read (ISO-8601, UTC); null if never read since creation.", nullable = true, example = "2026-11-21T10:12:00Z")
-  val lastAccessedAt: Instant?
+  val lastAccessedAt: Instant?,
 )

@@ -1,8 +1,8 @@
 package org.projectcontinuum.core.commons.workflow.fixtures
 
 import org.projectcontinuum.core.commons.model.ContinuumWorkflowModel
-import org.projectcontinuum.core.commons.model.WORKFLOW_SUPPORTED_VERSION_MAX
 import org.projectcontinuum.core.commons.model.LoopNode
+import org.projectcontinuum.core.commons.model.WORKFLOW_SUPPORTED_VERSION_MAX
 import org.projectcontinuum.core.commons.node.builtin.LoopNodeDescriptor
 
 /**
@@ -33,7 +33,7 @@ class LoopWorkflowBuilder {
       width = 520,
       height = 320,
       selected = false,
-      parentId = parent
+      parentId = parent,
     )
   }
 
@@ -43,18 +43,17 @@ class LoopWorkflowBuilder {
       source = from,
       target = to,
       sourceHandle = "out",
-      targetHandle = "in"
+      targetHandle = "in",
     )
   }
 
-  fun build(): ContinuumWorkflowModel =
-    ContinuumWorkflowModel(version = WORKFLOW_SUPPORTED_VERSION_MAX, name = "/test-workflows/loop.cwf", nodes = nodes.toList(), edges = edges.toList())
+  fun build(): ContinuumWorkflowModel = ContinuumWorkflowModel(version = WORKFLOW_SUPPORTED_VERSION_MAX, name = "/test-workflows/loop.cwf", nodes = nodes.toList(), edges = edges.toList())
 
   private fun node(
     id: String,
     parent: String?,
     inputs: Map<String, ContinuumWorkflowModel.NodePort>?,
-    nodeModel: String
+    nodeModel: String,
   ) = ContinuumWorkflowModel.Node(
     id = id,
     type = "BaseNode",
@@ -65,11 +64,11 @@ class LoopWorkflowBuilder {
       title = id,
       nodeModel = nodeModel,
       inputs = inputs,
-      outputs = mapOf("out" to port)
+      outputs = mapOf("out" to port),
     ),
     width = 224,
     height = 100,
     selected = false,
-    parentId = parent
+    parentId = parent,
   )
 }

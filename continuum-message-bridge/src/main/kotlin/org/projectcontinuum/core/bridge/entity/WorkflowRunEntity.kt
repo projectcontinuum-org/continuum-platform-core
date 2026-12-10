@@ -1,11 +1,11 @@
 package org.projectcontinuum.core.bridge.entity
 
 import org.projectcontinuum.core.bridge.model.WorkflowRunData
-import tools.jackson.databind.JsonNode
-import tools.jackson.databind.node.JsonNodeFactory
 import org.springframework.data.annotation.Id
 import org.springframework.data.relational.core.mapping.Column
 import org.springframework.data.relational.core.mapping.Table
+import tools.jackson.databind.JsonNode
+import tools.jackson.databind.node.JsonNodeFactory
 import java.time.Instant
 import java.util.UUID
 
@@ -31,5 +31,5 @@ data class WorkflowRunEntity(
   val createdAt: Instant = Instant.now(),
 
   @Column("updated_at")
-  var updatedAt: Instant = Instant.now()
+  var updatedAt: Instant = Instant.now(),
 )

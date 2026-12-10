@@ -18,10 +18,10 @@ object RegistrationMessages {
     nodeId: String = "org.example.node.SampleNodeModel",
     ttlSeconds: Int?,
     registeredAt: Instant = Instant.parse("2026-06-01T11:59:00Z"),
-    categories: List<String> = listOf("Analytics")
+    categories: List<String> = listOf("Analytics"),
   ): FeatureRegistrationRequest {
     val manifest = manifestMapper.writeValueAsString(
-      ContinuumWorkflowModel.NodeData(description = "A sample node", title = "Sample", nodeModel = nodeId)
+      ContinuumWorkflowModel.NodeData(description = "A sample node", title = "Sample", nodeModel = nodeId),
     )
     return FeatureRegistrationRequest.newBuilder()
       .setNodeId(nodeId)

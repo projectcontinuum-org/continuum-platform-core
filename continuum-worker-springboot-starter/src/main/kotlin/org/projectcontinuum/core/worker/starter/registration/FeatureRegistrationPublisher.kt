@@ -39,7 +39,7 @@ class FeatureRegistrationPublisher(
   private val scheduler: DelayedTaskScheduler,
   @param:Value("\${continuum.core.worker.node-task-queue:ACTIVITY_TASK_QUEUE}")
   private val taskQueue: String,
-  private val clock: Clock = Clock.systemUTC()
+  private val clock: Clock = Clock.systemUTC(),
 ) {
 
   /** The timing (interval, time to live, jitter) validated at bean creation. */
@@ -69,20 +69,20 @@ class FeatureRegistrationPublisher(
     // Read every node's registration data once; the announcements below reuse it.
     announcedNodes = snapshots.capture()
     // Tell operators what this worker is about to register and how often.
-    LOGGER.info(
+    logger.info(
       "Registering {} node(s) of worker '{}' on task queue '{}' every {} s (valid for {} s)",
       announcedNodes.size,
       workerId,
       taskQueue,
       timing.intervalSeconds,
-      timing.ttlSeconds
+      timing.ttlSeconds,
     )
     // Repeat the announcement for as long as the process lives; the heartbeat keeps going after a failed round.
     val newHeartbeat = RegistrationHeartbeat(
       name = "feature registration of worker '$workerId'",
       timing = timing,
       scheduler = scheduler,
-      beat = { announceAllNodes() }
+      beat = { announceAllNodes() },
     )
     heartbeat = newHeartbeat
     // Delay zero: the nodes should appear in the palette as soon as the worker is ready, not one interval later.
@@ -113,16 +113,16 @@ class FeatureRegistrationPublisher(
         workerId = workerId,
         taskQueue = taskQueue,
         ttlSeconds = timing.ttlSeconds,
-        now = now
+        now = now,
       )
       if (sendOne(node = node, request = request, firstRound = firstRound)) {
         sentCount++
       }
     }
     // Summarise the round: DEBUG every time, INFO once after the first round.
-    LOGGER.debug("Feature registration round {}: sent {} of {} node(s)", roundNumber, sentCount, announcedNodes.size)
+    logger.debug("Feature registration round {}: sent {} of {} node(s)", roundNumber, sentCount, announcedNodes.size)
     if (firstRound) {
-      LOGGER.info("Feature registration complete. Sent {} of {} node(s).", sentCount, announcedNodes.size)
+      logger.info("Feature registration complete. Sent {} of {} node(s).", sentCount, announcedNodes.size)
     }
   }
 
@@ -132,21 +132,24 @@ class FeatureRegistrationPublisher(
    * @return true when the binder accepted the message; false for a refused or failed send, which is simply repeated
    *   by the next round.
    */
+  @Suppress("TooGenericExceptionCaught") // a misbehaving sender may throw any runtime exception; the round continues
   private fun sendOne(node: NodeRegistrationSnapshot, request: FeatureRegistrationRequest, firstRound: Boolean): Boolean {
     // The sender's contract is to never throw; the catch keeps one misbehaving implementation from skipping the
     // remaining nodes of the round.
     val result = try {
       sender.send(request = request)
-    } catch (exception: Exception) {
+    } catch (exception: RuntimeException) {
       FeatureRegistrationSendResult.Failed(exception = exception)
     }
     // Log according to the outcome: a refused send is a warning, an exception an error, success is routine.
     when (result) {
       FeatureRegistrationSendResult.Sent -> logSent(node = node, firstRound = firstRound)
+
       FeatureRegistrationSendResult.NotAccepted ->
-        LOGGER.warn("Feature registration of node '{}' was not accepted by the binder; it is sent again next round", node.nodeId)
+        logger.warn("Feature registration of node '{}' was not accepted by the binder; it is sent again next round", node.nodeId)
+
       is FeatureRegistrationSendResult.Failed ->
-        LOGGER.error("Failed to publish feature registration for node: ${node.nodeId}", result.exception)
+        logger.error("Failed to publish feature registration for node: ${node.nodeId}", result.exception)
     }
     return result == FeatureRegistrationSendResult.Sent
   }
@@ -154,13 +157,13 @@ class FeatureRegistrationPublisher(
   /** Logs a successful send: INFO in the first round (one line per node at start-up), DEBUG afterwards. */
   private fun logSent(node: NodeRegistrationSnapshot, firstRound: Boolean) {
     if (firstRound) {
-      LOGGER.info("Published feature registration for node: {} ({})", node.title, node.nodeId)
+      logger.info("Published feature registration for node: {} ({})", node.title, node.nodeId)
     } else {
-      LOGGER.debug("Published feature registration for node: {} ({})", node.title, node.nodeId)
+      logger.debug("Published feature registration for node: {} ({})", node.title, node.nodeId)
     }
   }
 
   companion object {
-    private val LOGGER = LoggerFactory.getLogger(FeatureRegistrationPublisher::class.java)
+    private val logger = LoggerFactory.getLogger(FeatureRegistrationPublisher::class.java)
   }
 }
