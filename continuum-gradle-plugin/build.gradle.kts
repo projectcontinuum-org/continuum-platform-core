@@ -24,7 +24,7 @@ repositories {
 
 dependencies {
   // Plugin APIs — these are the plugins our convention plugins apply programmatically
-  implementation("org.jetbrains.kotlin:kotlin-gradle-plugin:2.2.0")
+  implementation("org.jetbrains.kotlin:kotlin-gradle-plugin:2.4.20")
   implementation("org.jetbrains.kotlin:kotlin-allopen:2.2.0")
   implementation("io.spring.gradle:dependency-management-plugin:1.1.7")
   implementation("org.springframework.boot:spring-boot-gradle-plugin:4.0.6")
