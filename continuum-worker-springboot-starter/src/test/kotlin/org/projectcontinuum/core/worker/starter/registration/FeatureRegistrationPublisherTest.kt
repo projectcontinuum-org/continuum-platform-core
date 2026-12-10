@@ -48,22 +48,22 @@ class FeatureRegistrationPublisherTest {
     nodes: ObjectProvider<ContinuumNodeModel> = providerOf(
       DocumentedSampleNodeModel(),
       UndocumentedSampleNodeModel(),
-      PlainPackageNodeModel()
+      PlainPackageNodeModel(),
     ),
     intervalSeconds: Int = 60,
     ttlSeconds: Int = 180,
-    jitterPercent: Int = 0
+    jitterPercent: Int = 0,
   ) = FeatureRegistrationPublisher(
     snapshots = NodeRegistrationSnapshots(nodeModels = nodes),
     sender = sender,
     timingProperties = RegistrationTimingProperties(
       intervalSeconds = intervalSeconds,
       ttlSeconds = ttlSeconds,
-      jitterPercent = jitterPercent
+      jitterPercent = jitterPercent,
     ),
     scheduler = scheduler,
     taskQueue = "TEST_QUEUE",
-    clock = scheduler.clock(start = start)
+    clock = scheduler.clock(start = start),
   )
 
   private fun advanceSeconds(seconds: Long) {
@@ -86,9 +86,9 @@ class FeatureRegistrationPublisherTest {
       setOf(
         DocumentedSampleNodeModel::class.java.name,
         UndocumentedSampleNodeModel::class.java.name,
-        PlainPackageNodeModel::class.java.name
+        PlainPackageNodeModel::class.java.name,
       ),
-      sent.map { it.getNodeId() }.toSet()
+      sent.map { it.getNodeId() }.toSet(),
     )
   }
 

@@ -1,11 +1,11 @@
 package org.projectcontinuum.core.bridge.registration
 
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Test
 import org.springframework.kafka.support.KafkaHeaders
 import org.springframework.messaging.MessageHeaders
 import java.time.Instant
-import org.junit.jupiter.api.Assertions.assertEquals
-import org.junit.jupiter.api.Assertions.assertNull
 
 class KafkaRecordTimestampTest {
 

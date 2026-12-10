@@ -46,7 +46,7 @@ internal object ReboundNameRule {
         return LoopConditionIssues.invalid(
           code = LoopConditionIssueCode.REBOUND_NAME,
           detail = describe(name = reboundName),
-          zeroBasedOffset = positions[expression.id()]
+          zeroBasedOffset = positions[expression.id()],
         )
       }
       val innerScope = current.boundNames + newNames
@@ -61,22 +61,19 @@ internal object ReboundNameRule {
     return null
   }
 
-  private fun userBoundNames(comprehension: CelExpr.CelComprehension): List<String> =
-    listOf(comprehension.iterVar(), comprehension.iterVar2(), comprehension.accuVar())
-      .filter { name -> isUserName(name = name) }
-      .distinct()
+  private fun userBoundNames(comprehension: CelExpr.CelComprehension): List<String> = listOf(comprehension.iterVar(), comprehension.iterVar2(), comprehension.accuVar())
+    .filter { name -> isUserName(name = name) }
+    .distinct()
 
   /** A name a condition author wrote: a CEL identifier that is not one of the macro expansion's internal names. */
-  private fun isUserName(name: String?): Boolean =
-    !name.isNullOrEmpty() &&
-      name !in internalNames &&
-      (name[0] == '_' || name[0].isLetter()) &&
-      name.all { character -> character == '_' || character.isLetterOrDigit() }
+  private fun isUserName(name: String?): Boolean = !name.isNullOrEmpty() &&
+    name !in internalNames &&
+    (name[0] == '_' || name[0].isLetter()) &&
+    name.all { character -> character == '_' || character.isLetterOrDigit() }
 
-  private fun describe(name: String): String =
-    if (name == LoopConditionVariables.IDENTIFIER) {
-      "'$name' is the map of flow variables and cannot be re-bound"
-    } else {
-      "'$name' is already bound by an enclosing macro or cel.bind; use a different name"
-    }
+  private fun describe(name: String): String = if (name == LoopConditionVariables.IDENTIFIER) {
+    "'$name' is the map of flow variables and cannot be re-bound"
+  } else {
+    "'$name' is already bound by an enclosing macro or cel.bind; use a different name"
+  }
 }

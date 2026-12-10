@@ -4,7 +4,7 @@ import io.temporal.activity.ActivityInterface
 
 @ActivityInterface
 interface IInitializeActivity {
-    fun getNodeTaskQueue(
-        nodeIds: Set<String>
-    ): Map<String, String>
+  fun getNodeTaskQueue(
+    nodeIds: Set<String>,
+  ): Map<String, String>
 }

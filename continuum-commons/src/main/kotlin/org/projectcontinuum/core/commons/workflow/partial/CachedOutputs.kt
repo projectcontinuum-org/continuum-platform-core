@@ -7,5 +7,4 @@ import org.projectcontinuum.core.commons.model.PortDataStatus
 private const val ERROR_PORT_ID = "\$error"
 
 /** True when at least one port other than the error port carries a non-FAILED result, so the entry can be reused. */
-internal fun Map<String, PortData>.hasReusableResult(): Boolean =
-  any { (portId, output) -> portId != ERROR_PORT_ID && output.status != PortDataStatus.FAILED }
+internal fun Map<String, PortData>.hasReusableResult(): Boolean = any { (portId, output) -> portId != ERROR_PORT_ID && output.status != PortDataStatus.FAILED }

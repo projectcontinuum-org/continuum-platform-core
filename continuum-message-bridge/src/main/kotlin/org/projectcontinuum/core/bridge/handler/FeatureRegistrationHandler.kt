@@ -1,6 +1,5 @@
 package org.projectcontinuum.core.bridge.handler
 
-import tools.jackson.databind.ObjectMapper
 import org.projectcontinuum.core.bridge.registration.ExpiryDecision
 import org.projectcontinuum.core.bridge.registration.KafkaRecordTimestamp
 import org.projectcontinuum.core.bridge.registration.RegistrationExpiryPolicy
@@ -11,6 +10,7 @@ import org.slf4j.LoggerFactory
 import org.springframework.context.annotation.Bean
 import org.springframework.messaging.Message
 import org.springframework.stereotype.Component
+import tools.jackson.databind.ObjectMapper
 import java.time.Clock
 import java.time.Instant
 import java.util.function.Consumer
@@ -29,11 +29,11 @@ class FeatureRegistrationHandler(
   private val nodeTreeSyncService: NodeTreeSyncService,
   private val objectMapper: ObjectMapper,
   private val expiryPolicy: RegistrationExpiryPolicy,
-  private val clock: Clock = Clock.systemUTC()
+  private val clock: Clock = Clock.systemUTC(),
 ) {
 
   companion object {
-    private val LOGGER = LoggerFactory.getLogger(FeatureRegistrationHandler::class.java)
+    private val logger = LoggerFactory.getLogger(FeatureRegistrationHandler::class.java)
   }
 
   /**
@@ -45,7 +45,7 @@ class FeatureRegistrationHandler(
     try {
       handle(message = message)
     } catch (e: Exception) {
-      LOGGER.error("Error processing feature registration message", e)
+      logger.error("Error processing feature registration message", e)
     }
   }
 
@@ -55,17 +55,17 @@ class FeatureRegistrationHandler(
     val request = message.payload
     val now = clock.instant()
 
-    LOGGER.debug(
+    logger.debug(
       "Received feature registration: node='{}', taskQueue='{}', worker='{}'",
       request.getNodeId(),
       request.getTaskQueue(),
-      request.getWorkerId()
+      request.getWorkerId(),
     )
 
     // Decide the expiry first: a replayed message that has already expired is skipped without parsing its manifest.
     val expiry = resolveExpiry(message = message, request = request, now = now)
     if (expiry is ExpiryDecision.AlreadyExpired) {
-      LOGGER.debug("Skipped registration of node '{}': its time to live ended at {}", request.getNodeId(), expiry.expiredAt)
+      logger.debug("Skipped registration of node '{}': its time to live ended at {}", request.getNodeId(), expiry.expiredAt)
       return
     }
 
@@ -86,13 +86,13 @@ class FeatureRegistrationHandler(
       extensions = request.extensions.toString(),
       registeredAt = request.registeredAtTimestampUtc,
       lastSeenAt = now,
-      expiresAt = (expiry as? ExpiryDecision.ExpiresAt)?.instant
+      expiresAt = (expiry as? ExpiryDecision.ExpiresAt)?.instant,
     )
 
-    LOGGER.debug(
+    logger.debug(
       "Synced node tree entries for node: {} on taskQueue '{}'",
       request.getNodeId(),
-      request.getTaskQueue()
+      request.getTaskQueue(),
     )
   }
 
@@ -104,27 +104,27 @@ class FeatureRegistrationHandler(
   private fun resolveExpiry(
     message: Message<FeatureRegistrationRequest>,
     request: FeatureRegistrationRequest,
-    now: Instant
+    now: Instant,
   ): ExpiryDecision {
     // The broker's record time is what the expiry is counted from (not the processing time, which a replay delays).
     val recordTimestamp = KafkaRecordTimestamp.from(headers = message.headers)
     // Warn only when it matters: a legacy message has no time to live, so a missing record time changes nothing.
     if (request.ttlSeconds != null && recordTimestamp == null) {
-      LOGGER.warn(
+      logger.warn(
         "Registration of node '{}' has no Kafka record timestamp; its time to live is counted from now",
-        request.getNodeId()
+        request.getNodeId(),
       )
     }
     // The rules themselves (clamping, future timestamps, replays) live in the pure policy class.
     val decision = expiryPolicy.decide(ttlSeconds = request.ttlSeconds, recordTimestamp = recordTimestamp, now = now)
     // A time to live outside the allowed range was changed: say so, with the value the producer asked for.
     if (decision is ExpiryDecision.ExpiresAt && decision.clampedFrom != null) {
-      LOGGER.warn(
+      logger.warn(
         "Registration of node '{}' asked for a time to live of {} s, which is outside the allowed range; " +
           "the node is listed until {}",
         request.getNodeId(),
         decision.clampedFrom,
-        decision.instant
+        decision.instant,
       )
     }
     return decision

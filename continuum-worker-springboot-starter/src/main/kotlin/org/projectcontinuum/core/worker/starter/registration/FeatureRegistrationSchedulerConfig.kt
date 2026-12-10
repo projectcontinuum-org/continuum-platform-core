@@ -14,8 +14,7 @@ class FeatureRegistrationSchedulerConfig {
 
   /** The scheduler bean; Spring calls its `shutdown` when the context closes so the thread does not outlive it. */
   @Bean(name = [SCHEDULER_BEAN_NAME], destroyMethod = "shutdown")
-  fun featureRegistrationScheduler(): ExecutorDelayedTaskScheduler =
-    ExecutorDelayedTaskScheduler.withDaemonThread(threadName = THREAD_NAME)
+  fun featureRegistrationScheduler(): ExecutorDelayedTaskScheduler = ExecutorDelayedTaskScheduler.withDaemonThread(threadName = THREAD_NAME)
 
   companion object {
     /** Bean name the publisher asks for with a qualifier, so no other scheduler bean can be picked by mistake. */

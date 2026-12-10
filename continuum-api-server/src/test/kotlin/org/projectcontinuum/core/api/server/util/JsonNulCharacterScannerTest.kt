@@ -11,8 +11,7 @@ import org.junit.jupiter.api.Test
 class JsonNulCharacterScannerTest {
 
   /** The scanner works on raw bytes; the JSON texts below use the JSON escape `\u0000`, as a client sends it. */
-  private fun scan(json: String): String? =
-    JsonNulCharacterScanner.findFirstNul(json = json.toByteArray(charset = Charsets.UTF_8))
+  private fun scan(json: String): String? = JsonNulCharacterScanner.findFirstNul(json = json.toByteArray(charset = Charsets.UTF_8))
 
   @Test
   fun `a document without NUL has no finding`() {

@@ -12,7 +12,7 @@ data class CredentialCreateRequest(
   @field:NotBlank(message = "Name is required")
   @field:Pattern(
     regexp = "^[a-zA-Z0-9_-]+$",
-    message = "Name must contain only alphanumeric characters, hyphens, and underscores"
+    message = "Name must contain only alphanumeric characters, hyphens, and underscores",
   )
   @field:Size(max = 255, message = "Name must be at most 255 characters")
   val name: String,
@@ -30,12 +30,12 @@ data class CredentialCreateRequest(
   @field:Schema(
     description = "The secret values: key → string value. Must not be empty and must satisfy the type's schema. " +
       "Each value is encrypted at rest.",
-    example = "{\"accessKeyId\": \"AKIAIOSFODNN7EXAMPLE\", \"secretAccessKey\": \"wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY\"}"
+    example = "{\"accessKeyId\": \"AKIAIOSFODNN7EXAMPLE\", \"secretAccessKey\": \"wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY\"}",
   )
   @field:NotEmpty(message = "Data must not be empty")
   val data: Map<String, String>,
 
   @field:Schema(description = "Free-text description, at most 1000 characters.", requiredMode = Schema.RequiredMode.NOT_REQUIRED, nullable = true, example = "Read-only access to the analytics bucket")
   @field:Size(max = 1000, message = "Description must be at most 1000 characters")
-  val description: String? = null
+  val description: String? = null,
 )

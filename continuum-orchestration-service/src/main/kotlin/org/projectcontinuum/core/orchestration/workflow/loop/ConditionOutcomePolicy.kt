@@ -45,19 +45,17 @@ sealed interface NonBooleanResultStrategy {
   data object Fail : NonBooleanResultStrategy {
     override val propertyValue: String = "fail"
 
-    override fun decide(loopId: String, outcome: LoopConditionOutcome.NonBoolean, checkPoint: ConditionCheckPoint): LoopDecision =
-      LoopDecision.Fail(
-        message = "Loop '$loopId': the condition returned ${withArticle(typeName = outcome.typeName)} (${outcome.preview}) " +
-          "${checkPoint.phrase}, not true or false."
-      )
+    override fun decide(loopId: String, outcome: LoopConditionOutcome.NonBoolean, checkPoint: ConditionCheckPoint): LoopDecision = LoopDecision.Fail(
+      message = "Loop '$loopId': the condition returned ${withArticle(typeName = outcome.typeName)} (${outcome.preview}) " +
+        "${checkPoint.phrase}, not true or false.",
+    )
   }
 
   /** Stop as if the condition were false, but end with a warning so the unusual result stays visible. */
   data object TreatAsFalse : NonBooleanResultStrategy {
     override val propertyValue: String = "treat-as-false"
 
-    override fun decide(loopId: String, outcome: LoopConditionOutcome.NonBoolean, checkPoint: ConditionCheckPoint): LoopDecision =
-      LoopDecision.StopWithWarning(message = "Condition returned ${outcome.typeName} ${checkPoint.phrase}; treated as false.")
+    override fun decide(loopId: String, outcome: LoopConditionOutcome.NonBoolean, checkPoint: ConditionCheckPoint): LoopDecision = LoopDecision.StopWithWarning(message = "Condition returned ${outcome.typeName} ${checkPoint.phrase}; treated as false.")
   }
 
   companion object {
@@ -76,7 +74,7 @@ object ConditionOutcomePolicy {
     loopId: String,
     outcome: LoopConditionOutcome,
     onNonBooleanResult: NonBooleanResultStrategy,
-    checkPoint: ConditionCheckPoint
+    checkPoint: ConditionCheckPoint,
   ): LoopDecision = when (outcome) {
     LoopConditionOutcome.True -> LoopDecision.Continue
     LoopConditionOutcome.False -> LoopDecision.StopSuccess

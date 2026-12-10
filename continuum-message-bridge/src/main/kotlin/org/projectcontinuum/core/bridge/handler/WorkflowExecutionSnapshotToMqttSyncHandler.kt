@@ -1,6 +1,5 @@
 package org.projectcontinuum.core.bridge.handler
 
-import tools.jackson.databind.ObjectMapper
 import org.eclipse.paho.client.mqttv3.MqttClient
 import org.eclipse.paho.client.mqttv3.MqttMessage
 import org.projectcontinuum.core.commons.model.WorkflowUpdateEvent
@@ -9,6 +8,7 @@ import org.springframework.context.annotation.Bean
 import org.springframework.kafka.support.KafkaHeaders
 import org.springframework.messaging.Message
 import org.springframework.stereotype.Component
+import tools.jackson.databind.ObjectMapper
 import java.util.function.Consumer
 
 /**
@@ -19,11 +19,11 @@ import java.util.function.Consumer
 @Component
 class WorkflowExecutionSnapshotToMqttSyncHandler(
   private val mqttClient: MqttClient,
-  private val objectMapper: ObjectMapper
+  private val objectMapper: ObjectMapper,
 ) {
 
   companion object {
-    private val LOGGER = LoggerFactory.getLogger(WorkflowExecutionSnapshotToMqttSyncHandler::class.java)
+    private val logger = LoggerFactory.getLogger(WorkflowExecutionSnapshotToMqttSyncHandler::class.java)
     private val MQTT_TOPIC_PREFIX = "continuum/workflow/execution"
   }
 
@@ -32,7 +32,7 @@ class WorkflowExecutionSnapshotToMqttSyncHandler(
     try {
       handle(message)
     } catch (e: Exception) {
-      LOGGER.error("Error occurred in WorkflowExecutionSnapshot consumer.", e)
+      logger.error("Error occurred in WorkflowExecutionSnapshot consumer.", e)
     }
   }
 
@@ -40,7 +40,7 @@ class WorkflowExecutionSnapshotToMqttSyncHandler(
     val messagePayloads = objectMapper
       .writeValueAsString(message.payload)
       .toByteArray(Charsets.UTF_8)
-    LOGGER.debug("Forwarding to MQTT: ${String(messagePayloads)}")
+    logger.debug("Forwarding to MQTT: ${String(messagePayloads)}")
     val workflowId = message.headers[KafkaHeaders.RECEIVED_KEY] as String
     val mqttMessage = MqttMessage().apply {
       payload = messagePayloads
@@ -49,7 +49,7 @@ class WorkflowExecutionSnapshotToMqttSyncHandler(
     }
     mqttClient.publish(
       "$MQTT_TOPIC_PREFIX/$workflowId/update",
-      mqttMessage
+      mqttMessage,
     )
   }
 }

@@ -1,14 +1,14 @@
 package org.projectcontinuum.core.commons.node
 
+import com.fasterxml.jackson.databind.ObjectMapper
+import io.temporal.activity.Activity
 import org.projectcontinuum.core.commons.exception.NodeRuntimeException
 import org.projectcontinuum.core.commons.model.ContinuumWorkflowModel
 import org.projectcontinuum.core.commons.protocol.progress.NodeProgressCallback
+import org.projectcontinuum.core.commons.utils.KnimeHelper
 import org.projectcontinuum.core.commons.utils.NodeInputReader
 import org.projectcontinuum.core.commons.utils.NodeOutputWriter
 import org.projectcontinuum.core.commons.utils.TemplateHelper
-import com.fasterxml.jackson.databind.ObjectMapper
-import io.temporal.activity.Activity
-import org.projectcontinuum.core.commons.utils.KnimeHelper
 import org.slf4j.LoggerFactory
 import java.io.File
 import java.nio.file.Path
@@ -35,7 +35,7 @@ abstract class KnimeNodeModel : ProcessNodeModel() {
     private const val WORKFLOW_OUTPUT_NODE_SETTINGS_TEMPLATE_FILE_NAME = "output-node-template/settings.xml.template"
     private const val WORKFLOW_PROCESSING_NODE_SETTINGS_TEMPLATE_FILE_NAME =
       "processing-node-template/settings.xml.template"
-    private val LOGGER = LoggerFactory.getLogger(KnimeNodeModel::class.java)
+    private val logger = LoggerFactory.getLogger(KnimeNodeModel::class.java)
     private val objectMapper = ObjectMapper()
 
     // Create a new thread pool executor service
@@ -44,7 +44,7 @@ abstract class KnimeNodeModel : ProcessNodeModel() {
       ThreadFactory {
         val threadNumber = AtomicInteger(1)
         Thread(it, "knime-executor-${threadNumber.andIncrement}-")
-      }
+      },
     )
   }
 
@@ -52,7 +52,7 @@ abstract class KnimeNodeModel : ProcessNodeModel() {
     node: ContinuumWorkflowModel.Node,
     inputs: Map<String, NodeInputReader>,
     nodeOutputWriter: NodeOutputWriter,
-    nodeProgressCallback: NodeProgressCallback
+    nodeProgressCallback: NodeProgressCallback,
   ) {
     validatePropertiesOrFail(node)
     try {
@@ -61,19 +61,19 @@ abstract class KnimeNodeModel : ProcessNodeModel() {
       // Create temporary directory for the workflow
       val workflowDir = resolveWorkflowDir(workflowId = workflowId, nodeId = node.id)
 
-      LOGGER.info("Generating workflow at ${workflowDir.absolutePath}")
+      logger.info("Generating workflow at ${workflowDir.absolutePath}")
 
       // Render the workflow
       renderKnimeWorkflow(
         workflowDir.toPath(),
-        node.data.properties!!
+        node.data.properties!!,
       )
 
       // Execute the workflow
       executeKnimeWorkflow(
         workflowDir.toPath(),
         inputs,
-        nodeOutputWriter
+        nodeOutputWriter,
       ).get()
 
       // clean up the workflow directory
@@ -83,10 +83,10 @@ abstract class KnimeNodeModel : ProcessNodeModel() {
         node.data.properties,
         inputs,
         nodeOutputWriter,
-        nodeProgressCallback
+        nodeProgressCallback,
       )
     } catch (ex: Exception) {
-      LOGGER.error("Error while executing node ${node.id}", ex)
+      logger.error("Error while executing node ${node.id}", ex)
       throw ex
     }
   }
@@ -95,15 +95,15 @@ abstract class KnimeNodeModel : ProcessNodeModel() {
   fun executeKnimeWorkflow(
     workflowPath: Path,
     inputs: Map<String, NodeInputReader>,
-    nodeOutputWriter: NodeOutputWriter
+    nodeOutputWriter: NodeOutputWriter,
   ): Future<Int> {
     val inputOptions = prepareWorkflowInputOptions(
       workflowPath,
-      inputs
+      inputs,
     )
     val outputOptions = outputPorts.keys.mapIndexed { index, portId ->
       val nodeId = inputPorts.size + index + 1
-      "-option=${nodeId},outputPathOrUrl,${workflowPath.resolve("$portId.json").toFile().absolutePath},String"
+      "-option=$nodeId,outputPathOrUrl,${workflowPath.resolve("$portId.json").toFile().absolutePath},String"
     }
 
     val workspaceDir = File(knimeWorkspacesRoot, "knime-workspace-${Thread.currentThread().threadId()}")
@@ -116,14 +116,14 @@ abstract class KnimeNodeModel : ProcessNodeModel() {
 
       processBuilder.redirectErrorStream(true)
       val process = processBuilder.start()
-      LOGGER.info("Starting KNIME process with command: {}", command)
+      logger.info("Starting KNIME process with command: {}", command)
       process.inputStream.bufferedReader().use { reader ->
         reader.lines().forEach { line ->
-          LOGGER.debug("KNIME: $line")
+          logger.debug("KNIME: $line")
         }
       }
       process.waitFor()
-      LOGGER.info("KNIME process finished with exit code ${process.exitValue()}")
+      logger.info("KNIME process finished with exit code ${process.exitValue()}")
       if (process.exitValue() != 0) {
         throw RuntimeException("KNIME process failed with exit code ${process.exitValue()}")
       }
@@ -137,15 +137,15 @@ abstract class KnimeNodeModel : ProcessNodeModel() {
           nodeOutputWriter.createOutputPortWriter(portId).use { writer ->
             KnimeHelper.Companion.knimeContainerOutputTableToPortOutput(
               outputFile,
-              writer
+              writer,
             )
           }
         } else {
-          LOGGER.warn("Output file $portId.json not found")
+          logger.warn("Output file $portId.json not found")
         }
       }
 
-      LOGGER.info("KNIME process finished successfully")
+      logger.info("KNIME process finished successfully")
       process.exitValue()
     }
   }
@@ -158,7 +158,7 @@ abstract class KnimeNodeModel : ProcessNodeModel() {
     workflowPath: Path,
     workspaceDir: File,
     inputOptions: List<String>,
-    outputOptions: List<String>
+    outputOptions: List<String>,
   ): List<String> = buildList {
     add(knimeExecutablePath)
     add("-nosplash")
@@ -199,7 +199,7 @@ abstract class KnimeNodeModel : ProcessNodeModel() {
         isRetriable = false,
         workflowId = workflowId,
         nodeId = nodeId,
-        message = "Node id '$nodeId' resolves outside the KNIME workflow root directory"
+        message = "Node id '$nodeId' resolves outside the KNIME workflow root directory",
       )
     }
     return workflowDir
@@ -208,51 +208,51 @@ abstract class KnimeNodeModel : ProcessNodeModel() {
   @Deprecated(
     "Returns the options as one space-joined string, which is not safe to pass to a shell. " +
       "Use prepareWorkflowInputOptions and pass each element as a separate process argument.",
-    ReplaceWith("prepareWorkflowInputOptions(workflowPath, inputs)")
+    ReplaceWith("prepareWorkflowInputOptions(workflowPath, inputs)"),
   )
   fun prepareWorkflowInputs(
     workflowPath: Path,
-    inputs: Map<String, NodeInputReader>
+    inputs: Map<String, NodeInputReader>,
   ): String = prepareWorkflowInputOptions(workflowPath, inputs).joinToString(" ")
 
   /** Writes each input port's table to `{portId}.json` and returns one KNIME `-option=...` argument per port. */
   fun prepareWorkflowInputOptions(
     workflowPath: Path,
-    inputs: Map<String, NodeInputReader>
+    inputs: Map<String, NodeInputReader>,
   ): List<String> {
     // Prepare the inputs for the workflow
 
     return inputPorts.keys.mapIndexed { index, portId ->
       val inputFile = workflowPath.resolve("$portId.json")
       val knimeInputsTable = KnimeHelper.Companion.continuumTableToKnimeContainerInputTable(
-        inputs[portId]!!
+        inputs[portId]!!,
       )
       val knimeInputsTableJson = objectMapper.writeValueAsString(knimeInputsTable)
       inputFile.toFile().createNewFile()
       inputFile.toFile().writeText(knimeInputsTableJson)
 
-      "-option=${index},inputPathOrUrl,${inputFile.toFile().absolutePath},String"
+      "-option=$index,inputPathOrUrl,${inputFile.toFile().absolutePath},String"
     }
   }
 
   fun renderKnimeWorkflow(
     workflowDir: Path,
-    nodeProperties: Map<String, Any>
+    nodeProperties: Map<String, Any>,
   ) {
     // create all parent directories if not exists
     if (!workflowDir.toFile().exists()) {
-      LOGGER.info("Creating workflow directory at ${workflowDir.absolutePathString()}")
+      logger.info("Creating workflow directory at ${workflowDir.absolutePathString()}")
       workflowDir.toFile().mkdirs()
     }
 
     // Render workflowset.meta file
     renderWorkflowSet(
-      workflowDir
+      workflowDir,
     )
 
     // Render workflow.metadata.xml file
     renderWorkflowMetadataXml(
-      workflowDir
+      workflowDir,
     )
 
     // Render workflow.knime file
@@ -261,25 +261,25 @@ abstract class KnimeNodeModel : ProcessNodeModel() {
       mapOf(
         "inputPorts" to inputPorts,
         "outputPorts" to outputPorts,
-      )
+      ),
     )
 
     // Render input node settings file
     inputPorts.keys.forEach {
       val inputNodeDir = workflowDir.resolve(it)
       if (!inputNodeDir.toFile().exists()) {
-        LOGGER.info("Creating input node directory at ${inputNodeDir.absolutePathString()}")
+        logger.info("Creating input node directory at ${inputNodeDir.absolutePathString()}")
         inputNodeDir.toFile().mkdirs()
       }
       renderInput(
-        inputNodeDir
+        inputNodeDir,
       )
     }
 
     // Render processing node settings file
     val processingNodeDir = workflowDir.resolve("processing-node")
     if (!processingNodeDir.toFile().exists()) {
-      LOGGER.info("Creating processing node directory at ${processingNodeDir.absolutePathString()}")
+      logger.info("Creating processing node directory at ${processingNodeDir.absolutePathString()}")
       processingNodeDir.toFile().mkdirs()
     }
     renderProcessingNode(
@@ -289,32 +289,32 @@ abstract class KnimeNodeModel : ProcessNodeModel() {
         "knimeNodeName" to knimeNodeName,
         "nodeDescription" to metadata.description,
         "nodeProperties" to nodeProperties,
-      )
+      ),
     )
 
     // Render output node settings file
     outputPorts.keys.forEach {
       val outputNodeDir = workflowDir.resolve(it)
       if (!outputNodeDir.toFile().exists()) {
-        LOGGER.info("Creating output node directory at ${outputNodeDir.absolutePathString()}")
+        logger.info("Creating output node directory at ${outputNodeDir.absolutePathString()}")
         outputNodeDir.toFile().mkdirs()
       }
       renderOutput(
-        outputNodeDir
+        outputNodeDir,
       )
     }
   }
 
   fun renderWorkflowSet(
-    workflowDir: Path
+    workflowDir: Path,
   ) {
     // Load templates from jar resources
     val workflowSetTemplate = this::class.java.classLoader
       .getResourceAsStream(
         listOf(
           WORKFLOW_TEMPLATE_RESOURCE_ROOT,
-          WORKFLOW_SET_TEMPLATE_FILE_NAME
-        ).joinToString(File.separator)
+          WORKFLOW_SET_TEMPLATE_FILE_NAME,
+        ).joinToString(File.separator),
       )
       ?.bufferedReader()
       ?.use { it.readText() }
@@ -326,7 +326,7 @@ abstract class KnimeNodeModel : ProcessNodeModel() {
       .dropLast(1)
       .joinToString(".")
     val workflowSetFile = workflowDir.resolve(
-      workflowSetFileName
+      workflowSetFileName,
     ).toFile()
     if (!workflowSetFile.exists()) {
       workflowSetFile.createNewFile()
@@ -335,14 +335,14 @@ abstract class KnimeNodeModel : ProcessNodeModel() {
   }
 
   fun renderWorkflowMetadataXml(
-    workflowDir: Path
+    workflowDir: Path,
   ) {
     val workflowMetadataXmlTemplate = this::class.java.classLoader
       .getResourceAsStream(
         listOf(
           WORKFLOW_TEMPLATE_RESOURCE_ROOT,
-          WORKFLOW_METADATA_XML_TEMPLATE_FILE_NAME
-        ).joinToString(File.separator)
+          WORKFLOW_METADATA_XML_TEMPLATE_FILE_NAME,
+        ).joinToString(File.separator),
       )
       ?.bufferedReader()
       ?.use { it.readText() }
@@ -355,7 +355,7 @@ abstract class KnimeNodeModel : ProcessNodeModel() {
       .dropLast(1)
       .joinToString(".")
     val workflowMetadataXmlFile = workflowDir.resolve(
-      workflowMetadataXmlFileName
+      workflowMetadataXmlFileName,
     ).toFile()
     if (!workflowMetadataXmlFile.exists()) {
       workflowMetadataXmlFile.createNewFile()
@@ -371,8 +371,8 @@ abstract class KnimeNodeModel : ProcessNodeModel() {
       .getResourceAsStream(
         listOf(
           WORKFLOW_TEMPLATE_RESOURCE_ROOT,
-          WORKFLOW_KNIME_TEMPLATE_FILE_NAME
-        ).joinToString(File.separator)
+          WORKFLOW_KNIME_TEMPLATE_FILE_NAME,
+        ).joinToString(File.separator),
       )
       ?.bufferedReader()
       ?.use { it.readText() }
@@ -385,7 +385,7 @@ abstract class KnimeNodeModel : ProcessNodeModel() {
       .dropLast(1)
       .joinToString(".")
     val workflowKnimeFile = workflowDir.resolve(
-      workflowKnimeFileName
+      workflowKnimeFileName,
     ).toFile()
     if (!workflowKnimeFile.exists()) {
       workflowKnimeFile.createNewFile()
@@ -394,14 +394,14 @@ abstract class KnimeNodeModel : ProcessNodeModel() {
   }
 
   fun renderInput(
-    nodeDir: Path
+    nodeDir: Path,
   ) {
     val inputNodeSettingsTemplate = this::class.java.classLoader
       .getResourceAsStream(
         listOf(
           WORKFLOW_TEMPLATE_RESOURCE_ROOT,
-          WORKFLOW_INPUT_NODE_SETTINGS_TEMPLATE_FILE_NAME
-        ).joinToString(File.separator)
+          WORKFLOW_INPUT_NODE_SETTINGS_TEMPLATE_FILE_NAME,
+        ).joinToString(File.separator),
       )
       ?.bufferedReader()
       ?.use { it.readText() }
@@ -413,7 +413,7 @@ abstract class KnimeNodeModel : ProcessNodeModel() {
       .dropLast(1)
       .joinToString(".")
     val inputNodeSettingsFile = nodeDir.resolve(
-      "settings.xml"
+      "settings.xml",
     ).toFile()
     if (!inputNodeSettingsFile.exists()) {
       inputNodeSettingsFile.createNewFile()
@@ -422,14 +422,14 @@ abstract class KnimeNodeModel : ProcessNodeModel() {
   }
 
   fun renderOutput(
-    nodeDir: Path
+    nodeDir: Path,
   ) {
     val outputNodeSettingsTemplate = this::class.java.classLoader
       .getResourceAsStream(
         listOf(
           WORKFLOW_TEMPLATE_RESOURCE_ROOT,
-          WORKFLOW_OUTPUT_NODE_SETTINGS_TEMPLATE_FILE_NAME
-        ).joinToString(File.separator)
+          WORKFLOW_OUTPUT_NODE_SETTINGS_TEMPLATE_FILE_NAME,
+        ).joinToString(File.separator),
       )
       ?.bufferedReader()
       ?.use { it.readText() }
@@ -442,7 +442,7 @@ abstract class KnimeNodeModel : ProcessNodeModel() {
       .dropLast(1)
       .joinToString(".")
     val outputNodeSettingsFile = nodeDir.resolve(
-      "settings.xml"
+      "settings.xml",
     ).toFile()
     if (!outputNodeSettingsFile.exists()) {
       outputNodeSettingsFile.createNewFile()
@@ -452,12 +452,12 @@ abstract class KnimeNodeModel : ProcessNodeModel() {
 
   fun renderProcessingNode(
     nodeDir: Path,
-    model: Map<String, Any>
+    model: Map<String, Any>,
   ) {
     val processingNodeSettingsTemplate = getProcessingNodeSettingsTemplate()
     templateHelper.loadTemplate(
       WORKFLOW_PROCESSING_NODE_SETTINGS_TEMPLATE_FILE_NAME,
-      processingNodeSettingsTemplate
+      processingNodeSettingsTemplate,
     )
     val processingNodeSettings =
       templateHelper.renderTemplate(WORKFLOW_PROCESSING_NODE_SETTINGS_TEMPLATE_FILE_NAME, model)
@@ -466,7 +466,7 @@ abstract class KnimeNodeModel : ProcessNodeModel() {
       .dropLast(1)
       .joinToString(".")
     val processingNodeSettingsFile = nodeDir.resolve(
-      "settings.xml"
+      "settings.xml",
     ).toFile()
     if (!processingNodeSettingsFile.exists()) {
       processingNodeSettingsFile.createNewFile()

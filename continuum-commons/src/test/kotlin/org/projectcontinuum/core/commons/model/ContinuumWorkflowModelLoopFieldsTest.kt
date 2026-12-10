@@ -26,7 +26,7 @@ class ContinuumWorkflowModelLoopFieldsTest {
     type: String = "BaseNode",
     nodeModel: String = "org.test.Step",
     extraNodeFields: String = "",
-    extraDataFields: String = ""
+    extraDataFields: String = "",
   ): String = """
     {
       "id": "$id",
@@ -49,8 +49,7 @@ class ContinuumWorkflowModelLoopFieldsTest {
     {"version": 1, "name": "loops.cwf", "active": true, "nodes": [${nodes.joinToString(separator = ",")}], "edges": []}
   """.trimIndent()
 
-  private fun nodeTree(json: String, nodeId: String): JsonNode =
-    objectMapper.readTree(json).get("nodes").first { node -> node.get("id").asString() == nodeId }
+  private fun nodeTree(json: String, nodeId: String): JsonNode = objectMapper.readTree(json).get("nodes").first { node -> node.get("id").asString() == nodeId }
 
   @Test
   fun `a workflow without optional loop fields parses with null values and serializes without them`() {
@@ -80,7 +79,7 @@ class ContinuumWorkflowModelLoopFieldsTest {
       id = "loop-1",
       type = LoopNode.NODE_TYPE,
       nodeModel = LoopNode.NODE_MODEL,
-      extraDataFields = """, "iterationCount": 2, "maxIterations": 10"""
+      extraDataFields = """, "iterationCount": 2, "maxIterations": 10""",
     )
     val json = workflowJson(nodes = arrayOf(loop))
 
@@ -104,7 +103,7 @@ class ContinuumWorkflowModelLoopFieldsTest {
       id = "loop-1",
       type = LoopNode.NODE_TYPE,
       nodeModel = LoopNode.NODE_MODEL,
-      extraDataFields = """, "iterationCount": null, "maxIterations": null"""
+      extraDataFields = """, "iterationCount": null, "maxIterations": null""",
     )
     val json = workflowJson(nodes = arrayOf(loop))
 
@@ -112,7 +111,7 @@ class ContinuumWorkflowModelLoopFieldsTest {
     val workflow = objectMapper.readValue<ContinuumWorkflowModel>(content = json)
     val serializedData = nodeTree(
       json = objectMapper.writeValueAsString(workflow),
-      nodeId = "loop-1"
+      nodeId = "loop-1",
     ).get("data")
 
     // Then they remain absent from the serialized contract, not explicit nulls
@@ -128,7 +127,7 @@ class ContinuumWorkflowModelLoopFieldsTest {
       id = "loop-1",
       type = LoopNode.NODE_TYPE,
       nodeModel = LoopNode.NODE_MODEL,
-      extraDataFields = """, "collapsed": true"""
+      extraDataFields = """, "collapsed": true""",
     )
     val memberJson = nodeJson(id = "fetch", extraNodeFields = """, "parentId": "loop-1"""")
     val json = workflowJson(loopJson, memberJson)
@@ -146,11 +145,11 @@ class ContinuumWorkflowModelLoopFieldsTest {
     val serialized = objectMapper.writeValueAsString(workflow)
     assertEquals(
       objectMapper.readTree("true"),
-      nodeTree(json = serialized, nodeId = "loop-1").get("data").get("collapsed")
+      nodeTree(json = serialized, nodeId = "loop-1").get("data").get("collapsed"),
     )
     assertEquals(
       objectMapper.readTree("\"loop-1\""),
-      nodeTree(json = serialized, nodeId = "fetch").get("parentId")
+      nodeTree(json = serialized, nodeId = "fetch").get("parentId"),
     )
     assertEquals(workflow, objectMapper.readValue<ContinuumWorkflowModel>(serialized), "a second round trip is stable")
   }
@@ -160,7 +159,7 @@ class ContinuumWorkflowModelLoopFieldsTest {
     val memberJson = nodeJson(
       id = "fetch",
       extraNodeFields = """, "parentId": "loop-1", "extent": "parent", "expandParent": true, "zIndex": 3, "style": {"width": 520}""",
-      extraDataFields = """, "someFutureEditorFlag": {"nested": [1, 2]}"""
+      extraDataFields = """, "someFutureEditorFlag": {"nested": [1, 2]}""",
     )
     val json = workflowJson(memberJson)
     // Strict mapper: the @JsonIgnoreProperties on Node and NodeData decide, not the mapper default

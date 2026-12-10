@@ -21,8 +21,8 @@ import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
     FullContextWithoutExternalSystems.NO_MINIO_BUCKET_INIT,
     FullContextWithoutExternalSystems.TEMPORAL_TARGET,
     "CONTINUUM_API_DOCS_ENABLED=false",
-    "continuum.core.api-docs.internal-group-enabled=true"
-  ]
+    "continuum.core.api-docs.internal-group-enabled=true",
+  ],
 )
 @AutoConfigureMockMvc
 class OpenApiDisabledTest : FullContextWithoutExternalSystems() {

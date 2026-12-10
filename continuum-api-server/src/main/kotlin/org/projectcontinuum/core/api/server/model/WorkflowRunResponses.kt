@@ -25,7 +25,7 @@ object WorkflowRunStatusValues {
 
 @Schema(
   name = "WorkflowRunSummary",
-  description = "One workflow run without its snapshot and outputs (the list view)."
+  description = "One workflow run without its snapshot and outputs (the list view).",
 )
 data class WorkflowRunSummary(
   @field:Schema(description = "Workflow id returned by `POST /api/v1/workflow` (the Temporal workflow id).", example = "6b1f0e4e-8f4a-4d8c-9d61-3c2b7f1a9e10")
@@ -45,7 +45,7 @@ data class WorkflowRunSummary(
   @field:Schema(description = "When the run was accepted (ISO-8601, UTC).", example = "2026-11-21T09:15:02.481Z")
   val createdAt: Instant,
   @field:Schema(description = "When the last run event was stored, or when the API server recorded a terminate (ISO-8601, UTC).", example = "2026-11-21T09:15:09.112Z")
-  val updatedAt: Instant
+  val updatedAt: Instant,
 ) {
   companion object {
     fun from(entity: WorkflowRunSummaryEntity) = WorkflowRunSummary(
@@ -57,14 +57,14 @@ data class WorkflowRunSummary(
       progressPercentage = entity.progressPercentage,
       status = entity.status,
       createdAt = entity.createdAt,
-      updatedAt = entity.updatedAt
+      updatedAt = entity.updatedAt,
     )
   }
 }
 
 @Schema(
   name = "WorkflowRun",
-  description = "One workflow run with the workflow as it ran (live node and edge statuses) and the outputs produced so far."
+  description = "One workflow run with the workflow as it ran (live node and edge statuses) and the outputs produced so far.",
 )
 data class WorkflowRunResponse(
   @field:Schema(description = "Workflow id returned by `POST /api/v1/workflow` (the Temporal workflow id).", example = "6b1f0e4e-8f4a-4d8c-9d61-3c2b7f1a9e10")
@@ -86,7 +86,7 @@ data class WorkflowRunResponse(
   @field:Schema(description = "When the run was accepted (ISO-8601, UTC).", example = "2026-11-21T09:15:02.481Z")
   val createdAt: Instant,
   @field:Schema(description = "When the last run event was stored, or when the API server recorded a terminate (ISO-8601, UTC).", example = "2026-11-21T09:15:09.112Z")
-  val updatedAt: Instant
+  val updatedAt: Instant,
 ) {
   companion object {
     fun from(entity: WorkflowRunEntity) = WorkflowRunResponse(
@@ -99,10 +99,10 @@ data class WorkflowRunResponse(
       status = entity.status,
       data = WorkflowRunDataResponse(
         workflowSnapshot = entity.data.workflowSnapshot,
-        nodeToOutputMap = entity.data.nodeToOutputMap
+        nodeToOutputMap = entity.data.nodeToOutputMap,
       ),
       createdAt = entity.createdAt,
-      updatedAt = entity.updatedAt
+      updatedAt = entity.updatedAt,
     )
   }
 }
@@ -110,7 +110,7 @@ data class WorkflowRunResponse(
 @Schema(name = "WorkflowRunData", description = "The workflow as it ran and the outputs of its nodes.")
 data class WorkflowRunDataResponse(
   @field:Schema(
-    description = "The submitted workflow with the live `data.status` of every node and edge from the last run event."
+    description = "The submitted workflow with the live `data.status` of every node and edge from the last run event.",
   )
   val workflowSnapshot: ContinuumWorkflowModel,
   /**
@@ -124,9 +124,9 @@ data class WorkflowRunDataResponse(
       "keeps the file of the earlier run, so its `<workflowId>` is that run's id and not the id of this run. A node that " +
       "failed has the port `\$error` with the message.",
     implementation = NodeToOutputMapSchema::class,
-    example = """{"normalize":{"data":{"status":"SUCCESS","contentType":"application/parquet","tableSpec":[{"name":"clean","contentType":"text/plain"}],"data":"{remote}6b1f0e4e-8f4a-4d8c-9d61-3c2b7f1a9e10/normalize/20261203T142501123Z-6f1c2a3b-4d5e-4f60-8a7b-9c0d1e2f3a4b/output.data.parquet"}}}"""
+    example = """{"normalize":{"data":{"status":"SUCCESS","contentType":"application/parquet","tableSpec":[{"name":"clean","contentType":"text/plain"}],"data":"{remote}6b1f0e4e-8f4a-4d8c-9d61-3c2b7f1a9e10/normalize/20261203T142501123Z-6f1c2a3b-4d5e-4f60-8a7b-9c0d1e2f3a4b/output.data.parquet"}}}""",
   )
-  val nodeToOutputMap: Map<String, Any>
+  val nodeToOutputMap: Map<String, Any>,
 )
 
 /**

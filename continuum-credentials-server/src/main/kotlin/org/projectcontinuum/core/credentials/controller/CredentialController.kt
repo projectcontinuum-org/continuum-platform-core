@@ -17,7 +17,15 @@ import org.projectcontinuum.core.credentials.model.CredentialUpdateRequest
 import org.projectcontinuum.core.credentials.service.CredentialService
 import org.springframework.http.HttpStatus
 import org.springframework.http.ResponseEntity
-import org.springframework.web.bind.annotation.*
+import org.springframework.web.bind.annotation.DeleteMapping
+import org.springframework.web.bind.annotation.GetMapping
+import org.springframework.web.bind.annotation.PathVariable
+import org.springframework.web.bind.annotation.PostMapping
+import org.springframework.web.bind.annotation.PutMapping
+import org.springframework.web.bind.annotation.RequestBody
+import org.springframework.web.bind.annotation.RequestHeader
+import org.springframework.web.bind.annotation.RequestMapping
+import org.springframework.web.bind.annotation.RestController
 import io.swagger.v3.oas.annotations.parameters.RequestBody as OpenApiRequestBody
 
 @RestController
@@ -25,7 +33,7 @@ import io.swagger.v3.oas.annotations.parameters.RequestBody as OpenApiRequestBod
 @Tag(name = OpenApiConfig.TAG_CREDENTIALS)
 @SecurityRequirement(name = OpenApiConfig.USER_ID_SECURITY_SCHEME)
 class CredentialController(
-  private val credentialService: CredentialService
+  private val credentialService: CredentialService,
 ) {
 
   companion object {
@@ -41,17 +49,17 @@ class CredentialController(
     description = """
 Stores a new credential owned by the caller. `data` must satisfy the JSON Schema (draft 4) of the given credential type
 version; each value is encrypted with AES-GCM before it is stored. Used by the management UI. Not idempotent: a
-second create with the same name is a 409."""
+second create with the same name is a 409.""",
   )
   @OpenApiRequestBody(
     description = "The credential.",
     required = true,
-    content = [Content(mediaType = "application/json", examples = [ExampleObject(name = "generic", summary = "AWS keys as a GENERIC credential", value = CredentialApiExamples.CREATE_CREDENTIAL_REQUEST)])]
+    content = [Content(mediaType = "application/json", examples = [ExampleObject(name = "generic", summary = "AWS keys as a GENERIC credential", value = CredentialApiExamples.CREATE_CREDENTIAL_REQUEST)])],
   )
   @ApiResponse(
     responseCode = "201",
     description = "Created. The response contains the decrypted `data`.",
-    content = [Content(mediaType = "application/json", schema = Schema(implementation = CredentialResponse::class), examples = [ExampleObject(value = CredentialApiExamples.CREDENTIAL_RESPONSE)])]
+    content = [Content(mediaType = "application/json", schema = Schema(implementation = CredentialResponse::class), examples = [ExampleObject(value = CredentialApiExamples.CREDENTIAL_RESPONSE)])],
   )
   @ApiResponse(
     responseCode = "400",
@@ -64,25 +72,25 @@ second create with the same name is a 409."""
         examples = [
           ExampleObject(name = "invalidField", value = CredentialApiExamples.VALIDATION_PROBLEM),
           ExampleObject(name = "schemaMismatch", value = CredentialApiExamples.SCHEMA_PROBLEM),
-          ExampleObject(name = "nulCharacter", value = CredentialApiExamples.NUL_IN_BODY_PROBLEM)
-        ]
-      )
-    ]
+          ExampleObject(name = "nulCharacter", value = CredentialApiExamples.NUL_IN_BODY_PROBLEM),
+        ],
+      ),
+    ],
   )
   @ApiResponse(
     responseCode = "404",
     description = "The credential type version does not exist.",
-    content = [Content(mediaType = OpenApiConfig.PROBLEM_JSON, schema = Schema(ref = OpenApiConfig.PROBLEM_DETAIL_SCHEMA), examples = [ExampleObject(value = CredentialApiExamples.TYPE_NOT_FOUND)])]
+    content = [Content(mediaType = OpenApiConfig.PROBLEM_JSON, schema = Schema(ref = OpenApiConfig.PROBLEM_DETAIL_SCHEMA), examples = [ExampleObject(value = CredentialApiExamples.TYPE_NOT_FOUND)])],
   )
   @ApiResponse(
     responseCode = "409",
     description = "The caller already has a credential with this name.",
-    content = [Content(mediaType = OpenApiConfig.PROBLEM_JSON, schema = Schema(ref = OpenApiConfig.PROBLEM_DETAIL_SCHEMA), examples = [ExampleObject(value = CredentialApiExamples.CREDENTIAL_CONFLICT)])]
+    content = [Content(mediaType = OpenApiConfig.PROBLEM_JSON, schema = Schema(ref = OpenApiConfig.PROBLEM_DETAIL_SCHEMA), examples = [ExampleObject(value = CredentialApiExamples.CREDENTIAL_CONFLICT)])],
   )
   fun createCredential(
     @Parameter(hidden = true)
     @RequestHeader("x-continuum-user-id", required = false, defaultValue = "anonymous") userId: String,
-    @Valid @RequestBody request: CredentialCreateRequest
+    @Valid @RequestBody request: CredentialCreateRequest,
   ): ResponseEntity<CredentialResponse> {
     val response = credentialService.createCredential(userId, request)
     return ResponseEntity.status(HttpStatus.CREATED).body(response)
@@ -94,16 +102,16 @@ second create with the same name is a 409."""
     summary = "List the caller's credentials",
     description = """
 Returns all of the caller's credentials **with decrypted `data`**. The workbench's credential picker reads `name` and
-`description` from it. $READ_SIDE_EFFECT"""
+`description` from it. $READ_SIDE_EFFECT""",
   )
   @ApiResponse(
     responseCode = "200",
     description = "The credentials; empty when the caller has none.",
-    content = [Content(mediaType = "application/json", array = ArraySchema(schema = Schema(implementation = CredentialResponse::class)))]
+    content = [Content(mediaType = "application/json", array = ArraySchema(schema = Schema(implementation = CredentialResponse::class)))],
   )
   fun listCredentials(
     @Parameter(hidden = true)
-    @RequestHeader("x-continuum-user-id", required = false, defaultValue = "anonymous") userId: String
+    @RequestHeader("x-continuum-user-id", required = false, defaultValue = "anonymous") userId: String,
   ): ResponseEntity<List<CredentialResponse>> {
     val response = credentialService.listCredentials(userId)
     return ResponseEntity.ok(response)
@@ -115,23 +123,23 @@ Returns all of the caller's credentials **with decrypted `data`**. The workbench
     summary = "Get one of the caller's credentials with its decrypted values",
     description = """
 Returns one credential with decrypted `data`. This is how a node gets its secret at run time: the feature worker calls
-it from the node's `execute()` with the workflow owner as `x-continuum-user-id` and reads `data`. $READ_SIDE_EFFECT"""
+it from the node's `execute()` with the workflow owner as `x-continuum-user-id` and reads `data`. $READ_SIDE_EFFECT""",
   )
   @ApiResponse(
     responseCode = "200",
     description = "The credential.",
-    content = [Content(mediaType = "application/json", schema = Schema(implementation = CredentialResponse::class), examples = [ExampleObject(value = CredentialApiExamples.CREDENTIAL_RESPONSE)])]
+    content = [Content(mediaType = "application/json", schema = Schema(implementation = CredentialResponse::class), examples = [ExampleObject(value = CredentialApiExamples.CREDENTIAL_RESPONSE)])],
   )
   @ApiResponse(
     responseCode = "404",
     description = "The caller has no credential with this name (other users' credentials are indistinguishable from unknown ones).",
-    content = [Content(mediaType = OpenApiConfig.PROBLEM_JSON, schema = Schema(ref = OpenApiConfig.PROBLEM_DETAIL_SCHEMA), examples = [ExampleObject(value = CredentialApiExamples.CREDENTIAL_NOT_FOUND)])]
+    content = [Content(mediaType = OpenApiConfig.PROBLEM_JSON, schema = Schema(ref = OpenApiConfig.PROBLEM_DETAIL_SCHEMA), examples = [ExampleObject(value = CredentialApiExamples.CREDENTIAL_NOT_FOUND)])],
   )
   fun getCredential(
     @Parameter(hidden = true)
     @RequestHeader("x-continuum-user-id", required = false, defaultValue = "anonymous") userId: String,
     @Parameter(description = NAME_DESCRIPTION, example = "aws-prod")
-    @PathVariable name: String
+    @PathVariable name: String,
   ): ResponseEntity<CredentialResponse> {
     val response = credentialService.getCredential(userId, name)
     return ResponseEntity.ok(response)
@@ -143,18 +151,18 @@ it from the node's `execute()` with the workflow owner as `x-continuum-user-id` 
     summary = "List the caller's credentials of one type",
     description = """
 Returns the caller's credentials of a credential type (any version), with decrypted `data`. The workbench's credential
-picker uses it when a node restricts the picker to a type. An unknown type is an empty list. $READ_SIDE_EFFECT"""
+picker uses it when a node restricts the picker to a type. An unknown type is an empty list. $READ_SIDE_EFFECT""",
   )
   @ApiResponse(
     responseCode = "200",
     description = "The credentials; empty when none match.",
-    content = [Content(mediaType = "application/json", array = ArraySchema(schema = Schema(implementation = CredentialResponse::class)))]
+    content = [Content(mediaType = "application/json", array = ArraySchema(schema = Schema(implementation = CredentialResponse::class)))],
   )
   fun getCredentialsByType(
     @Parameter(hidden = true)
     @RequestHeader("x-continuum-user-id", required = false, defaultValue = "anonymous") userId: String,
     @Parameter(description = "Credential type.", example = "GENERIC")
-    @PathVariable type: String
+    @PathVariable type: String,
   ): ResponseEntity<List<CredentialResponse>> {
     val response = credentialService.getCredentialsByType(userId, type)
     return ResponseEntity.ok(response)
@@ -164,12 +172,12 @@ picker uses it when a node restricts the picker to a type. An unknown type is an
   @Operation(
     operationId = "listCredentialsByTypeVersion",
     summary = "List the caller's credentials of one type version",
-    description = "Like `GET /api/v1/credentials/type/{type}`, restricted to one type version. $READ_SIDE_EFFECT"
+    description = "Like `GET /api/v1/credentials/type/{type}`, restricted to one type version. $READ_SIDE_EFFECT",
   )
   @ApiResponse(
     responseCode = "200",
     description = "The credentials; empty when none match.",
-    content = [Content(mediaType = "application/json", array = ArraySchema(schema = Schema(implementation = CredentialResponse::class)))]
+    content = [Content(mediaType = "application/json", array = ArraySchema(schema = Schema(implementation = CredentialResponse::class)))],
   )
   fun getCredentialsByTypeAndVersion(
     @Parameter(hidden = true)
@@ -177,7 +185,7 @@ picker uses it when a node restricts the picker to a type. An unknown type is an
     @Parameter(description = "Credential type.", example = "GENERIC")
     @PathVariable type: String,
     @Parameter(description = "Credential type version.", example = "1.0.0")
-    @PathVariable version: String
+    @PathVariable version: String,
   ): ResponseEntity<List<CredentialResponse>> {
     val response = credentialService.getCredentialsByTypeAndVersion(userId, type, version)
     return ResponseEntity.ok(response)
@@ -190,12 +198,12 @@ picker uses it when a node restricts the picker to a type. An unknown type is an
     description = """
 Changes the given fields of one of the caller's credentials; omitted fields keep their value. `name` renames it (nodes
 that reference the old name then fail), `data` replaces all values and is checked against the (possibly new) type's
-schema. A null `description` keeps the current one. Idempotent for the same body."""
+schema. A null `description` keeps the current one. Idempotent for the same body.""",
   )
   @OpenApiRequestBody(
     description = "The fields to change.",
     required = true,
-    content = [Content(mediaType = "application/json", examples = [ExampleObject(name = "rotate", summary = "Rotate the keys", value = CredentialApiExamples.UPDATE_CREDENTIAL_REQUEST)])]
+    content = [Content(mediaType = "application/json", examples = [ExampleObject(name = "rotate", summary = "Rotate the keys", value = CredentialApiExamples.UPDATE_CREDENTIAL_REQUEST)])],
   )
   @ApiResponse(responseCode = "200", description = "Updated.", content = [Content(mediaType = "application/json", schema = Schema(implementation = CredentialResponse::class))])
   @ApiResponse(
@@ -208,27 +216,27 @@ schema. A null `description` keeps the current one. Idempotent for the same body
         schema = Schema(ref = OpenApiConfig.PROBLEM_DETAIL_SCHEMA),
         examples = [
           ExampleObject(name = "schemaMismatch", value = CredentialApiExamples.SCHEMA_PROBLEM),
-          ExampleObject(name = "nulCharacter", value = CredentialApiExamples.NUL_IN_BODY_PROBLEM)
-        ]
-      )
-    ]
+          ExampleObject(name = "nulCharacter", value = CredentialApiExamples.NUL_IN_BODY_PROBLEM),
+        ],
+      ),
+    ],
   )
   @ApiResponse(
     responseCode = "404",
     description = "The caller has no credential with this name, or the new type version does not exist.",
-    content = [Content(mediaType = OpenApiConfig.PROBLEM_JSON, schema = Schema(ref = OpenApiConfig.PROBLEM_DETAIL_SCHEMA), examples = [ExampleObject(value = CredentialApiExamples.CREDENTIAL_NOT_FOUND)])]
+    content = [Content(mediaType = OpenApiConfig.PROBLEM_JSON, schema = Schema(ref = OpenApiConfig.PROBLEM_DETAIL_SCHEMA), examples = [ExampleObject(value = CredentialApiExamples.CREDENTIAL_NOT_FOUND)])],
   )
   @ApiResponse(
     responseCode = "409",
     description = "The new name is already used, or the credential was changed concurrently (retry).",
-    content = [Content(mediaType = OpenApiConfig.PROBLEM_JSON, schema = Schema(ref = OpenApiConfig.PROBLEM_DETAIL_SCHEMA), examples = [ExampleObject(value = CredentialApiExamples.CREDENTIAL_CONFLICT)])]
+    content = [Content(mediaType = OpenApiConfig.PROBLEM_JSON, schema = Schema(ref = OpenApiConfig.PROBLEM_DETAIL_SCHEMA), examples = [ExampleObject(value = CredentialApiExamples.CREDENTIAL_CONFLICT)])],
   )
   fun updateCredential(
     @Parameter(hidden = true)
     @RequestHeader("x-continuum-user-id", required = false, defaultValue = "anonymous") userId: String,
     @Parameter(description = NAME_DESCRIPTION, example = "aws-prod")
     @PathVariable name: String,
-    @Valid @RequestBody request: CredentialUpdateRequest
+    @Valid @RequestBody request: CredentialUpdateRequest,
   ): ResponseEntity<CredentialResponse> {
     val response = credentialService.updateCredential(userId, name, request)
     return ResponseEntity.ok(response)
@@ -238,19 +246,19 @@ schema. A null `description` keeps the current one. Idempotent for the same body
   @Operation(
     operationId = "deleteCredential",
     summary = "Delete a credential",
-    description = "Deletes one of the caller's credentials. Nodes that reference it fail on their next run. A second delete is a 404."
+    description = "Deletes one of the caller's credentials. Nodes that reference it fail on their next run. A second delete is a 404.",
   )
   @ApiResponse(responseCode = "204", description = "Deleted.")
   @ApiResponse(
     responseCode = "404",
     description = "The caller has no credential with this name.",
-    content = [Content(mediaType = OpenApiConfig.PROBLEM_JSON, schema = Schema(ref = OpenApiConfig.PROBLEM_DETAIL_SCHEMA), examples = [ExampleObject(value = CredentialApiExamples.CREDENTIAL_NOT_FOUND)])]
+    content = [Content(mediaType = OpenApiConfig.PROBLEM_JSON, schema = Schema(ref = OpenApiConfig.PROBLEM_DETAIL_SCHEMA), examples = [ExampleObject(value = CredentialApiExamples.CREDENTIAL_NOT_FOUND)])],
   )
   fun deleteCredential(
     @Parameter(hidden = true)
     @RequestHeader("x-continuum-user-id", required = false, defaultValue = "anonymous") userId: String,
     @Parameter(description = NAME_DESCRIPTION, example = "aws-prod")
-    @PathVariable name: String
+    @PathVariable name: String,
   ): ResponseEntity<Void> {
     credentialService.deleteCredential(userId, name)
     return ResponseEntity.noContent().build()

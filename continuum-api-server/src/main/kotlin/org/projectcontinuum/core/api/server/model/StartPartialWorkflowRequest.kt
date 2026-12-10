@@ -6,7 +6,7 @@ import org.projectcontinuum.core.commons.model.PortData
 
 @Schema(
   name = "StartPartialWorkflowRequest",
-  description = "A workflow, the node whose result is wanted, and the outputs earlier runs already produced."
+  description = "A workflow, the node whose result is wanted, and the outputs earlier runs already produced.",
 )
 data class StartPartialWorkflowRequest(
   @field:Schema(description = "The whole workflow (the content of a `.cwf` file). Validated exactly like `POST /api/v1/workflow`.")
@@ -17,7 +17,7 @@ data class StartPartialWorkflowRequest(
       "every node inside it is cached (an entry for the loop node itself is optional) (and what it reads stays cached), otherwise it runs again " +
       "as a whole. Every other node ends " +
       "`NOT_REQUESTED`. A node inside a loop makes the whole loop the target.",
-    example = "normalize"
+    example = "normalize",
   )
   val targetNodeId: String,
   @field:Schema(
@@ -31,7 +31,7 @@ data class StartPartialWorkflowRequest(
       "`<workflowId>` of one of the caller's own runs, a `<nodeId>` equal to the key it is sent under and a `<port>` " +
       "equal to its port id; flow variables go on the `\$variable` port as an object; failed results (`\$error` or status " +
       "`FAILED`) are not accepted. The target and everything downstream of it must have no output.",
-    requiredMode = Schema.RequiredMode.NOT_REQUIRED
+    requiredMode = Schema.RequiredMode.NOT_REQUIRED,
   )
-  val nodeToOutputsMap: Map<String, Map<String, PortData>> = emptyMap()
+  val nodeToOutputsMap: Map<String, Map<String, PortData>> = emptyMap(),
 )

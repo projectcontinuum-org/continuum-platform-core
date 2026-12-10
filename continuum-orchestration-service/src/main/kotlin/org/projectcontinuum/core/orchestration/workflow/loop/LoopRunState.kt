@@ -16,7 +16,7 @@ enum class LoopPhase { NOT_STARTED, ITERATING, FINISHED }
  */
 class LoopRunState(
   /** The workflow node id whose phase, iteration and effective limit this state represents. */
-  val loopId: String
+  val loopId: String,
 ) {
   /** The execution phase controls readiness and whether an enclosing loop may restart this loop. */
   var phase: LoopPhase = LoopPhase.NOT_STARTED

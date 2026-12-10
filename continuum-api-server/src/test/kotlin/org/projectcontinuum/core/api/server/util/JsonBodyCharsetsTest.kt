@@ -58,8 +58,8 @@ class JsonBodyCharsetsTest {
       "application/json;charset=klingon",
       "application/json; charset=\"no-such-charset\"",
       "application/json;charset=",
-      "application/json;CHARSET=bad name"
-    ]
+      "application/json;CHARSET=bad name",
+    ],
   )
   fun `a charset parameter that names no usable charset is recognised`(contentType: String) {
     assertTrue(JsonBodyCharsets.namesUnsupportedCharset(contentType = contentType))
@@ -73,8 +73,8 @@ class JsonBodyCharsetsTest {
       "application/json; charset=\"ISO-8859-1\"",
       "application/json;charset=utf8",
       "application/json;charset=latin1",
-      "text/plain"
-    ]
+      "text/plain",
+    ],
   )
   fun `a missing or known charset is not treated as unsupported`(contentType: String) {
     // Given a JSON type without a charset or with a canonical or alias name, then the body is readable
@@ -87,8 +87,8 @@ class JsonBodyCharsetsTest {
       "text/plain;charset=klingon",
       "application/xml;charset=klingon",
       "multipart/form-data; boundary=x; charset=klingon",
-      "application/jsonx;charset=klingon"
-    ]
+      "application/jsonx;charset=klingon",
+    ],
   )
   fun `a bad charset on a non-JSON media type is left to the unsupported media type answer`(contentType: String) {
     // Given a media type the endpoints do not consume, then it is not taken for an unreadable JSON body
@@ -101,8 +101,8 @@ class JsonBodyCharsetsTest {
       "APPLICATION/JSON;charset=klingon",
       " application/json ;charset=klingon",
       "application/problem+json;charset=klingon",
-      "application/vnd.continuum+json; charset=klingon"
-    ]
+      "application/vnd.continuum+json; charset=klingon",
+    ],
   )
   fun `a bad charset on any JSON media type is recognised, whatever the case and spacing`(contentType: String) {
     // Given application/json in any case or any +json type, then the bad charset is recognised
@@ -120,7 +120,7 @@ class JsonBodyCharsetsTest {
     assertTrue(JsonBodyCharsets.isReadAsRawBytes(charset = aliased))
     assertEquals(
       JsonBodyCharsets.isReadAsRawBytes(charset = Charset.forName(canonical)),
-      JsonBodyCharsets.isReadAsRawBytes(charset = aliased)
+      JsonBodyCharsets.isReadAsRawBytes(charset = aliased),
     )
   }
 
@@ -136,7 +136,7 @@ class JsonBodyCharsetsTest {
     val body = byteArrayOf('"'.code.toByte(), 0xE9.toByte(), '"'.code.toByte())
     assertEquals(
       JsonBodyCharsets.decodeStrictly(body = body, charset = Charset.forName(canonical)),
-      JsonBodyCharsets.decodeStrictly(body = body, charset = aliased)
+      JsonBodyCharsets.decodeStrictly(body = body, charset = aliased),
     )
   }
 

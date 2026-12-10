@@ -6,17 +6,15 @@ import org.springframework.stereotype.Component
 
 @Component
 class ContinuumNodeMcpResources(
-    private val nodeExplorerService: NodeExplorerService
+  private val nodeExplorerService: NodeExplorerService,
 ) {
 
-    @McpResource(
-        uri = "continuum-node://{nodeId}/documentation",
-        name = "Continuum node documentation",
-        description = "Markdown documentation for a registered Continuum node",
-        mimeType = "text/markdown"
-    )
-    fun getNodeDocumentation(nodeId: String): String {
-        return nodeExplorerService.getDocumentation(nodeId)
-            ?: "No documentation available for node '$nodeId'."
-    }
+  @McpResource(
+    uri = "continuum-node://{nodeId}/documentation",
+    name = "Continuum node documentation",
+    description = "Markdown documentation for a registered Continuum node",
+    mimeType = "text/markdown",
+  )
+  fun getNodeDocumentation(nodeId: String): String = nodeExplorerService.getDocumentation(nodeId)
+    ?: "No documentation available for node '$nodeId'."
 }

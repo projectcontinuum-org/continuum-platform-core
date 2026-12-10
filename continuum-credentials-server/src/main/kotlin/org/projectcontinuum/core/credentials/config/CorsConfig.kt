@@ -30,17 +30,15 @@ class CorsConfig {
   }
 
   @Bean
-  fun webConfigurer(): WebMvcConfigurer {
-    return object : WebMvcConfigurer {
+  fun webConfigurer(): WebMvcConfigurer = object : WebMvcConfigurer {
 
-      override fun addResourceHandlers(registry: ResourceHandlerRegistry) {
-        registry.addResourceHandler("/ui/**")
-          .addResourceLocations("classpath:/static/")
-      }
+    override fun addResourceHandlers(registry: ResourceHandlerRegistry) {
+      registry.addResourceHandler("/ui/**")
+        .addResourceLocations("classpath:/static/")
+    }
 
-      override fun addViewControllers(registry: ViewControllerRegistry) {
-        registry.addRedirectViewController("/", "/ui/")
-      }
+    override fun addViewControllers(registry: ViewControllerRegistry) {
+      registry.addRedirectViewController("/", "/ui/")
     }
   }
 }

@@ -15,24 +15,23 @@ class LoopConditionValidatorTableTest {
   private val validator = LoopConditionValidators.default
 
   @TestFactory
-  fun `every table row gives its expected validation result`(): List<DynamicTest> =
-    CelConditionTable.rows.map { row ->
-      DynamicTest.dynamicTest(row.id) {
-        val result = validator.check(text = row.input)
-        if (row.valid) {
-          assertTrue(result is LoopConditionCheckResult.Valid, "${row.id}: expected valid, got $result")
-          val valid = result as LoopConditionCheckResult.Valid
-          assertEquals(LoopConditionResultType.valueOf(row.resultType!!.uppercase()), valid.resultType, row.id)
-          assertEquals(row.readsVariables, valid.readVariables, row.id)
-        } else {
-          assertTrue(result is LoopConditionCheckResult.Invalid, "${row.id}: expected invalid, got $result")
-          val invalid = result as LoopConditionCheckResult.Invalid
-          assertEquals(LoopConditionIssueCode.valueOf(row.code!!), invalid.code, "${row.id}: ${invalid.message}")
-          assertTrue(invalid.message.startsWith(invalid.code.reasonText), "${row.id}: ${invalid.message}")
-          row.column?.let { expectedColumn -> assertEquals(expectedColumn, invalid.column, "${row.id}: ${invalid.message}") }
-        }
+  fun `every table row gives its expected validation result`(): List<DynamicTest> = CelConditionTable.rows.map { row ->
+    DynamicTest.dynamicTest(row.id) {
+      val result = validator.check(text = row.input)
+      if (row.valid) {
+        assertTrue(result is LoopConditionCheckResult.Valid, "${row.id}: expected valid, got $result")
+        val valid = result as LoopConditionCheckResult.Valid
+        assertEquals(LoopConditionResultType.valueOf(row.resultType!!.uppercase()), valid.resultType, row.id)
+        assertEquals(row.readsVariables, valid.readVariables, row.id)
+      } else {
+        assertTrue(result is LoopConditionCheckResult.Invalid, "${row.id}: expected invalid, got $result")
+        val invalid = result as LoopConditionCheckResult.Invalid
+        assertEquals(LoopConditionIssueCode.valueOf(row.code!!), invalid.code, "${row.id}: ${invalid.message}")
+        assertTrue(invalid.message.startsWith(invalid.code.reasonText), "${row.id}: ${invalid.message}")
+        row.column?.let { expectedColumn -> assertEquals(expectedColumn, invalid.column, "${row.id}: ${invalid.message}") }
       }
     }
+  }
 
   @Test
   fun `the table has a row for every validation code and every code is a known one`() {

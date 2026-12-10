@@ -79,7 +79,7 @@ class CelInWorkflowSpikeTest {
         WorkflowOptions.newBuilder()
           .setWorkflowId(workflowId)
           .setTaskQueue(SPIKE_TASK_QUEUE)
-          .build()
+          .build(),
       )
       val resultFuture = WorkflowClient.execute(workflowStub::countIterations)
       val iterationCount = resultFuture.get(30, TimeUnit.SECONDS)

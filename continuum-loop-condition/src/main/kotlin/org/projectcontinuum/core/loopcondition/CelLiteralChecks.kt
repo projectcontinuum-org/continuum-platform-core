@@ -13,7 +13,7 @@ internal object CelLiteralChecks {
 
   fun check(
     checkedAst: CelAbstractSyntaxTree,
-    environment: LoopCelEnvironment
+    environment: LoopCelEnvironment,
   ): LoopConditionCheckResult.Invalid? {
     val validationResult = environment.literalValidator.validate(checkedAst)
     if (!validationResult.hasError()) return null
@@ -22,7 +22,7 @@ internal object CelLiteralChecks {
     return LoopConditionIssues.invalid(
       code = LoopConditionIssueCode.INVALID_LITERAL,
       detail = firstIssue.message,
-      zeroBasedOffset = offset
+      zeroBasedOffset = offset,
     )
   }
 }

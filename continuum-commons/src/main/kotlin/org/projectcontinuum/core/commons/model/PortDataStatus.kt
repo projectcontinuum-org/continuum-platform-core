@@ -6,5 +6,5 @@ import io.swagger.v3.oas.annotations.media.Schema
 enum class PortDataStatus {
   SUCCESS,
   FAILED,
-  WARNING
+  WARNING,
 }

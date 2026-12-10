@@ -1,6 +1,10 @@
 package org.projectcontinuum.core.commons.utils
 
-import org.junit.jupiter.api.Assertions.*
+import org.junit.jupiter.api.Assertions.assertDoesNotThrow
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertNotNull
+import org.junit.jupiter.api.Assertions.assertNull
+import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
 import org.junit.jupiter.api.io.TempDir
@@ -16,7 +20,7 @@ class NodeInputReaderTest {
    */
   private fun writeParquetFile(
     rows: List<Map<String, Any>>,
-    portId: String = "port-0"
+    portId: String = "port-0",
   ): Path {
     val writer = NodeOutputWriter(tempDir)
     val portWriter = writer.createOutputPortWriter(portId)
@@ -32,7 +36,7 @@ class NodeInputReaderTest {
     val inputRows = listOf(
       mapOf("name" to "Alice", "age" to 25),
       mapOf("name" to "Bob", "age" to 30),
-      mapOf("name" to "Charlie", "age" to 35)
+      mapOf("name" to "Charlie", "age" to 35),
     )
     val filePath = writeParquetFile(inputRows)
 
@@ -82,7 +86,7 @@ class NodeInputReaderTest {
       mapOf("a" to 2),
       mapOf("a" to 3),
       mapOf("a" to 4),
-      mapOf("a" to 5)
+      mapOf("a" to 5),
     )
     val filePath = writeParquetFile(inputRows)
 
@@ -134,10 +138,12 @@ class NodeInputReaderTest {
 
   @Test
   fun `reset allows re-reading from the beginning`() {
-    val filePath = writeParquetFile(listOf(
-      mapOf("name" to "Alice"),
-      mapOf("name" to "Bob")
-    ))
+    val filePath = writeParquetFile(
+      listOf(
+        mapOf("name" to "Alice"),
+        mapOf("name" to "Bob"),
+      ),
+    )
 
     NodeInputReader(filePath).use { reader ->
       // First pass
@@ -174,11 +180,13 @@ class NodeInputReaderTest {
 
   @Test
   fun `reset mid-stream restarts from beginning`() {
-    val filePath = writeParquetFile(listOf(
-      mapOf("i" to 1),
-      mapOf("i" to 2),
-      mapOf("i" to 3)
-    ))
+    val filePath = writeParquetFile(
+      listOf(
+        mapOf("i" to 1),
+        mapOf("i" to 2),
+        mapOf("i" to 3),
+      ),
+    )
 
     NodeInputReader(filePath).use { reader ->
       // Read only first row, then reset
@@ -235,7 +243,7 @@ class NodeInputReaderTest {
       "longVal" to 9876543210L,
       "floatVal" to 1.5f,
       "doubleVal" to 3.14,
-      "boolVal" to false
+      "boolVal" to false,
     )
     val filePath = writeParquetFile(listOf(inputRow))
 
@@ -273,4 +281,3 @@ class NodeInputReaderTest {
     }
   }
 }
-

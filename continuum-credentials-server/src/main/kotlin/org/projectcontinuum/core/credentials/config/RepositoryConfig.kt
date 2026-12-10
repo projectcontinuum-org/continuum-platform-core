@@ -17,19 +17,19 @@ class RepositoryConfig {
   @ConditionalOnProperty(
     name = ["continuum.core.credentials.storage-backend"],
     havingValue = "postgres",
-    matchIfMissing = true
+    matchIfMissing = true,
   )
   fun postgresCredentialRepository(
-    springDataRepository: SpringDataCredentialRepository
+    springDataRepository: SpringDataCredentialRepository,
   ): CredentialRepository = PostgresCredentialRepository(springDataRepository)
 
   @Bean
   @ConditionalOnProperty(
     name = ["continuum.core.credentials.storage-backend"],
     havingValue = "postgres",
-    matchIfMissing = true
+    matchIfMissing = true,
   )
   fun postgresCredentialTypeRepository(
-    springDataRepository: SpringDataCredentialTypeRepository
+    springDataRepository: SpringDataCredentialTypeRepository,
   ): CredentialTypeRepository = PostgresCredentialTypeRepository(springDataRepository)
 }

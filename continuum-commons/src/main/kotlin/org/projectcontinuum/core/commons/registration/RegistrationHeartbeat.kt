@@ -27,7 +27,7 @@ class RegistrationHeartbeat(
   private val logger: Logger = LoggerFactory.getLogger(RegistrationHeartbeat::class.java),
   private val onBeatFailure: (Throwable) -> Unit = { failure ->
     logger.error("Registration beat '{}' failed; it is repeated at the next interval", name, failure)
-  }
+  },
 ) {
 
   /** True once [start] has been called; makes a second [start] a no-op so only one beat chain ever exists. */

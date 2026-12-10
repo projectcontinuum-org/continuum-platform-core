@@ -23,7 +23,7 @@ class CelLoopConditionValidatorRobustnessTest {
       "vars[\"a\"] == \"" + "\\\\".repeat(1015) + "\"",
       "[".repeat(32) + "1" + "]".repeat(32) + ".size() > 0" + " ".repeat(1900),
       "true" + " && [1].exists(x, x > 0)".repeat(80),
-      "vars[\"a\"] == x" + ".f()".repeat(500)
+      "vars[\"a\"] == x" + ".f()".repeat(500),
     )
     validator.check(text = "vars[\"warm\"] == true")
 

@@ -11,7 +11,9 @@ import java.time.ZoneId
  * (tasks scheduled while running are run too) and records every delay. [shutDown] drops pending tasks, like the
  * production executor's `shutdownNow`.
  */
-class VirtualTimeScheduler : RetryScheduler, DelayedTaskScheduler {
+class VirtualTimeScheduler :
+  RetryScheduler,
+  DelayedTaskScheduler {
 
   private class Pending(val dueAtMillis: Long, val task: () -> Unit)
 

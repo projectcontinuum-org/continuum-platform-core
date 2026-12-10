@@ -1,9 +1,17 @@
 package org.projectcontinuum.core.worker.starter.activity
 
+import com.fasterxml.jackson.module.kotlin.KotlinModule
+import io.temporal.activity.Activity
+import io.temporal.activity.ActivityExecutionContext
+import io.temporal.client.ActivityCompletionException
+import io.temporal.common.converter.JacksonJsonPayloadConverter
+import io.temporal.spring.boot.ActivityImpl
+import jakarta.annotation.PostConstruct
 import org.projectcontinuum.core.commons.activity.IContinuumNodeActivity
 import org.projectcontinuum.core.commons.annotation.ContinuumNode
 import org.projectcontinuum.core.commons.constant.TaskQueues
 import org.projectcontinuum.core.commons.context.ContinuumOwnerContext
+import org.projectcontinuum.core.commons.context.CredentialFetcher
 import org.projectcontinuum.core.commons.context.ExecutionContext
 import org.projectcontinuum.core.commons.context.NodeExecution
 import org.projectcontinuum.core.commons.exception.NodeRuntimeException
@@ -21,15 +29,7 @@ import org.projectcontinuum.core.commons.utils.FlowVariables
 import org.projectcontinuum.core.commons.utils.NodeInputReader
 import org.projectcontinuum.core.commons.utils.NodeOutputWriter
 import org.projectcontinuum.core.commons.workflow.IContinuumWorkflow
-import org.projectcontinuum.core.commons.context.CredentialFetcher
 import org.projectcontinuum.core.worker.starter.credential.CredentialFetcherService
-import com.fasterxml.jackson.module.kotlin.KotlinModule
-import io.temporal.activity.Activity
-import io.temporal.activity.ActivityExecutionContext
-import io.temporal.client.ActivityCompletionException
-import io.temporal.common.converter.JacksonJsonPayloadConverter
-import io.temporal.spring.boot.ActivityImpl
-import jakarta.annotation.PostConstruct
 import org.slf4j.LoggerFactory
 import org.springframework.beans.factory.annotation.Value
 import org.springframework.context.ApplicationContext
@@ -116,11 +116,11 @@ class ContinuumNodeActivity(
   @param:Value("\${continuum.core.worker.heartbeat-interval-ms:60000}")
   private val heartbeatIntervalMs: Long,
   @param:Value("\${continuum.core.worker.flow-variables.max-size-bytes:65536}")
-  private val maxFlowVariablesSizeBytes: Long = DEFAULT_MAX_FLOW_VARIABLES_SIZE_BYTES
+  private val maxFlowVariablesSizeBytes: Long = DEFAULT_MAX_FLOW_VARIABLES_SIZE_BYTES,
 ) : IContinuumNodeActivity {
 
   companion object {
-    private val LOGGER = LoggerFactory.getLogger(ContinuumNodeActivity::class.java)
+    private val logger = LoggerFactory.getLogger(ContinuumNodeActivity::class.java)
 
     /** Default cap on the serialized size of the flow variables one node sets (64 KiB). */
     const val DEFAULT_MAX_FLOW_VARIABLES_SIZE_BYTES = 65536L
@@ -160,7 +160,7 @@ class ContinuumNodeActivity(
         portIds = processNode.inputPorts.keys +
           processNode.outputPorts.keys +
           processNode.metadata.inputs.orEmpty().keys +
-          processNode.metadata.outputs.orEmpty().keys
+          processNode.metadata.outputs.orEmpty().keys,
       )
       processNodeClassNames.add(beanType.name)
     }
@@ -170,12 +170,12 @@ class ContinuumNodeActivity(
       val triggerNode = applicationContext.getBean(beanType) as TriggerNodeModel
       validateReservedPortIds(
         nodeClass = beanType,
-        portIds = triggerNode.outputPorts.keys + triggerNode.metadata.outputs.orEmpty().keys
+        portIds = triggerNode.outputPorts.keys + triggerNode.metadata.outputs.orEmpty().keys,
       )
       triggerNodeClassNames.add(beanType.name)
     }
-    LOGGER.info("Registered process nodes: $processNodeClassNames")
-    LOGGER.info("Registered trigger nodes: $triggerNodeClassNames")
+    logger.info("Registered process nodes: $processNodeClassNames")
+    logger.info("Registered trigger nodes: $triggerNodeClassNames")
   }
 
   /**
@@ -236,7 +236,7 @@ class ContinuumNodeActivity(
    */
   override fun run(
     node: ContinuumWorkflowModel.Node,
-    inputs: Map<String, PortData>
+    inputs: Map<String, PortData>,
   ): IContinuumNodeActivity.NodeActivityOutput {
     val startTimestamp = System.currentTimeMillis()
     val runStatistics = NodeRunStatistics()
@@ -261,7 +261,7 @@ class ContinuumNodeActivity(
     val nodeExecution = NodeExecution(
       workflowId = activityContext.info.workflowId,
       nodeId = node.id,
-      folderName = ExecutionFolderName.of(startedAt = Instant.ofEpochMilli(startTimestamp), uuid = UUID.randomUUID())
+      folderName = ExecutionFolderName.of(startedAt = Instant.ofEpochMilli(startTimestamp), uuid = UUID.randomUUID()),
     )
 
     // The execution folder of this attempt, once the layout accepted the ids; deleted in finally whatever the outcome
@@ -274,7 +274,7 @@ class ContinuumNodeActivity(
         workflowId = nodeExecution.workflowId,
         nodeId = node.id,
         executionFolder = nodeExecution.folderName,
-        cacheStoragePath = cacheStoragePath
+        cacheStoragePath = cacheStoragePath,
       )
       // Create the execution folder. It is new for every attempt; emptying it anyway keeps the attempt independent of
       // whatever might already be on disk.
@@ -290,8 +290,9 @@ class ContinuumNodeActivity(
             nodeExecution = nodeExecution,
             progressCallback = progressCallback,
             executionStartTime = executionStartTime,
-            runStatistics = runStatistics
+            runStatistics = runStatistics,
           )
+
         triggerNodeClassNames.contains(nodeModel) ->
           executeTriggerNode(
             node = node,
@@ -300,8 +301,9 @@ class ContinuumNodeActivity(
             nodeExecution = nodeExecution,
             progressCallback = progressCallback,
             executionStartTime = executionStartTime,
-            runStatistics = runStatistics
+            runStatistics = runStatistics,
           )
+
         else -> createErrorOutput(node.id, "Node model '$nodeModel' not found")
       }
       cancellation.rethrowIfCancelled()
@@ -309,7 +311,7 @@ class ContinuumNodeActivity(
         node = node,
         nodeOutput = nodeOutput,
         startTimestamp = startTimestamp,
-        runStatistics = runStatistics
+        runStatistics = runStatistics,
       )
     } catch (e: NodeRuntimeException) {
       cancellation.rethrowIfCancelled()
@@ -317,7 +319,7 @@ class ContinuumNodeActivity(
         node = node,
         nodeOutput = handleNodeException(node, e),
         startTimestamp = startTimestamp,
-        runStatistics = runStatistics
+        runStatistics = runStatistics,
       )
     } catch (e: Throwable) {
       // Report the cancellation to Temporal, not whatever the interrupted node threw on its way out
@@ -352,7 +354,7 @@ class ContinuumNodeActivity(
         runCatching { Files.deleteIfExists(perNodeFolder) }
       }
     } catch (e: Exception) {
-      LOGGER.warn("Could not delete execution folder '$folder'", e)
+      logger.warn("Could not delete execution folder '$folder'", e)
     }
   }
 
@@ -417,18 +419,18 @@ class ContinuumNodeActivity(
     nodeExecution: NodeExecution,
     progressCallback: NodeProgressCallback,
     executionStartTime: AtomicLong,
-    runStatistics: NodeRunStatistics
+    runStatistics: NodeRunStatistics,
   ): IContinuumNodeActivity.NodeActivityOutput {
     val nodeModel = node.data.nodeModel
     val inputFlowVariables = FlowVariables.extract(inputs)
 
-    LOGGER.info("Downloading input files for node ${node.id} ($nodeModel)")
+    logger.info("Downloading input files for node ${node.id} ($nodeModel)")
     val nodeInputs = prepareNodeInputs(
       nodeId = node.id,
       inputs = FlowVariables.withoutSystemPorts(inputs),
-      storageLayout = storageLayout
+      storageLayout = storageLayout,
     )
-    LOGGER.info("Input files downloaded for node ${node.id} ($nodeModel)")
+    logger.info("Input files downloaded for node ${node.id} ($nodeModel)")
     runStatistics.inputRowCounts = countInputRows(nodeId = node.id, nodeInputs = nodeInputs)
 
     val nodeOutputWriter = NodeOutputWriter(outputDirectoryPath = storageLayout.nodeCacheFolder(nodeId = node.id))
@@ -442,7 +444,7 @@ class ContinuumNodeActivity(
       inputs = nodeInputs,
       nodeOutputWriter = nodeOutputWriter,
       nodeProgressCallback = progressCallback,
-      executionContext = executionContext
+      executionContext = executionContext,
     )
 
     progressCallback.report(NodeProgress(100))
@@ -450,14 +452,14 @@ class ContinuumNodeActivity(
     val emittedFlowVariables = executionContext.getOutputFlowVariables()
     checkFlowVariablesSize(node = node, flowVariables = emittedFlowVariables)
 
-    LOGGER.info("Uploading output files for node ${node.id} ($nodeModel)")
+    logger.info("Uploading output files for node ${node.id} ($nodeModel)")
     val nodeOutput = prepareNodeOutputs(nodeId = node.id, nodeOutputWriter = nodeOutputWriter, storageLayout = storageLayout)
-    LOGGER.info("Output files uploaded for node ${node.id} ($nodeModel)")
+    logger.info("Output files uploaded for node ${node.id} ($nodeModel)")
     runStatistics.outputRowCounts = countOutputRows(nodeOutput = nodeOutput, nodeOutputWriter = nodeOutputWriter)
 
     return IContinuumNodeActivity.NodeActivityOutput(
       nodeId = node.id,
-      outputs = withFlowVariables(outputs = nodeOutput, flowVariables = emittedFlowVariables)
+      outputs = withFlowVariables(outputs = nodeOutput, flowVariables = emittedFlowVariables),
     )
   }
 
@@ -473,7 +475,7 @@ class ContinuumNodeActivity(
     nodeExecution: NodeExecution,
     progressCallback: NodeProgressCallback,
     executionStartTime: AtomicLong,
-    runStatistics: NodeRunStatistics
+    runStatistics: NodeRunStatistics,
   ): IContinuumNodeActivity.NodeActivityOutput {
     val nodeOutputWriter = NodeOutputWriter(outputDirectoryPath = storageLayout.nodeCacheFolder(nodeId = node.id))
 
@@ -481,13 +483,13 @@ class ContinuumNodeActivity(
 
     val executionContext = createExecutionContext(
       inputFlowVariables = FlowVariables.extract(ports = inputs),
-      nodeExecution = nodeExecution
+      nodeExecution = nodeExecution,
     )
 
     createTriggerNode(node.data.nodeModel).run(
       node = node,
       nodeOutputWriter = nodeOutputWriter,
-      executionContext = executionContext
+      executionContext = executionContext,
     )
 
     progressCallback.report(NodeProgress(100))
@@ -500,7 +502,7 @@ class ContinuumNodeActivity(
 
     return IContinuumNodeActivity.NodeActivityOutput(
       nodeId = node.id,
-      outputs = withFlowVariables(outputs = nodeOutput, flowVariables = emittedFlowVariables)
+      outputs = withFlowVariables(outputs = nodeOutput, flowVariables = emittedFlowVariables),
     )
   }
 
@@ -512,7 +514,7 @@ class ContinuumNodeActivity(
    */
   private fun createExecutionContext(
     inputFlowVariables: Map<String, Any>,
-    nodeExecution: NodeExecution
+    nodeExecution: NodeExecution,
   ): ExecutionContext {
     val ownerId = ContinuumOwnerContext.get()
     return ExecutionContext(
@@ -523,7 +525,7 @@ class ContinuumNodeActivity(
         CredentialFetcher { null }
       },
       inputFlowVariables = inputFlowVariables,
-      nodeExecution = nodeExecution
+      nodeExecution = nodeExecution,
     )
   }
 
@@ -544,7 +546,7 @@ class ContinuumNodeActivity(
         isRetriable = false,
         workflowId = Activity.getExecutionContext().info.workflowId,
         nodeId = node.id,
-        message = "Flow variables of node '${node.id}' cannot be serialized to JSON: ${e.message}"
+        message = "Flow variables of node '${node.id}' cannot be serialized to JSON: ${e.message}",
       )
     }
     if (serializedSizeBytes > maxFlowVariablesSizeBytes) {
@@ -553,7 +555,7 @@ class ContinuumNodeActivity(
         workflowId = Activity.getExecutionContext().info.workflowId,
         nodeId = node.id,
         message = "Flow variables of node '${node.id}' are $serializedSizeBytes bytes, max $maxFlowVariablesSizeBytes " +
-          "(continuum.core.worker.flow-variables.max-size-bytes)"
+          "(continuum.core.worker.flow-variables.max-size-bytes)",
       )
     }
   }
@@ -561,7 +563,7 @@ class ContinuumNodeActivity(
   /** Adds the `$variable` system key to [outputs] when [flowVariables] is non-empty; otherwise returns [outputs] as is. */
   private fun withFlowVariables(
     outputs: Map<String, PortData>,
-    flowVariables: Map<String, Any>
+    flowVariables: Map<String, Any>,
   ): Map<String, PortData> {
     if (flowVariables.isEmpty()) return outputs
     return outputs + (IContinuumNodeActivity.NodeOutputSystemPort.VARIABLE.key to FlowVariables.toPortData(flowVariables))
@@ -576,7 +578,7 @@ class ContinuumNodeActivity(
     node: ContinuumWorkflowModel.Node,
     nodeOutput: IContinuumNodeActivity.NodeActivityOutput,
     startTimestamp: Long,
-    runStatistics: NodeRunStatistics
+    runStatistics: NodeRunStatistics,
   ): IContinuumNodeActivity.NodeActivityOutput {
     val errorPort = nodeOutput.outputs[IContinuumNodeActivity.NodeOutputSystemPort.ERROR.key]
     val failed = errorPort != null
@@ -587,14 +589,14 @@ class ContinuumNodeActivity(
       startTimestamp = startTimestamp,
       endTimestamp = System.currentTimeMillis(),
       inputRowCounts = runStatistics.inputRowCounts,
-      outputRowCounts = if (failed) null else runStatistics.outputRowCounts
+      outputRowCounts = if (failed) null else runStatistics.outputRowCounts,
     )
     val ownFlowVariables = FlowVariables.extract(nodeOutput.outputs)
     return nodeOutput.copy(
       outputs = withFlowVariables(
         outputs = nodeOutput.outputs,
-        flowVariables = ownFlowVariables + defaultFlowVariables
-      )
+        flowVariables = ownFlowVariables + defaultFlowVariables,
+      ),
     )
   }
 
@@ -605,7 +607,7 @@ class ContinuumNodeActivity(
       try {
         inputRowCounts[portId] = inputReader.getRowCount()
       } catch (e: Exception) {
-        LOGGER.warn("Cannot count the rows of input port '$portId' of node $nodeId: ${e.message}")
+        logger.warn("Cannot count the rows of input port '$portId' of node $nodeId: ${e.message}")
       }
     }
     return inputRowCounts
@@ -614,7 +616,7 @@ class ContinuumNodeActivity(
   /** Rows written per uploaded output port (system keys are not ports). */
   private fun countOutputRows(
     nodeOutput: Map<String, PortData>,
-    nodeOutputWriter: NodeOutputWriter
+    nodeOutputWriter: NodeOutputWriter,
   ): Map<String, Long> {
     val outputRowCounts = LinkedHashMap<String, Long>()
     FlowVariables.withoutSystemPorts(nodeOutput).keys.forEach { portId ->
@@ -652,7 +654,7 @@ class ContinuumNodeActivity(
   private fun startHeartbeatScheduler(
     nodeId: String,
     activityContext: ActivityExecutionContext,
-    cancellation: ActivityCancellation
+    cancellation: ActivityCancellation,
   ): ScheduledExecutorService {
     val scheduler = Executors.newSingleThreadScheduledExecutor { runnable ->
       Thread(runnable, "heartbeat-$nodeId").apply { isDaemon = true }
@@ -661,13 +663,13 @@ class ContinuumNodeActivity(
     scheduler.scheduleAtFixedRate({
       try {
         activityContext.heartbeat("heartbeat for node $nodeId")
-        LOGGER.debug("Background heartbeat sent for node: $nodeId")
+        logger.debug("Background heartbeat sent for node: $nodeId")
       } catch (e: ActivityCompletionException) {
-        LOGGER.warn("Stopping node $nodeId: ${e.javaClass.simpleName} from heartbeat")
+        logger.warn("Stopping node $nodeId: ${e.javaClass.simpleName} from heartbeat")
         cancellation.cancel(e, interrupt = true)
         scheduler.shutdown()
       } catch (e: Exception) {
-        LOGGER.warn("Failed to send background heartbeat for node $nodeId: ${e.message}")
+        logger.warn("Failed to send background heartbeat for node $nodeId: ${e.message}")
       }
     }, heartbeatIntervalMs, heartbeatIntervalMs, TimeUnit.MILLISECONDS)
 
@@ -696,7 +698,7 @@ class ContinuumNodeActivity(
   private fun createProgressCallback(
     nodeId: String,
     executionStartTime: AtomicLong,
-    cancellation: ActivityCancellation
+    cancellation: ActivityCancellation,
   ): NodeProgressCallback {
     val lastReportTime = AtomicLong(0)
     val lastReportedStages = AtomicReference<Map<String, StageStatus>?>(null)
@@ -715,7 +717,7 @@ class ContinuumNodeActivity(
         }
         val progressWithDuration = nodeProgress.copy(
           totalDurationMs = elapsed,
-          stageStatus = effectiveStageStatus
+          stageStatus = effectiveStageStatus,
         )
 
         // Always send a heartbeat to Temporal to keep the activity alive.
@@ -734,18 +736,18 @@ class ContinuumNodeActivity(
         val stageChanged = currentStages != null && currentStages != previousStages
 
         val shouldReport = progressWithDuration.progressPercentage == 0 ||
-                           progressWithDuration.progressPercentage == 100 ||
-                           stageChanged ||
-                           (now - lastTime) >= progressReportRateLimitMs
+          progressWithDuration.progressPercentage == 100 ||
+          stageChanged ||
+          (now - lastTime) >= progressReportRateLimitMs
 
         if (!shouldReport) {
-          LOGGER.debug("Skipping progress report (rate limited) - Node: $nodeId, Progress: ${progressWithDuration.progressPercentage}%")
+          logger.debug("Skipping progress report (rate limited) - Node: $nodeId, Progress: ${progressWithDuration.progressPercentage}%")
           return
         }
 
         lastReportTime.set(now)
         lastReportedStages.set(currentStages)
-        LOGGER.info("Progress report - Node: $nodeId, Progress: ${progressWithDuration.progressPercentage}%, Message: ${progressWithDuration.message}")
+        logger.info("Progress report - Node: $nodeId, Progress: ${progressWithDuration.progressPercentage}%, Message: ${progressWithDuration.message}")
 
         sendProgressSignal(nodeId, progressWithDuration)
       }
@@ -761,16 +763,16 @@ class ContinuumNodeActivity(
     try {
       Activity.getExecutionContext().workflowClient.newWorkflowStub(
         IContinuumWorkflow::class.java,
-        Activity.getExecutionContext().info.workflowId
+        Activity.getExecutionContext().info.workflowId,
       ).updateNodeProgressSignal(
         ContinuumNodeActivitySignal(
           nodeId = nodeId,
           nodeProgress = NodeProgress(progressPercentage = 0),
-          nodeStatus = ContinuumWorkflowModel.NodeStatus.BUSY
-        )
+          nodeStatus = ContinuumWorkflowModel.NodeStatus.BUSY,
+        ),
       )
     } catch (e: Exception) {
-      LOGGER.warn("Failed to report BUSY for node $nodeId: ${e.message}")
+      logger.warn("Failed to report BUSY for node $nodeId: ${e.message}")
     }
   }
 
@@ -780,12 +782,12 @@ class ContinuumNodeActivity(
   private fun sendProgressSignal(nodeId: String, nodeProgress: NodeProgress) {
     Activity.getExecutionContext().workflowClient.newWorkflowStub(
       IContinuumWorkflow::class.java,
-      Activity.getExecutionContext().info.workflowId
+      Activity.getExecutionContext().info.workflowId,
     ).updateNodeProgressSignal(
       continuumNodeActivitySignal = ContinuumNodeActivitySignal(
         nodeId = nodeId,
-        nodeProgress = nodeProgress
-      )
+        nodeProgress = nodeProgress,
+      ),
     )
   }
 
@@ -808,20 +810,18 @@ class ContinuumNodeActivity(
   private fun prepareNodeInputs(
     nodeId: String,
     inputs: Map<String, PortData>,
-    storageLayout: NodeRunStorageLayout
-  ): Map<String, NodeInputReader> {
-    return inputs.mapValues { (portId, portData) ->
-      val filePath = storageLayout.inputFile(nodeId = nodeId, portId = portId)
+    storageLayout: NodeRunStorageLayout,
+  ): Map<String, NodeInputReader> = inputs.mapValues { (portId, portData) ->
+    val filePath = storageLayout.inputFile(nodeId = nodeId, portId = portId)
 
-      // Always download: the execution folder is new for this attempt, and the reference may point to a different
-      // object than the previous attempt or loop iteration read
-      downloadFromS3(
-        s3Key = portData.data.toString().removePrefix(NodeRunStorageLayout.REMOTE_DATA_PREFIX),
-        destination = filePath
-      )
+    // Always download: the execution folder is new for this attempt, and the reference may point to a different
+    // object than the previous attempt or loop iteration read
+    downloadFromS3(
+      s3Key = portData.data.toString().removePrefix(NodeRunStorageLayout.REMOTE_DATA_PREFIX),
+      destination = filePath,
+    )
 
-      NodeInputReader(filePath)
-    }
+    NodeInputReader(filePath)
   }
 
   /**
@@ -856,7 +856,7 @@ class ContinuumNodeActivity(
   private fun prepareNodeOutputs(
     nodeId: String,
     nodeOutputWriter: NodeOutputWriter,
-    storageLayout: NodeRunStorageLayout
+    storageLayout: NodeRunStorageLayout,
   ): Map<String, PortData> {
     val nodeOutputPath = storageLayout.nodeCacheFolder(nodeId = nodeId)
     val writerPortIds = nodeOutputWriter.getPortIds()
@@ -875,12 +875,12 @@ class ContinuumNodeActivity(
             nodeId = nodeId,
             message = "Node '$nodeId' wrote output port '$portId'. Port ids starting with " +
               "'${IContinuumNodeActivity.NodeOutputSystemPort.SYSTEM_PORT_PREFIX}' are reserved for system keys " +
-              "such as \$error and \$variable."
+              "such as \$error and \$variable.",
           )
         }
-        LOGGER.warn(
+        logger.warn(
           "Node '$nodeId' left 'output.$portId.parquet' without creating a writer for it; it is not an output and " +
-            "is not uploaded. Write output ports through NodeOutputWriter.createOutputPortWriter."
+            "is not uploaded. Write output ports through NodeOutputWriter.createOutputPortWriter.",
         )
       }
 
@@ -897,7 +897,7 @@ class ContinuumNodeActivity(
           tableSpec = nodeOutputWriter.getTableSpec(portId),
           data = storageLayout.remoteReference(relativeKey = relativeFileKey),
           contentType = "application/parquet",
-          status = PortDataStatus.SUCCESS
+          status = PortDataStatus.SUCCESS,
         )
       }
   }
@@ -919,11 +919,11 @@ class ContinuumNodeActivity(
             .getObjectRequest(GetObjectRequest.builder().bucket(cacheBucketName).key(fullKey).build())
             .destination(temporaryFile)
             .addTransferListener(LoggingTransferListener.create())
-            .build()
+            .build(),
         ).completionFuture().get()
       }
       Files.move(temporaryFile, destination, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
-      LOGGER.info("Downloaded '$destination' in ${downloadTime}ms")
+      logger.info("Downloaded '$destination' in ${downloadTime}ms")
     } finally {
       Files.deleteIfExists(temporaryFile)
     }
@@ -940,10 +940,10 @@ class ContinuumNodeActivity(
           .putObjectRequest(PutObjectRequest.builder().bucket(cacheBucketName).key(fullKey).build())
           .source(source)
           .addTransferListener(LoggingTransferListener.create())
-          .build()
+          .build(),
       ).completionFuture().get()
     }
-    LOGGER.info("Uploaded '$source' in ${uploadTime}ms")
+    logger.info("Uploaded '$source' in ${uploadTime}ms")
   }
 
   // ==========================================================================
@@ -954,7 +954,7 @@ class ContinuumNodeActivity(
    * Handles node execution exceptions.
    */
   private fun handleNodeException(node: ContinuumWorkflowModel.Node, e: NodeRuntimeException): IContinuumNodeActivity.NodeActivityOutput {
-    LOGGER.error("Error executing node ${node.id} (${node.data.nodeModel})", e)
+    logger.error("Error executing node ${node.id} (${node.data.nodeModel})", e)
 
     return if (!e.isRetriable) {
       createErrorOutput(node.id, e.message)
@@ -966,17 +966,15 @@ class ContinuumNodeActivity(
   /**
    * Creates an error output for a node.
    */
-  private fun createErrorOutput(nodeId: String, errorMessage: String): IContinuumNodeActivity.NodeActivityOutput {
-    return IContinuumNodeActivity.NodeActivityOutput(
-      nodeId = nodeId,
-      outputs = mapOf(
-        "\$error" to PortData(
-          tableSpec = emptyList(),
-          data = errorMessage,
-          contentType = "text/plain",
-          status = PortDataStatus.FAILED
-        )
-      )
-    )
-  }
+  private fun createErrorOutput(nodeId: String, errorMessage: String): IContinuumNodeActivity.NodeActivityOutput = IContinuumNodeActivity.NodeActivityOutput(
+    nodeId = nodeId,
+    outputs = mapOf(
+      "\$error" to PortData(
+        tableSpec = emptyList(),
+        data = errorMessage,
+        contentType = "text/plain",
+        status = PortDataStatus.FAILED,
+      ),
+    ),
+  )
 }

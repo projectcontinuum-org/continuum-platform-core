@@ -34,7 +34,7 @@ internal class LoopScopes(val nodes: List<ScopedNode>) {
             key = graphNode.key!!,
             nodeId = graphNode.nodeId.orEmpty(),
             type = graphNode.type,
-            parent = graphNode.parent
+            parent = graphNode.parent,
           )
         }
       return LoopScopes(nodes = scopedNodes)
@@ -53,7 +53,7 @@ internal class LoopScopes(val nodes: List<ScopedNode>) {
   /** Every parent cycle, each in chain order starting at its first node in list order. */
   val parentCycles: List<List<String>> = ParentChainCycles.find(
     orderedKeys = nodes.map { node -> node.key },
-    parentByKey = wellFormedParentByKey
+    parentByKey = wellFormedParentByKey,
   )
 
   private val keysOnParentCycles: Set<String> = parentCycles.flatten().toSet()
@@ -71,8 +71,7 @@ internal class LoopScopes(val nodes: List<ScopedNode>) {
   fun parentOf(key: String): String? = parentByKey[key]
 
   /** The nodes directly inside [scope], in list order. */
-  fun directChildren(scope: String?): List<String> =
-    nodes.map { node -> node.key }.filter { key -> parentOf(key = key) == scope }
+  fun directChildren(scope: String?): List<String> = nodes.map { node -> node.key }.filter { key -> parentOf(key = key) == scope }
 
   /**
    * The ancestor of [key] (or [key] itself) that sits directly inside [scope], or null when [key] is not inside

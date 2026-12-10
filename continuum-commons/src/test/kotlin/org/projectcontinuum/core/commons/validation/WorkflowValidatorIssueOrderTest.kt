@@ -29,15 +29,15 @@ class WorkflowValidatorIssueOrderTest {
     propertiesSchema = mapOf(
       "type" to "object",
       "properties" to mapOf("width" to mapOf("type" to "integer"), "name" to mapOf("type" to "string", "minLength" to 1)),
-      "required" to listOf("name")
-    )
+      "required" to listOf("name"),
+    ),
   )
 
   private val source = ContinuumWorkflowModel.NodeData(
     description = "",
     title = "Source",
     nodeModel = SOURCE,
-    outputs = mapOf("out" to table)
+    outputs = mapOf("out" to table),
   )
 
   private val legacy = ContinuumWorkflowModel.NodeData(
@@ -45,7 +45,7 @@ class WorkflowValidatorIssueOrderTest {
     title = "Legacy",
     nodeModel = LEGACY,
     inputs = mapOf("\$in" to table),
-    outputs = mapOf("out" to table, "\$legacy" to table)
+    outputs = mapOf("out" to table, "\$legacy" to table),
   )
 
   private companion object {
@@ -75,11 +75,9 @@ class WorkflowValidatorIssueOrderTest {
 
   private val validator = WorkflowValidator(conditionValidator = conditionValidator, descriptors = descriptors)
 
-  private fun loop(key: String, properties: Map<String, Any?>, parent: String? = null) =
-    GraphNode(key = key, nodeId = LoopNode.NODE_MODEL, properties = properties, type = LoopNode.NODE_TYPE, parent = parent)
+  private fun loop(key: String, properties: Map<String, Any?>, parent: String? = null) = GraphNode(key = key, nodeId = LoopNode.NODE_MODEL, properties = properties, type = LoopNode.NODE_TYPE, parent = parent)
 
-  private fun edge(from: String?, fromPort: String?, to: String?, toPort: String?) =
-    GraphEdge(from = from, fromPort = fromPort, to = to, toPort = toPort)
+  private fun edge(from: String?, fromPort: String?, to: String?, toPort: String?) = GraphEdge(from = from, fromPort = fromPort, to = to, toPort = toPort)
 
   /** Every rule broken once, with a plain cycle (so the collapsed-loop cycle check does not run). */
   private val brokenNodes = listOf(
@@ -94,7 +92,7 @@ class WorkflowValidatorIssueOrderTest {
       key = "emb",
       nodeId = STEP,
       properties = mapOf("width" to "wide", "extra" to 1, "name" to ""),
-      embedded = step.copy(propertiesSchema = emptyMap(), inputs = mapOf("\$in" to table))
+      embedded = step.copy(propertiesSchema = emptyMap(), inputs = mapOf("\$in" to table)),
     ),
     GraphNode(key = "b", nodeId = STEP, properties = emptyMap(), type = LoopNode.NODE_TYPE),
     loop(key = "L", properties = LoopNodeDescriptor.defaultProperties + ("condition" to "bad")),
@@ -103,7 +101,7 @@ class WorkflowValidatorIssueOrderTest {
     loop(key = "E", properties = LoopNodeDescriptor.defaultProperties + ("condition" to "true")),
     loop(key = "big", properties = LoopNodeDescriptor.defaultProperties + ("maxIterations" to 10_000)),
     GraphNode(key = "bm", nodeId = STEP, properties = mapOf("name" to "n"), parent = "big"),
-    GraphNode(key = "lonely", nodeId = SOURCE, properties = emptyMap())
+    GraphNode(key = "lonely", nodeId = SOURCE, properties = emptyMap()),
   )
 
   private val brokenEdges = listOf(
@@ -117,7 +115,7 @@ class WorkflowValidatorIssueOrderTest {
     edge(from = "a", fromPort = "out", to = "b", toPort = "in"),
     edge(from = "emb", fromPort = "out", to = "\$x", toPort = "in"),
     edge(from = "\$x", fromPort = "out", to = "emb", toPort = "in"),
-    edge(from = "legacy", fromPort = "out", to = "m1", toPort = "in")
+    edge(from = "legacy", fromPort = "out", to = "m1", toPort = "in"),
   )
 
   /** One line per issue: kind, node, edge, property, message. */
@@ -126,8 +124,7 @@ class WorkflowValidatorIssueOrderTest {
     return result.errors.map { issue -> line(kind = "E", issue = issue) } + result.warnings.map { issue -> line(kind = "W", issue = issue) }
   }
 
-  private fun renderedFor(nodes: List<GraphNode>, edges: List<GraphEdge>, mode: ValidationMode): List<String> =
-    render(result = validator.validate(nodes = nodes, edges = edges, mode = mode))
+  private fun renderedFor(nodes: List<GraphNode>, edges: List<GraphEdge>, mode: ValidationMode): List<String> = render(result = validator.validate(nodes = nodes, edges = edges, mode = mode))
 
   /** The expected lines of one section (`== <name> <mode>`) of the pinned issue file. */
   private fun expectedSection(name: String, mode: ValidationMode): List<String> {
@@ -144,7 +141,7 @@ class WorkflowValidatorIssueOrderTest {
       assertEquals(
         expectedSection(name = "broken", mode = mode).joinToString(separator = "\n"),
         renderedFor(nodes = brokenNodes, edges = brokenEdges, mode = mode).joinToString(separator = "\n"),
-        "mode $mode"
+        "mode $mode",
       )
     }
   }
@@ -155,7 +152,7 @@ class WorkflowValidatorIssueOrderTest {
       assertEquals(
         expectedSection(name = "collapsed", mode = mode),
         renderedFor(nodes = collapsedNodes, edges = collapsedEdges, mode = mode),
-        "mode $mode"
+        "mode $mode",
       )
     }
   }
@@ -173,10 +170,10 @@ class WorkflowValidatorIssueOrderTest {
         GraphNode(key = "a", nodeId = "org.test.Missing"),
         GraphNode(key = "b", nodeId = "org.test.Missing"),
         GraphNode(key = "c", nodeId = STEP, properties = mapOf("name" to "n")),
-        GraphNode(key = "d", nodeId = STEP, properties = mapOf("name" to "n"))
+        GraphNode(key = "d", nodeId = STEP, properties = mapOf("name" to "n")),
       ),
       edges = emptyList(),
-      mode = ValidationMode.RUN
+      mode = ValidationMode.RUN,
     )
 
     assertEquals(listOf("org.test.Missing", STEP), lookups)
@@ -188,12 +185,12 @@ class WorkflowValidatorIssueOrderTest {
     loop(key = "L", properties = LoopNodeDescriptor.defaultProperties),
     GraphNode(key = "fetch", nodeId = STEP, properties = mapOf("name" to "n"), parent = "L"),
     GraphNode(key = "parse", nodeId = STEP, properties = mapOf("name" to "n"), parent = "L"),
-    GraphNode(key = "outside", nodeId = STEP, properties = mapOf("name" to "n"))
+    GraphNode(key = "outside", nodeId = STEP, properties = mapOf("name" to "n")),
   )
 
   private val collapsedEdges = listOf(
     edge(from = "seed", fromPort = "out", to = "fetch", toPort = "in"),
     edge(from = "fetch", fromPort = "out", to = "outside", toPort = "in"),
-    edge(from = "outside", fromPort = "out", to = "parse", toPort = "in")
+    edge(from = "outside", fromPort = "out", to = "parse", toPort = "in"),
   )
 }

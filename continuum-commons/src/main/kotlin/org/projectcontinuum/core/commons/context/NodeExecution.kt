@@ -16,5 +16,5 @@ package org.projectcontinuum.core.commons.context
 data class NodeExecution(
   val workflowId: String,
   val nodeId: String,
-  val folderName: String
+  val folderName: String,
 )

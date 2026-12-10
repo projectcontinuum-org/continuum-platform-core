@@ -1,14 +1,14 @@
 package org.projectcontinuum.core.orchestration.workflow
 
+import io.temporal.activity.ActivityOptions
+import io.temporal.common.RetryOptions
+import io.temporal.failure.ApplicationFailure
+import io.temporal.workflow.Workflow
 import org.projectcontinuum.core.commons.activity.IContinuumNodeActivity
 import org.projectcontinuum.core.commons.activity.IInitializeActivity
 import org.projectcontinuum.core.commons.constant.TaskQueues
 import org.projectcontinuum.core.commons.model.ContinuumWorkflowModel
 import org.projectcontinuum.core.commons.model.LoopNode
-import io.temporal.activity.ActivityOptions
-import io.temporal.common.RetryOptions
-import io.temporal.failure.ApplicationFailure
-import io.temporal.workflow.Workflow
 import java.time.Duration
 
 /**
@@ -52,7 +52,7 @@ class WorkflowActivityInitializer {
     IInitializeActivity::class.java,
     ActivityOptions {
       mergeActivityOptions(initializeActivityOptions)
-    }
+    },
   )
 
   /**
@@ -68,7 +68,7 @@ class WorkflowActivityInitializer {
    * @throws ApplicationFailure if not all nodes could be resolved to a task queue
    */
   fun initializeNodeActivityStubs(
-    continuumWorkflow: ContinuumWorkflowModel
+    continuumWorkflow: ContinuumWorkflowModel,
   ): Map<String, IContinuumNodeActivity> {
     // A loop runs inside this workflow and has no activity, so it gets neither a task queue nor a stub.
     val nodesWithActivity = continuumWorkflow.nodes.filterNot { node -> LoopNode.isLoop(node = node) }
@@ -85,7 +85,7 @@ class WorkflowActivityInitializer {
           setTaskQueue(taskQueue)
           setHeartbeatTimeout(Duration.ofMinutes(5))
           setRetryOptions(nodeRetryOptions)
-        }
+        },
       )
       node.id to activityStub
     }.toMap()
@@ -93,7 +93,7 @@ class WorkflowActivityInitializer {
     if (activityMap.size != nodesWithActivity.size) {
       throw ApplicationFailure.newNonRetryableFailure(
         "Failed to initialize activities for all nodes. Expected ${nodesWithActivity.size} but got ${activityMap.size}",
-        "InitializationFailed"
+        "InitializationFailed",
       )
     }
 
@@ -109,7 +109,7 @@ class WorkflowActivityInitializer {
    * intentionally-set Java-default value (e.g. maximumAttempts = 0).
    */
   private fun buildNodeRetryOptions(
-    override: ContinuumWorkflowModel.RetryOptionsConfig?
+    override: ContinuumWorkflowModel.RetryOptionsConfig?,
   ): RetryOptions {
     if (override == null) return retryOptions
     val builder = RetryOptions.newBuilder(retryOptions)

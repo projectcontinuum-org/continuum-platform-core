@@ -52,18 +52,18 @@ class WorkflowRunSchemaMigrationPostgresTest {
             created_at      TIMESTAMPTZ  NOT NULL DEFAULT NOW(),
             updated_at      TIMESTAMPTZ  NOT NULL DEFAULT NOW()
         )
-      """.trimIndent()
+      """.trimIndent(),
     )
   }
 
   private fun runIdColumnCount(): Int = jdbc.queryForObject(
     "SELECT COUNT(*) FROM information_schema.columns WHERE table_name = 'workflow_runs' AND column_name = 'run_id'",
-    Int::class.java
+    Int::class.java,
   )!!
 
   private fun runIdIndexCount(): Int = jdbc.queryForObject(
     "SELECT COUNT(*) FROM pg_indexes WHERE tablename = 'workflow_runs' AND indexname = 'ix_workflow_runs_run_id'",
-    Int::class.java
+    Int::class.java,
   )!!
 
   @Test
@@ -74,7 +74,7 @@ class WorkflowRunSchemaMigrationPostgresTest {
     jdbc.execute("CREATE INDEX ix_workflow_runs_run_id ON workflow_runs (run_id) WHERE run_id IS NOT NULL")
     jdbc.update(
       "INSERT INTO workflow_runs (workflow_id, workflow_type, owned_by, workflow_uri, run_id, status) " +
-        "VALUES ('wf-1', 'IContinuumWorkflow', 'alice', 'demo.cwf', 'run-1', 'FINISHED')"
+        "VALUES ('wf-1', 'IContinuumWorkflow', 'alice', 'demo.cwf', 'run-1', 'FINISHED')",
     )
     assertEquals(expected = 1, actual = runIdColumnCount())
     assertEquals(expected = 1, actual = runIdIndexCount())
@@ -97,7 +97,7 @@ class WorkflowRunSchemaMigrationPostgresTest {
     runApiServerSchema()
     val columnsAfterFirstRun = jdbc.queryForList(
       "SELECT column_name FROM information_schema.columns WHERE table_name = 'workflow_runs' ORDER BY column_name",
-      String::class.java
+      String::class.java,
     )
 
     // When it runs again, as it does at every start
@@ -106,7 +106,7 @@ class WorkflowRunSchemaMigrationPostgresTest {
     // Then it succeeds and the table is unchanged
     val columnsAfterSecondRun = jdbc.queryForList(
       "SELECT column_name FROM information_schema.columns WHERE table_name = 'workflow_runs' ORDER BY column_name",
-      String::class.java
+      String::class.java,
     )
     assertEquals(expected = columnsAfterFirstRun, actual = columnsAfterSecondRun)
     assertEquals(expected = 0, actual = runIdColumnCount())

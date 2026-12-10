@@ -7,16 +7,16 @@ import org.projectcontinuum.core.commons.model.ContinuumWorkflowModel
 data class CreateWorkflowScheduleRequest(
   @field:Schema(
     description = "A label chosen by the client, unique per owner by convention (not enforced). It does not identify the workflow: the workflow is `continuumWorkflowModel.name`.",
-    example = "nightly"
+    example = "nightly",
   )
   val name: String,
   @field:Schema(
     description = "Cron expression in Temporal's syntax: 5 fields (minute hour day-of-month month day-of-week) or a macro such as `@daily`.",
-    example = "0 2 * * *"
+    example = "0 2 * * *",
   )
   val cronExpression: String,
   @field:Schema(description = "IANA time zone the cron expression is evaluated in. Default UTC.", requiredMode = Schema.RequiredMode.NOT_REQUIRED, nullable = true, example = "Europe/Berlin")
   val timeZone: String? = null,
   @field:Schema(description = "The workflow to run on each fire. Validated like a start; stored as sent.")
-  val continuumWorkflowModel: ContinuumWorkflowModel
+  val continuumWorkflowModel: ContinuumWorkflowModel,
 )

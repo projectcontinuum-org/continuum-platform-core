@@ -17,7 +17,7 @@ import java.util.concurrent.TimeUnit
 class FakeInitializeActivity(
   private val taskQueueForAllNodes: String,
   private val dropOneNode: Boolean = false,
-  private val gate: CountDownLatch? = null
+  private val gate: CountDownLatch? = null,
 ) : IInitializeActivity {
 
   /** Every node id set this activity was asked to resolve, in call order (retries included). */

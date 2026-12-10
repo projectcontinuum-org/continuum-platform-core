@@ -7,7 +7,7 @@ import java.time.Instant
 
 enum class NodeTreeEntryType {
   CATEGORY,
-  CONTINUUM_NODE
+  CONTINUUM_NODE,
 }
 
 @Table("node_tree_entries")
@@ -40,5 +40,5 @@ data class NodeTreeEntryEntity(
   val lastSeenAt: Instant? = null,
   /** When the registration stops being valid; null if the worker reported no time to live. Not read by exact-id lookups. */
   @Column("expires_at")
-  val expiresAt: Instant? = null
+  val expiresAt: Instant? = null,
 )

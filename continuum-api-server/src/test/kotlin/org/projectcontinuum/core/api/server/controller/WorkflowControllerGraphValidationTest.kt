@@ -5,7 +5,6 @@ import org.hamcrest.Matchers.containsString
 import org.hamcrest.Matchers.hasSize
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
-import kotlin.test.assertFalse
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.CsvSource
 import org.junit.jupiter.params.provider.ValueSource
@@ -22,9 +21,8 @@ import org.projectcontinuum.core.api.server.service.TimerWorkflowStopScheduler
 import org.projectcontinuum.core.api.server.service.WorkflowService
 import org.projectcontinuum.core.commons.model.ContinuumWorkflowModel
 import org.projectcontinuum.core.commons.model.LoopNode
-import org.projectcontinuum.core.commons.validation.NodeIdRule
-import tools.jackson.module.kotlin.jacksonObjectMapper
 import org.projectcontinuum.core.commons.node.builtin.LoopNodeDescriptor
+import org.projectcontinuum.core.commons.validation.NodeIdRule
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest
 import org.springframework.context.annotation.Import
@@ -35,6 +33,8 @@ import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.header
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
+import tools.jackson.module.kotlin.jacksonObjectMapper
+import kotlin.test.assertFalse
 
 /**
  * The graph checks on `POST /api/v1/workflow`, through the real [WorkflowService] and
@@ -62,18 +62,21 @@ class WorkflowControllerGraphValidationTest {
   @BeforeEach
   fun registerNodes() {
     whenever(nodeExplorerService.getNodeMetadata("org.test.Source")).thenReturn(
-      ContinuumWorkflowModel.NodeData(description = "", title = "Source", nodeModel = "org.test.Source", outputs = mapOf("out" to port))
+      ContinuumWorkflowModel.NodeData(description = "", title = "Source", nodeModel = "org.test.Source", outputs = mapOf("out" to port)),
     )
     whenever(nodeExplorerService.getNodeMetadata("org.test.Step")).thenReturn(
       ContinuumWorkflowModel.NodeData(
-        description = "", title = "Step", nodeModel = "org.test.Step",
-        inputs = mapOf("in" to port), outputs = mapOf("out" to port),
+        description = "",
+        title = "Step",
+        nodeModel = "org.test.Step",
+        inputs = mapOf("in" to port),
+        outputs = mapOf("out" to port),
         propertiesSchema = mapOf(
           "type" to "object",
           "properties" to mapOf("width" to mapOf("type" to "integer")),
-          "required" to listOf("width")
-        )
-      )
+          "required" to listOf("width"),
+        ),
+      ),
     )
     whenever(nodeExplorerService.getNodeMetadata(LoopNode.NODE_MODEL)).thenReturn(LoopNodeDescriptor.nodeData)
   }
@@ -90,9 +93,9 @@ class WorkflowControllerGraphValidationTest {
     nodes = listOf(
       node(id = "s", model = "org.test.Source"),
       loopNode(id = "L", conditionJson = jacksonObjectMapper().writeValueAsString(condition)),
-      memberNode(id = "X1", parent = "L")
+      memberNode(id = "X1", parent = "L"),
     ),
-    edges = listOf(edge(source = "s", sourceHandle = "out", target = "X1", targetHandle = "in"))
+    edges = listOf(edge(source = "s", sourceHandle = "out", target = "X1", targetHandle = "in")),
   )
 
   private fun memberNode(id: String, parent: String) = """
@@ -109,13 +112,13 @@ class WorkflowControllerGraphValidationTest {
         loopNode(id = "L"),
         memberNode(id = "X1", parent = "L"),
         node(id = "Y", model = "org.test.Step"),
-        memberNode(id = "X2", parent = "L")
+        memberNode(id = "X2", parent = "L"),
       ),
       edges = listOf(
         edge(source = "s", sourceHandle = "out", target = "X1", targetHandle = "in"),
         edge(source = "X1", sourceHandle = "out", target = "Y", targetHandle = "in"),
-        edge(source = "Y", sourceHandle = "out", target = "X2", targetHandle = "in")
-      )
+        edge(source = "Y", sourceHandle = "out", target = "X2", targetHandle = "in"),
+      ),
     )
 
   private fun node(id: String, model: String, properties: String = """{"width": 1}""") = """
@@ -128,11 +131,9 @@ class WorkflowControllerGraphValidationTest {
      "target": "$target", "targetHandle": "$targetHandle"}
   """.trimIndent()
 
-  private fun workflow(nodes: List<String>, edges: List<String>) =
-    """{"version": 1, "name": "/systest/wf.cwf", "nodes": [${nodes.joinToString(",")}], "edges": [${edges.joinToString(",")}]}"""
+  private fun workflow(nodes: List<String>, edges: List<String>) = """{"version": 1, "name": "/systest/wf.cwf", "nodes": [${nodes.joinToString(",")}], "edges": [${edges.joinToString(",")}]}"""
 
-  private fun startWorkflow(body: String) =
-    mockMvc.perform(post("/api/v1/workflow").contentType(MediaType.APPLICATION_JSON).content(body))
+  private fun startWorkflow(body: String) = mockMvc.perform(post("/api/v1/workflow").contentType(MediaType.APPLICATION_JSON).content(body))
 
   private fun assertRejected(body: String, vararg expectedInDetail: String) {
     val result = startWorkflow(body).andExpect(status().isBadRequest)
@@ -146,55 +147,57 @@ class WorkflowControllerGraphValidationTest {
   fun `a cycle is 400`() = assertRejected(
     workflow(
       listOf(node(id = "a", model = "org.test.Step"), node(id = "b", model = "org.test.Step")),
-      listOf(edge(source = "a", sourceHandle = "out", target = "b", targetHandle = "in"), edge(source = "b", sourceHandle = "out", target = "a", targetHandle = "in"))
+      listOf(edge(source = "a", sourceHandle = "out", target = "b", targetHandle = "in"), edge(source = "b", sourceHandle = "out", target = "a", targetHandle = "in")),
     ),
-    "cycle through nodes 'a', 'b'"
+    "cycle through nodes 'a', 'b'",
   )
 
   @Test
   fun `a duplicate edge is 400`() = assertRejected(
     workflow(
       listOf(node(id = "s", model = "org.test.Source"), node(id = "a", model = "org.test.Step")),
-      listOf(edge(source = "s", sourceHandle = "out", target = "a", targetHandle = "in"), edge(source = "s", sourceHandle = "out", target = "a", targetHandle = "in"))
+      listOf(edge(source = "s", sourceHandle = "out", target = "a", targetHandle = "in"), edge(source = "s", sourceHandle = "out", target = "a", targetHandle = "in")),
     ),
-    "listed more than once"
+    "listed more than once",
   )
 
   @Test
   fun `an unknown node id is 400`() = assertRejected(
     workflow(listOf(node(id = "x", model = "org.test.Missing")), emptyList()),
-    "Node 'x': no registered node with id 'org.test.Missing'"
+    "Node 'x': no registered node with id 'org.test.Missing'",
   )
 
   @Test
   fun `an unknown port is 400`() = assertRejected(
     workflow(
       listOf(node(id = "s", model = "org.test.Source"), node(id = "a", model = "org.test.Step")),
-      listOf(edge(source = "s", sourceHandle = "nope", target = "a", targetHandle = "in"), edge(source = "s", sourceHandle = "out", target = "a", targetHandle = "nope"))
+      listOf(edge(source = "s", sourceHandle = "nope", target = "a", targetHandle = "in"), edge(source = "s", sourceHandle = "out", target = "a", targetHandle = "nope")),
     ),
-    "has no output port 'nope'", "has no input port 'nope'"
+    "has no output port 'nope'",
+    "has no input port 'nope'",
   )
 
   @Test
   fun `two edges into one input are 400`() = assertRejected(
     workflow(
       listOf(node(id = "s1", model = "org.test.Source"), node(id = "s2", model = "org.test.Source"), node(id = "a", model = "org.test.Step")),
-      listOf(edge(source = "s1", sourceHandle = "out", target = "a", targetHandle = "in"), edge(source = "s2", sourceHandle = "out", target = "a", targetHandle = "in"))
+      listOf(edge(source = "s1", sourceHandle = "out", target = "a", targetHandle = "in"), edge(source = "s2", sourceHandle = "out", target = "a", targetHandle = "in")),
     ),
-    "already fed by s1.out"
+    "already fed by s1.out",
   )
 
   @Test
   fun `a missing required property is 400`() = assertRejected(
     workflow(listOf(node(id = "a", model = "org.test.Step", properties = "{}")), emptyList()),
-    "Node 'a' properties", "width"
+    "Node 'a' properties",
+    "width",
   )
 
   @Test
   fun `all errors are returned in one response`() {
     val body = workflow(
       listOf(node(id = "a", model = "org.test.Step", properties = "{}"), node(id = "x", model = "org.test.Missing")),
-      listOf(edge(source = "a", sourceHandle = "out", target = "a", targetHandle = "in"))
+      listOf(edge(source = "a", sourceHandle = "out", target = "a", targetHandle = "in")),
     )
 
     startWorkflow(body)
@@ -207,19 +210,18 @@ class WorkflowControllerGraphValidationTest {
 
   // --- POST /api/v1/workflow/validate: the same checks, no run ---
 
-  private fun validateWorkflow(body: String, userId: String? = null) =
-    mockMvc.perform(
-      post("/api/v1/workflow/validate")
-        .contentType(MediaType.APPLICATION_JSON)
-        .content(body)
-        .apply { userId?.let { header("x-continuum-user-id", it) } }
-    )
+  private fun validateWorkflow(body: String, userId: String? = null) = mockMvc.perform(
+    post("/api/v1/workflow/validate")
+      .contentType(MediaType.APPLICATION_JSON)
+      .content(body)
+      .apply { userId?.let { header("x-continuum-user-id", it) } },
+  )
 
   @Test
   fun `validate reports every error as a 200 and never touches Temporal or the database`() {
     val body = workflow(
       nodes = listOf(node(id = "a", model = "org.test.Step", properties = "{}"), node(id = "x", model = "org.test.Missing")),
-      edges = listOf(edge(source = "a", sourceHandle = "out", target = "a", targetHandle = "in"))
+      edges = listOf(edge(source = "a", sourceHandle = "out", target = "a", targetHandle = "in")),
     )
 
     validateWorkflow(body)
@@ -258,7 +260,7 @@ class WorkflowControllerGraphValidationTest {
   @Test
   fun `a path that leaves a loop and comes back is 400 on start`() = assertRejected(
     loopReentryWorkflow,
-    "The edges leave loop 'L' and come back into it through 'Y'."
+    "The edges leave loop 'L' and come back into it through 'Y'.",
   )
 
   @Test
@@ -277,7 +279,7 @@ class WorkflowControllerGraphValidationTest {
   fun `a loop with members connected through its members is valid`() {
     val body = workflow(
       nodes = listOf(node(id = "s", model = "org.test.Source"), loopNode(id = "L"), memberNode(id = "X1", parent = "L")),
-      edges = listOf(edge(source = "s", sourceHandle = "out", target = "X1", targetHandle = "in"))
+      edges = listOf(edge(source = "s", sourceHandle = "out", target = "X1", targetHandle = "in")),
     )
 
     validateWorkflow(body = body)
@@ -290,7 +292,7 @@ class WorkflowControllerGraphValidationTest {
     listOf(
       "now() > 1" to "does not type-check",
       "vars[\"p\"] + 1" to "does not return true or false",
-      "cel.bind(a, 1, cel.bind(a, a + a, a > 0))" to "binds a name that is already bound"
+      "cel.bind(a, 1, cel.bind(a, a + a, a > 0))" to "binds a name that is already bound",
     ).forEach { (condition, reason) ->
       val body = loopWorkflowWithCondition(condition = condition)
 
@@ -317,8 +319,8 @@ class WorkflowControllerGraphValidationTest {
       nodes = listOf(node(id = "a", model = "org.test.Step"), node(id = "b", model = "org.test.Step")),
       edges = listOf(
         edge(source = "a", sourceHandle = "out", target = "b", targetHandle = "in"),
-        edge(source = "b", sourceHandle = "out", target = "a", targetHandle = "in")
-      )
+        edge(source = "b", sourceHandle = "out", target = "a", targetHandle = "in"),
+      ),
     )
 
     validateWorkflow(body).andExpect(jsonPath("$.valid").value(false))
@@ -328,8 +330,7 @@ class WorkflowControllerGraphValidationTest {
   // --- Node ids: letters, digits and underscores, 1 to 64 characters ---
 
   /** One registered source node with the key [nodeKey] and no edges, as a start body. */
-  private fun singleNodeWorkflow(nodeKey: String) =
-    workflow(nodes = listOf(node(id = nodeKey, model = "org.test.Source")), edges = emptyList())
+  private fun singleNodeWorkflow(nodeKey: String) = workflow(nodes = listOf(node(id = nodeKey, model = "org.test.Source")), edges = emptyList())
 
   @Test
   fun `a node key containing NUL is 400 problem json naming where it is, and nothing is saved or started`() {
@@ -369,15 +370,15 @@ class WorkflowControllerGraphValidationTest {
       "nested property value  | {\"width\": 1, \"o\": {\"l\": [\"x\\u0000\"]}} | /systest/wf.cwf | s-out-a-in | /nodes/1/data/properties/o/l/0",
       "property key           | {\"width\": 1, \"k\\u0000\": 1} | /systest/wf.cwf         | s-out-a-in    | /nodes/1/data/properties/k\\u0000",
       "workflow name          | {\"width\": 1}                     | wf\\u0000.cwf           | s-out-a-in    | /name",
-      "edge id                | {\"width\": 1}                     | /systest/wf.cwf         | e\\u0000      | /edges/0/id"
-    ]
+      "edge id                | {\"width\": 1}                     | /systest/wf.cwf         | e\\u0000      | /edges/0/id",
+    ],
   )
   fun `a NUL anywhere in the start body is 400 before anything is saved or started`(
     place: String,
     propertiesJson: String,
     workflowName: String,
     edgeId: String,
-    expectedPointer: String
+    expectedPointer: String,
   ) {
     // Given an otherwise valid workflow with a NUL in one place (named by the first column)
     val body = workflowWith(propertiesJson = propertiesJson, workflowName = workflowName, edgeId = edgeId)
@@ -426,8 +427,7 @@ class WorkflowControllerGraphValidationTest {
   }
 
   /** Posts [body] to start as raw bytes with the literal `Content-Type` header [contentType]. */
-  private fun startWorkflowAsBytes(body: ByteArray, contentType: String) =
-    mockMvc.perform(post("/api/v1/workflow").contentType(contentType).content(body))
+  private fun startWorkflowAsBytes(body: ByteArray, contentType: String) = mockMvc.perform(post("/api/v1/workflow").contentType(contentType).content(body))
 
   @Test
   fun `a Latin-1 body with a NUL is 400 although it is not valid UTF-8`() {
@@ -562,7 +562,7 @@ class WorkflowControllerGraphValidationTest {
     // When the workflow is started, then it is rejected before anything is saved or started
     assertRejected(
       body = singleNodeWorkflow(nodeKey = jsonEncodedKey),
-      expectedInDetail = arrayOf("is not a valid node id", NodeIdRule.PATTERN_TEXT)
+      expectedInDetail = arrayOf("is not a valid node id", NodeIdRule.PATTERN_TEXT),
     )
   }
 
@@ -580,7 +580,7 @@ class WorkflowControllerGraphValidationTest {
     // Given a valid source and a step whose key breaks the rule, connected by an edge
     val body = workflow(
       nodes = listOf(node(id = "s", model = "org.test.Source"), node(id = "bad-key", model = "org.test.Step")),
-      edges = listOf(edge(source = "s", sourceHandle = "out", target = "bad-key", targetHandle = "in"))
+      edges = listOf(edge(source = "s", sourceHandle = "out", target = "bad-key", targetHandle = "in")),
     )
 
     // When the workflow is started, then it is rejected naming the bad key
@@ -592,7 +592,7 @@ class WorkflowControllerGraphValidationTest {
     // Given an edge whose source names a key that is not a node, and is not a valid node id either
     val body = workflow(
       nodes = listOf(node(id = "a", model = "org.test.Step")),
-      edges = listOf(edge(source = "../x", sourceHandle = "out", target = "a", targetHandle = "in"))
+      edges = listOf(edge(source = "../x", sourceHandle = "out", target = "a", targetHandle = "in")),
     )
 
     // When the workflow is started, then it is rejected with the missing source
@@ -607,12 +607,12 @@ class WorkflowControllerGraphValidationTest {
       nodes = listOf(
         node(id = "1", model = "org.test.Source"),
         node(id = "create_table_2", model = "org.test.Step"),
-        node(id = longestKey, model = "org.test.Step")
+        node(id = longestKey, model = "org.test.Step"),
       ),
       edges = listOf(
         edge(source = "1", sourceHandle = "out", target = "create_table_2", targetHandle = "in"),
-        edge(source = "create_table_2", sourceHandle = "out", target = longestKey, targetHandle = "in")
-      )
+        edge(source = "create_table_2", sourceHandle = "out", target = longestKey, targetHandle = "in"),
+      ),
     )
 
     // When the workflow is only validated (a start needs a Temporal stub), then the keys raise no error

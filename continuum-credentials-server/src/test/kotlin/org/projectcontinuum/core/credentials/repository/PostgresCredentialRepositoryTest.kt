@@ -1,6 +1,10 @@
 package org.projectcontinuum.core.credentials.repository
 
-import org.junit.jupiter.api.Assertions.*
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertNotNull
+import org.junit.jupiter.api.Assertions.assertNull
+import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.projectcontinuum.core.credentials.config.H2JdbcConfig
@@ -42,22 +46,20 @@ class PostgresCredentialRepositoryTest {
     userId: String = "user-1",
     name: String = "test-cred",
     type: String = "s3",
-    typeVersion: String = "1.0.0"
-  ): CredentialEntity {
-    return CredentialEntity(
-      credentialId = UUID.randomUUID(),
-      userId = userId,
-      name = name,
-      type = type,
-      typeVersion = typeVersion,
-      data = JsonValue("""{"accessKey":"enc-key"}"""),
-      description = "Test",
-      createdBy = userId,
-      updatedBy = userId,
-      createdAt = Instant.now(),
-      updatedAt = Instant.now()
-    )
-  }
+    typeVersion: String = "1.0.0",
+  ): CredentialEntity = CredentialEntity(
+    credentialId = UUID.randomUUID(),
+    userId = userId,
+    name = name,
+    type = type,
+    typeVersion = typeVersion,
+    data = JsonValue("""{"accessKey":"enc-key"}"""),
+    description = "Test",
+    createdBy = userId,
+    updatedBy = userId,
+    createdAt = Instant.now(),
+    updatedAt = Instant.now(),
+  )
 
   @Test
   fun `save and findByUserIdAndName includes typeVersion`() {

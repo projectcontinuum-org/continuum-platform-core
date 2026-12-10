@@ -54,7 +54,7 @@ class ProblemDetailContractTest {
       post("/api/v1/credentials")
         .header("x-continuum-user-id", "alice")
         .contentType(MediaType.APPLICATION_JSON)
-        .content("""{"name":"aws-prod","type":"GENERIC","typeVersion":"1.0.0","data":{"k":"v"}}""")
+        .content("""{"name":"aws-prod","type":"GENERIC","typeVersion":"1.0.0","data":{"k":"v"}}"""),
     )
       .andExpect(status().isConflict)
       .andExpect(jsonPath("$.error").value(containsString("already exists")))
@@ -65,7 +65,7 @@ class ProblemDetailContractTest {
     mockMvc.perform(
       post("/api/v1/credentials")
         .contentType(MediaType.APPLICATION_JSON)
-        .content("""{"name":"bad name!","type":"GENERIC","typeVersion":"1.0.0","data":{"k":"v"}}""")
+        .content("""{"name":"bad name!","type":"GENERIC","typeVersion":"1.0.0","data":{"k":"v"}}"""),
     )
       .andExpect(status().isBadRequest)
       .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
@@ -99,7 +99,7 @@ class ProblemDetailContractTest {
     mockMvc.perform(
       post("/api/v1/credentials")
         .contentType(MediaType.APPLICATION_JSON)
-        .content("""{"type":"GENERIC","typeVersion":"1.0.0","data":{"a":"b"}}""")
+        .content("""{"type":"GENERIC","typeVersion":"1.0.0","data":{"a":"b"}}"""),
     )
       .andExpect(status().isBadRequest)
       .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))

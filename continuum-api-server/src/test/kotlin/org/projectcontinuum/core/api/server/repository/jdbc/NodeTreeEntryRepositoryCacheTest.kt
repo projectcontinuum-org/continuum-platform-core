@@ -40,14 +40,17 @@ class NodeTreeEntryRepositoryCacheTest {
     .withBean(NodeTreeEntryRepository::class.java, { db })
 
   private fun row(manifest: String) = NodeTreeEntryEntity(
-    id = 1, type = NodeTreeEntryType.CONTINUUM_NODE, name = "T", nodeId = "org.test.T", nodeManifest = manifest
+    id = 1,
+    type = NodeTreeEntryType.CONTINUUM_NODE,
+    name = "T",
+    nodeId = "org.test.T",
+    nodeManifest = manifest,
   )
 
   private val v1 = row("""{"v":1}""")
   private val v2 = row("""{"v":2}""")
 
-  private fun ApplicationContextRunner.withRepository(block: (NodeTreeEntryRepository) -> Unit) =
-    run { ctx -> block(ctx.getBean(NodeTreeEntryRepository::class.java)) }
+  private fun ApplicationContextRunner.withRepository(block: (NodeTreeEntryRepository) -> Unit) = run { ctx -> block(ctx.getBean(NodeTreeEntryRepository::class.java)) }
 
   @Test
   fun `application yml configures a bounded, short-lived Caffeine cache`() {

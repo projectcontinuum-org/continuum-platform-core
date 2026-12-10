@@ -10,26 +10,26 @@ import org.projectcontinuum.core.api.server.model.NodeExplorerTreeItem
  */
 @JsonInclude(JsonInclude.Include.NON_NULL)
 data class McpNodeTreeItem(
-    val type: NodeExplorerItemType,
-    val id: String,
-    val name: String,
-    val description: String? = null,
-    val inputs: List<String>? = null,
-    val outputs: List<String>? = null,
-    val children: List<McpNodeTreeItem>? = null
+  val type: NodeExplorerItemType,
+  val id: String,
+  val name: String,
+  val description: String? = null,
+  val inputs: List<String>? = null,
+  val outputs: List<String>? = null,
+  val children: List<McpNodeTreeItem>? = null,
 ) {
-    companion object {
-        fun from(item: NodeExplorerTreeItem): McpNodeTreeItem {
-            val info = item.nodeInfo
-            return McpNodeTreeItem(
-                type = item.type,
-                id = item.id,
-                name = item.name,
-                description = info?.description,
-                inputs = info?.inputs?.keys?.toList(),
-                outputs = info?.outputs?.keys?.toList(),
-                children = item.children?.map { from(it) }
-            )
-        }
+  companion object {
+    fun from(item: NodeExplorerTreeItem): McpNodeTreeItem {
+      val info = item.nodeInfo
+      return McpNodeTreeItem(
+        type = item.type,
+        id = item.id,
+        name = item.name,
+        description = info?.description,
+        inputs = info?.inputs?.keys?.toList(),
+        outputs = info?.outputs?.keys?.toList(),
+        children = item.children?.map { from(it) },
+      )
     }
+  }
 }

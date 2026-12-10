@@ -14,31 +14,29 @@ import org.springframework.context.annotation.Primary
 @Configuration
 class DataConverterConfig {
 
-    @Bean
-    @Primary
-    fun dataConverter(): DataConverter {
-        val mapper = JacksonJsonPayloadConverter.newDefaultObjectMapper()
+  @Bean
+  @Primary
+  fun dataConverter(): DataConverter {
+    val mapper = JacksonJsonPayloadConverter.newDefaultObjectMapper()
 
-        val km = KotlinModule.Builder().build()
-        mapper.registerModule(km)
+    val km = KotlinModule.Builder().build()
+    mapper.registerModule(km)
 
-        val jacksonConverter = JacksonJsonPayloadConverter(mapper)
+    val jacksonConverter = JacksonJsonPayloadConverter(mapper)
 
-        val dataConverter = DefaultDataConverter.newDefaultInstance()
-            .withPayloadConverterOverrides(jacksonConverter)
+    val dataConverter = DefaultDataConverter.newDefaultInstance()
+      .withPayloadConverterOverrides(jacksonConverter)
 
-        return dataConverter
-    }
+    return dataConverter
+  }
 
-    /**
-     * Registers the [ContinuumContextPropagator] with the Temporal workflow client.
-     * This enables owner ID propagation from workflow to activity execution.
-     */
-    @Bean
-    fun workflowClientOptionsCustomizer(): TemporalOptionsCustomizer<WorkflowClientOptions.Builder> {
-        return TemporalOptionsCustomizer { builder ->
-            builder.setContextPropagators(listOf(ContinuumContextPropagator()))
-            builder
-        }
-    }
+  /**
+   * Registers the [ContinuumContextPropagator] with the Temporal workflow client.
+   * This enables owner ID propagation from workflow to activity execution.
+   */
+  @Bean
+  fun workflowClientOptionsCustomizer(): TemporalOptionsCustomizer<WorkflowClientOptions.Builder> = TemporalOptionsCustomizer { builder ->
+    builder.setContextPropagators(listOf(ContinuumContextPropagator()))
+    builder
+  }
 }

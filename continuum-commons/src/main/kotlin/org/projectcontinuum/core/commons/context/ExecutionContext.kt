@@ -80,7 +80,7 @@ fun interface CredentialFetcher {
 class ExecutionContext(
   val ownerId: String? = null,
   private val credentialFetcher: CredentialFetcher = CredentialFetcher { null },
-  inputFlowVariables: Map<String, Any> = emptyMap()
+  inputFlowVariables: Map<String, Any> = emptyMap(),
 ) {
 
   /**
@@ -92,7 +92,7 @@ class ExecutionContext(
     ownerId: String? = null,
     credentialFetcher: CredentialFetcher = CredentialFetcher { null },
     inputFlowVariables: Map<String, Any> = emptyMap(),
-    nodeExecution: NodeExecution?
+    nodeExecution: NodeExecution?,
   ) : this(ownerId = ownerId, credentialFetcher = credentialFetcher, inputFlowVariables = inputFlowVariables) {
     this.nodeExecution = nodeExecution
   }
@@ -178,12 +178,12 @@ class ExecutionContext(
   fun copy(
     ownerId: String? = this.ownerId,
     credentialFetcher: CredentialFetcher = this.credentialFetcher,
-    inputFlowVariables: Map<String, Any> = this.inputFlowVariables
+    inputFlowVariables: Map<String, Any> = this.inputFlowVariables,
   ): ExecutionContext = ExecutionContext(
     ownerId = ownerId,
     credentialFetcher = credentialFetcher,
     inputFlowVariables = inputFlowVariables,
-    nodeExecution = this.nodeExecution
+    nodeExecution = this.nodeExecution,
   )
 
   /** [ownerId], for destructuring (`val (ownerId) = executionContext`), as the data class allowed. */
@@ -208,9 +208,8 @@ class ExecutionContext(
     return result
   }
 
-  override fun toString(): String =
-    "ExecutionContext(ownerId=$ownerId, credentialFetcher=$credentialFetcher, inputFlowVariables=$inputFlowVariables, " +
-      "nodeExecution=$nodeExecution)"
+  override fun toString(): String = "ExecutionContext(ownerId=$ownerId, credentialFetcher=$credentialFetcher, inputFlowVariables=$inputFlowVariables, " +
+    "nodeExecution=$nodeExecution)"
 
   companion object {
     /**

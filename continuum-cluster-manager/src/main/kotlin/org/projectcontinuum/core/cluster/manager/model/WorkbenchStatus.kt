@@ -7,5 +7,5 @@ enum class WorkbenchStatus {
   SUSPENDED,
   UNKNOWN,
   TERMINATING,
-  DELETED
+  DELETED,
 }

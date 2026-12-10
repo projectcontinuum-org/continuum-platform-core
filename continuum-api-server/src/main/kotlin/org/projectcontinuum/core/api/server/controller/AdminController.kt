@@ -45,7 +45,7 @@ import org.springframework.web.servlet.resource.NoResourceFoundException
 class AdminController(
   private val scheduleValidationService: ScheduleValidationService,
   @Value("\${continuum.core.api-server.admin.groups:}")
-  adminGroups: String
+  adminGroups: String,
 ) {
 
   companion object {
@@ -53,8 +53,7 @@ class AdminController(
     private const val VALIDATE_SCHEDULES_PATH = "/schedules/validate"
 
     /** Trimmed, non-blank entries of a comma-separated list. Group names are compared exactly (case-sensitive). */
-    fun parseGroups(csv: String?): Set<String> =
-      csv.orEmpty().split(',').map { it.trim() }.filter { it.isNotEmpty() }.toSet()
+    fun parseGroups(csv: String?): Set<String> = csv.orEmpty().split(',').map { it.trim() }.filter { it.isNotEmpty() }.toSet()
   }
 
   private val adminGroups: Set<String> = parseGroups(adminGroups)
@@ -74,12 +73,12 @@ upgrade or after a node's schema changed. Report only: nothing is paused, change
 
 Internal: only in the `internal` spec group. The caller must be in an admin group (`x-continuum-user-groups`, matched
 against `CONTINUUM_ADMIN_GROUPS`); otherwise, and whenever no admin group is configured, the endpoint answers 404 as
-if it did not exist."""
+if it did not exist.""",
   )
   @ApiResponse(
     responseCode = "200",
     description = "The report.",
-    content = [Content(mediaType = "application/json", schema = Schema(implementation = ScheduleValidationReport::class))]
+    content = [Content(mediaType = "application/json", schema = Schema(implementation = ScheduleValidationReport::class))],
   )
   @ApiResponse(
     responseCode = "404",
@@ -88,14 +87,14 @@ if it did not exist."""
       Content(
         mediaType = OpenApiConfig.PROBLEM_JSON,
         schema = Schema(ref = OpenApiConfig.PROBLEM_DETAIL_SCHEMA),
-        examples = [ExampleObject(value = """{"type":"about:blank","title":"Not Found","status":404,"detail":"No static resource api/v1/admin/schedules/validate.","instance":"/api/v1/admin/schedules/validate"}""")]
-      )
-    ]
+        examples = [ExampleObject(value = """{"type":"about:blank","title":"Not Found","status":404,"detail":"No static resource api/v1/admin/schedules/validate.","instance":"/api/v1/admin/schedules/validate"}""")],
+      ),
+    ],
   )
   fun validateSchedules(
     @Parameter(hidden = true)
     @RequestHeader(USER_GROUPS_HEADER, required = false) userGroups: String?,
-    request: HttpServletRequest
+    request: HttpServletRequest,
   ): ScheduleValidationReport {
     requireAdmin(userGroups, request)
     return scheduleValidationService.validateAll()
@@ -109,7 +108,7 @@ if it did not exist."""
   @RequestMapping(VALIDATE_SCHEDULES_PATH)
   fun rejectOtherMethods(
     @RequestHeader(USER_GROUPS_HEADER, required = false) userGroups: String?,
-    request: HttpServletRequest
+    request: HttpServletRequest,
   ): Nothing {
     requireAdmin(userGroups, request)
     throw HttpRequestMethodNotSupportedException(request.method, listOf(HttpMethod.POST.name()))
@@ -120,7 +119,7 @@ if it did not exist."""
       throw NoResourceFoundException(
         HttpMethod.valueOf(request.method),
         request.requestURI,
-        request.requestURI.removePrefix(request.contextPath).removePrefix("/")
+        request.requestURI.removePrefix(request.contextPath).removePrefix("/"),
       )
     }
   }

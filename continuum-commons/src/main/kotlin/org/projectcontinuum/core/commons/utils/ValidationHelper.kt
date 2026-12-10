@@ -19,7 +19,7 @@ class ValidationHelper {
      */
     fun validateJsonWithSchema(
       properties: Map<String, Any>,
-      propertiesSchema: Map<String, Any>
+      propertiesSchema: Map<String, Any>,
     ) {
       val violations = findSchemaViolations(properties, propertiesSchema)
       if (violations.isNotEmpty()) throw PropertiesValidationException(violations)
@@ -40,7 +40,7 @@ class ValidationHelper {
      */
     fun findSchemaViolations(
       properties: Map<String, Any?>,
-      propertiesSchema: Map<String, Any?>
+      propertiesSchema: Map<String, Any?>,
     ): List<SchemaViolation> {
       val schema = try {
         newRegistry().getSchema(mapper.writeValueAsString(propertiesSchema), InputFormat.JSON)
@@ -59,7 +59,7 @@ class ValidationHelper {
           keyword = it.keyword,
           path = location.toString(),
           property = if (location.nameCount > 0) location.getName(0) else it.property,
-          message = it.message
+          message = it.message,
         )
       }
     }
@@ -84,7 +84,7 @@ class ValidationHelper {
       keyword = INVALID_SCHEMA_KEYWORD,
       path = "",
       property = null,
-      message = "propertiesSchema is not a valid JSON Schema: ${e.message}"
+      message = "propertiesSchema is not a valid JSON Schema: ${e.message}",
     )
   }
 

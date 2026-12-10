@@ -1,6 +1,7 @@
 package org.projectcontinuum.core.bridge.handler
 
 import org.junit.jupiter.api.AfterAll
+import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.BeforeAll
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
@@ -14,7 +15,6 @@ import tools.jackson.module.kotlin.jacksonObjectMapper
 import java.time.Clock
 import java.time.Instant
 import java.time.ZoneOffset
-import org.junit.jupiter.api.Assertions.assertEquals
 
 /**
  * The handler, the expiry policy and the real sync service on a real PostgreSQL server: what a registration message
@@ -36,9 +36,9 @@ class FeatureRegistrationHandlerPostgresTest {
     nodeTreeSyncService = fixture.syncService,
     objectMapper = jacksonObjectMapper(),
     expiryPolicy = RegistrationExpiryPolicy(
-      properties = RegistrationExpiryProperties(minTtlSeconds = 30, maxTtlSeconds = 3600)
+      properties = RegistrationExpiryProperties(minTtlSeconds = 30, maxTtlSeconds = 3600),
     ),
-    clock = Clock.fixed(processingTime, ZoneOffset.UTC)
+    clock = Clock.fixed(processingTime, ZoneOffset.UTC),
   ).featureRegistrationHandler()
 
   /** Delivers one registration of the sample node (placed under categories `a` and `b`) to the handler. */

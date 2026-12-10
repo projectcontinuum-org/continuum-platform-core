@@ -1,8 +1,5 @@
 package org.projectcontinuum.core.credentials.service
 
-import tools.jackson.core.type.TypeReference
-import tools.jackson.databind.ObjectMapper
-import tools.jackson.databind.JsonNode
 import org.projectcontinuum.core.credentials.entity.CredentialTypeEntity
 import org.projectcontinuum.core.credentials.entity.JsonValue
 import org.projectcontinuum.core.credentials.exception.CredentialAlreadyExistsException
@@ -12,6 +9,9 @@ import org.projectcontinuum.core.credentials.model.CredentialTypeResponse
 import org.projectcontinuum.core.credentials.repository.CredentialTypeRepository
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Service
+import tools.jackson.core.type.TypeReference
+import tools.jackson.databind.JsonNode
+import tools.jackson.databind.ObjectMapper
 import java.nio.ByteBuffer
 import java.security.MessageDigest
 import java.time.Instant
@@ -20,7 +20,7 @@ import java.util.UUID
 @Service
 class CredentialTypeService(
   private val credentialTypeRepository: CredentialTypeRepository,
-  private val objectMapper: ObjectMapper
+  private val objectMapper: ObjectMapper,
 ) {
 
   private val logger = LoggerFactory.getLogger(CredentialTypeService::class.java)
@@ -33,7 +33,7 @@ class CredentialTypeService(
   fun createType(request: CredentialTypeCreateRequest): CredentialTypeResponse {
     if (credentialTypeRepository.existsByTypeAndVersion(request.type, request.version)) {
       throw CredentialAlreadyExistsException(
-        "Credential type '${request.type}' version '${request.version}' already exists"
+        "Credential type '${request.type}' version '${request.version}' already exists",
       )
     }
 
@@ -43,7 +43,7 @@ class CredentialTypeService(
 
     if (credentialTypeRepository.existsById(typeId)) {
       throw CredentialAlreadyExistsException(
-        "A credential type '${request.type}' with the same schema already exists under a different version"
+        "A credential type '${request.type}' with the same schema already exists under a different version",
       )
     }
 
@@ -55,7 +55,7 @@ class CredentialTypeService(
       uiSchema = JsonValue(normalizedUiSchema),
       credentialTypeVersion = request.version,
       createdAt = now,
-      updatedAt = now
+      updatedAt = now,
     )
 
     val saved = credentialTypeRepository.save(entity)
@@ -77,9 +77,7 @@ class CredentialTypeService(
     return entities.map { toResponse(it) }
   }
 
-  fun listTypes(): List<CredentialTypeResponse> {
-    return credentialTypeRepository.findAll().map { toResponse(it) }
-  }
+  fun listTypes(): List<CredentialTypeResponse> = credentialTypeRepository.findAll().map { toResponse(it) }
 
   private fun normalizeJson(data: Map<String, Any?>): String {
     val tree = objectMapper.valueToTree<JsonNode>(data)
@@ -111,14 +109,12 @@ class CredentialTypeService(
     return buffer.array()
   }
 
-  private fun toResponse(entity: CredentialTypeEntity): CredentialTypeResponse {
-    return CredentialTypeResponse(
-      type = entity.type,
-      schema = objectMapper.readValue(entity.schema.value, mapTypeRef),
-      uiSchema = objectMapper.readValue(entity.uiSchema.value, mapTypeRef),
-      version = entity.credentialTypeVersion,
-      createdAt = entity.createdAt,
-      updatedAt = entity.updatedAt
-    )
-  }
+  private fun toResponse(entity: CredentialTypeEntity): CredentialTypeResponse = CredentialTypeResponse(
+    type = entity.type,
+    schema = objectMapper.readValue(entity.schema.value, mapTypeRef),
+    uiSchema = objectMapper.readValue(entity.uiSchema.value, mapTypeRef),
+    version = entity.credentialTypeVersion,
+    createdAt = entity.createdAt,
+    updatedAt = entity.updatedAt,
+  )
 }

@@ -1,10 +1,10 @@
 package org.projectcontinuum.core.commons.workflow
 
-import org.projectcontinuum.core.commons.model.ContinuumWorkflowModel
-import org.projectcontinuum.core.commons.model.PortData
 import io.temporal.common.SearchAttributeKey
 import io.temporal.workflow.WorkflowInterface
 import io.temporal.workflow.WorkflowMethod
+import org.projectcontinuum.core.commons.model.ContinuumWorkflowModel
+import org.projectcontinuum.core.commons.model.PortData
 
 @WorkflowInterface
 interface IContinuumWorkflow : IWorkflowRunControl {
@@ -15,10 +15,9 @@ interface IContinuumWorkflow : IWorkflowRunControl {
 
   @WorkflowMethod
   fun start(
-    continuumWorkflow: ContinuumWorkflowModel
+    continuumWorkflow: ContinuumWorkflowModel,
   ): Map<String, Map<String, PortData>>
 }
-
 
 /*
 temporal operator search-attribute create --name "Continuum:WorkflowFileName" --type "Keyword"

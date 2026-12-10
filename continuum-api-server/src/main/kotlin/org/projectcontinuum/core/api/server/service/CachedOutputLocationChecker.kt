@@ -33,7 +33,7 @@ fun interface RunOwnershipLookup {
  * @param runOwnership ownership lookup, backed by the run repository in production
  */
 class CachedOutputLocationChecker(
-  private val runOwnership: RunOwnershipLookup
+  private val runOwnership: RunOwnershipLookup,
 ) {
 
   companion object {
@@ -61,7 +61,7 @@ class CachedOutputLocationChecker(
    */
   fun check(
     nodeToOutputsMap: Map<String, Map<String, PortData>>,
-    ownedBy: String
+    ownedBy: String,
   ): List<WorkflowIssue> {
     // Ownership answers are remembered per workflow id so a request with many outputs of one run asks once
     val ownershipByWorkflowId = mutableMapOf<String, Boolean>()
@@ -77,7 +77,7 @@ class CachedOutputLocationChecker(
             ownershipByWorkflowId.getOrPut(key = workflowId) {
               runOwnership.isOwnedBy(workflowId = workflowId, ownedBy = ownedBy)
             }
-          }
+          },
         )
         if (problem != null) {
           issues += WorkflowIssue(message = "Cached output '$portId' of node '$nodeId' $problem", node = nodeId)
@@ -92,7 +92,7 @@ class CachedOutputLocationChecker(
     nodeId: String,
     portId: String,
     portData: PortData,
-    isOwned: (String) -> Boolean
+    isOwned: (String) -> Boolean,
   ): String? {
     // A failed result was never a usable output of a run
     if (portData.status == PortDataStatus.FAILED || portId == ERROR_PORT) {
@@ -116,7 +116,7 @@ class CachedOutputLocationChecker(
     nodeId: String,
     portId: String,
     location: String,
-    isOwned: (String) -> Boolean
+    isOwned: (String) -> Boolean,
   ): String? {
     val malformed = "has an invalid location; expected " +
       "'$REMOTE_PREFIX<workflowId>/<nodeId>/<executionFolder>/output.<port>.$FILE_EXTENSION' of this node and port."

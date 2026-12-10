@@ -22,7 +22,7 @@ fun interface WorkflowStopScheduler {
 class TimerWorkflowStopScheduler : WorkflowStopScheduler {
 
   companion object {
-    private val LOGGER = LoggerFactory.getLogger(TimerWorkflowStopScheduler::class.java)
+    private val logger = LoggerFactory.getLogger(TimerWorkflowStopScheduler::class.java)
   }
 
   private val timer = Timer("workflow-stop-scheduler", true)
@@ -33,7 +33,7 @@ class TimerWorkflowStopScheduler : WorkflowStopScheduler {
         try {
           stop()
         } catch (e: Exception) {
-          LOGGER.warn("A delayed workflow stop failed", e)
+          logger.warn("A delayed workflow stop failed", e)
         }
       }
     }

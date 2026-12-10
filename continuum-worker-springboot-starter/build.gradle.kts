@@ -1,10 +1,10 @@
 plugins {
-    kotlin("jvm")
-    kotlin("plugin.spring")
-    `java-library`
-    id("io.spring.dependency-management") version "1.1.7"
-    `maven-publish`
-    id("org.jreleaser")
+  kotlin("jvm")
+  kotlin("plugin.spring")
+  `java-library`
+  id("io.spring.dependency-management") version "1.1.7"
+  `maven-publish`
+  id("org.jreleaser")
 }
 
 group = "org.projectcontinuum.core"
@@ -12,153 +12,153 @@ description = "Continuum Worker Spring Boot Starter — auto-registers nodes wit
 version = property("platformVersion").toString()
 
 java {
-    toolchain {
-        languageVersion = JavaLanguageVersion.of(21)
-    }
-    withJavadocJar()
-    withSourcesJar()
+  toolchain {
+    languageVersion = JavaLanguageVersion.of(21)
+  }
+  withJavadocJar()
+  withSourcesJar()
 }
 
 repositories {
-    mavenCentral()
-    maven("https://packages.confluent.io/maven/")
+  mavenCentral()
+  maven("https://packages.confluent.io/maven/")
 }
 
 dependencies {
-    // Springboot dependencies
-    implementation("org.springframework.boot:spring-boot-starter")
-    implementation("org.springframework.boot:spring-boot-starter-web")
-    implementation("org.springframework.boot:spring-boot-starter-actuator")
+  // Springboot dependencies
+  implementation("org.springframework.boot:spring-boot-starter")
+  implementation("org.springframework.boot:spring-boot-starter-web")
+  implementation("org.springframework.boot:spring-boot-starter-actuator")
 
-    // Kotlin dependencies
-    implementation("org.jetbrains.kotlin:kotlin-reflect")
+  // Kotlin dependencies
+  implementation("org.jetbrains.kotlin:kotlin-reflect")
 
-    // Spring Cloud stream dependencies
-    implementation("io.confluent:kafka-avro-serializer:7.6.1")
-    implementation("io.confluent:kafka-schema-registry-client:7.6.1")
-    implementation("org.springframework.cloud:spring-cloud-starter-stream-kafka")
+  // Spring Cloud stream dependencies
+  implementation("io.confluent:kafka-avro-serializer:7.6.1")
+  implementation("io.confluent:kafka-schema-registry-client:7.6.1")
+  implementation("org.springframework.cloud:spring-cloud-starter-stream-kafka")
 
-    // Project dependencies
-    implementation(project(":continuum-commons"))
-    implementation(project(":continuum-avro-schemas"))
+  // Project dependencies
+  implementation(project(":continuum-commons"))
+  implementation(project(":continuum-avro-schemas"))
 
-    // Jackson dependencies (Jackson 3.x for Spring Boot 4.0)
-    implementation("tools.jackson.module:jackson-module-kotlin")
-    // Jackson 2.x module needed by Temporal SDK (which still uses Jackson 2.x internally)
-    implementation("com.fasterxml.jackson.module:jackson-module-kotlin:2.21.2")
+  // Jackson dependencies (Jackson 3.x for Spring Boot 4.0)
+  implementation("tools.jackson.module:jackson-module-kotlin")
+  // Jackson 2.x module needed by Temporal SDK (which still uses Jackson 2.x internally)
+  implementation("com.fasterxml.jackson.module:jackson-module-kotlin:2.21.2")
 
-    // Temporal dependency
-    implementation("io.temporal:temporal-sdk")
-    implementation("io.temporal:temporal-kotlin")
-    implementation("io.temporal:temporal-spring-boot-starter")
+  // Temporal dependency
+  implementation("io.temporal:temporal-sdk")
+  implementation("io.temporal:temporal-kotlin")
+  implementation("io.temporal:temporal-spring-boot-starter")
 
-    // AWS dependencies
-    implementation("software.amazon.awssdk:s3")
-    implementation("software.amazon.awssdk:sts")
-    implementation("software.amazon.awssdk:sso")
-    implementation("software.amazon.awssdk:ssooidc")
-    implementation("software.amazon.awssdk.crt:aws-crt:0.33.10")
-    implementation("software.amazon.awssdk:s3-transfer-manager")
+  // AWS dependencies
+  implementation("software.amazon.awssdk:s3")
+  implementation("software.amazon.awssdk:sts")
+  implementation("software.amazon.awssdk:sso")
+  implementation("software.amazon.awssdk:ssooidc")
+  implementation("software.amazon.awssdk.crt:aws-crt:0.33.10")
+  implementation("software.amazon.awssdk:s3-transfer-manager")
 
-    // Test dependencies
-    testImplementation("org.springframework.boot:spring-boot-starter-test")
-    testImplementation("org.jetbrains.kotlin:kotlin-test-junit5")
-    testRuntimeOnly("org.junit.platform:junit-platform-launcher")
-    testImplementation("io.temporal:temporal-testing")
-    testImplementation("org.mockito.kotlin:mockito-kotlin:5.3.1")
-    testImplementation("org.springframework.cloud:spring-cloud-stream-test-support")
-    testImplementation("org.springframework.cloud:spring-cloud-stream-test-binder")
+  // Test dependencies
+  testImplementation("org.springframework.boot:spring-boot-starter-test")
+  testImplementation("org.jetbrains.kotlin:kotlin-test-junit5")
+  testRuntimeOnly("org.junit.platform:junit-platform-launcher")
+  testImplementation("io.temporal:temporal-testing")
+  testImplementation("org.mockito.kotlin:mockito-kotlin:5.3.1")
+  testImplementation("org.springframework.cloud:spring-cloud-stream-test-support")
+  testImplementation("org.springframework.cloud:spring-cloud-stream-test-binder")
 }
 
 dependencyManagement {
-    imports {
-        mavenBom("org.springframework.boot:spring-boot-dependencies:4.0.6")
-        mavenBom("org.springframework.cloud:spring-cloud-dependencies:2025.1.1")
-        mavenBom("io.temporal:temporal-bom:1.28.0")
-        mavenBom("software.amazon.awssdk:bom:2.30.7")
-    }
+  imports {
+    mavenBom("org.springframework.boot:spring-boot-dependencies:4.0.6")
+    mavenBom("org.springframework.cloud:spring-cloud-dependencies:2025.1.1")
+    mavenBom("io.temporal:temporal-bom:1.28.0")
+    mavenBom("software.amazon.awssdk:bom:2.30.7")
+  }
 }
 
 kotlin {
-    compilerOptions {
-        freeCompilerArgs.addAll("-Xjsr305=strict")
-    }
+  compilerOptions {
+    freeCompilerArgs.addAll("-Xjsr305=strict")
+  }
 }
 
 tasks.withType<Test> {
-    useJUnitPlatform()
+  useJUnitPlatform()
 }
 
 publishing {
-    val repoName = System.getenv("GITHUB_REPOSITORY") ?: property("repoName").toString()
-    publications {
-        create<MavenPublication>("mavenJava") {
-            from(components["java"])
-            group = project.group
-            description = project.description
-            version = project.version.toString()
-            pom {
-                name.set(project.name)
-                description.set(project.description)
-                url.set("https://github.com/$repoName")
-                licenses {
-                    license {
-                        name.set("The Apache License, Version 2.0")
-                        url.set("https://www.apache.org/licenses/LICENSE-2.0.txt")
-                    }
-                }
-                developers {
-                    developer {
-                        id.set("continuum-developer")
-                        name.set("Continuum Developer")
-                        email.set("projectdevcontinuum@gmail.com")
-                    }
-                }
-                scm {
-                    connection.set("scm:git:git://github.com/$repoName.git")
-                    developerConnection.set("scm:git:ssh://github.com/$repoName.git")
-                    url.set("https://github.com/$repoName")
-                }
-            }
+  val repoName = System.getenv("GITHUB_REPOSITORY") ?: property("repoName").toString()
+  publications {
+    create<MavenPublication>("mavenJava") {
+      from(components["java"])
+      group = project.group
+      description = project.description
+      version = project.version.toString()
+      pom {
+        name.set(project.name)
+        description.set(project.description)
+        url.set("https://github.com/$repoName")
+        licenses {
+          license {
+            name.set("The Apache License, Version 2.0")
+            url.set("https://www.apache.org/licenses/LICENSE-2.0.txt")
+          }
         }
+        developers {
+          developer {
+            id.set("continuum-developer")
+            name.set("Continuum Developer")
+            email.set("projectdevcontinuum@gmail.com")
+          }
+        }
+        scm {
+          connection.set("scm:git:git://github.com/$repoName.git")
+          developerConnection.set("scm:git:ssh://github.com/$repoName.git")
+          url.set("https://github.com/$repoName")
+        }
+      }
     }
-    repositories {
-        maven {
-            name = "localStaging"
-            url = uri(layout.buildDirectory.dir("staging-deploy"))
-        }
-        if (version.toString().endsWith("-SNAPSHOT")) {
-            maven {
-                name = "SonatypeSnapshots"
-                url = uri("https://central.sonatype.com/repository/maven-snapshots/")
-                credentials {
-                    username = System.getenv("MAVEN_REPO_USERNAME") ?: ""
-                    password = System.getenv("MAVEN_REPO_PASSWORD") ?: ""
-                }
-            }
-        }
+  }
+  repositories {
+    maven {
+      name = "localStaging"
+      url = uri(layout.buildDirectory.dir("staging-deploy"))
     }
+    if (version.toString().endsWith("-SNAPSHOT")) {
+      maven {
+        name = "SonatypeSnapshots"
+        url = uri("https://central.sonatype.com/repository/maven-snapshots/")
+        credentials {
+          username = System.getenv("MAVEN_REPO_USERNAME") ?: ""
+          password = System.getenv("MAVEN_REPO_PASSWORD") ?: ""
+        }
+      }
+    }
+  }
 }
 
 jreleaser {
-    signing {
-        active.set(org.jreleaser.model.Active.ALWAYS)
-        pgp {
-            armored.set(true)
-        }
+  signing {
+    active.set(org.jreleaser.model.Active.ALWAYS)
+    pgp {
+      armored.set(true)
     }
-    deploy {
-        maven {
-            mavenCentral {
-                create("sonatype") {
-                    active.set(org.jreleaser.model.Active.ALWAYS)
-                    url.set("https://central.sonatype.com/api/v1/publisher")
-                    stagingRepository("build/staging-deploy")
-                    skipPublicationCheck.set(false)
-                    retryDelay.set(0)
-                    maxRetries.set(0)
-                }
-            }
+  }
+  deploy {
+    maven {
+      mavenCentral {
+        create("sonatype") {
+          active.set(org.jreleaser.model.Active.ALWAYS)
+          url.set("https://central.sonatype.com/api/v1/publisher")
+          stagingRepository("build/staging-deploy")
+          skipPublicationCheck.set(false)
+          retryDelay.set(0)
+          maxRetries.set(0)
         }
+      }
     }
+  }
 }

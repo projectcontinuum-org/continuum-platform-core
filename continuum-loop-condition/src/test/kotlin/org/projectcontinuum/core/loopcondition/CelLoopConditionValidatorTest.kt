@@ -49,7 +49,7 @@ class CelLoopConditionValidatorTest {
     assertEquals(4, invalid.column)
     assertEquals(
       "${LoopConditionIssueCode.CHECK_ERROR.reasonText}: undeclared reference to 'now' (in container '') (column 4)",
-      invalid.message
+      invalid.message,
     )
   }
 

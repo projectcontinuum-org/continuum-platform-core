@@ -1,6 +1,5 @@
 package org.projectcontinuum.core.bridge.handler
 
-import tools.jackson.databind.ObjectMapper
 import org.projectcontinuum.core.bridge.repository.WorkflowRunRepository
 import org.projectcontinuum.core.commons.model.WorkflowUpdateEvent
 import org.slf4j.LoggerFactory
@@ -8,6 +7,7 @@ import org.springframework.context.annotation.Bean
 import org.springframework.kafka.support.KafkaHeaders
 import org.springframework.messaging.Message
 import org.springframework.stereotype.Component
+import tools.jackson.databind.ObjectMapper
 import java.time.Instant
 import java.util.function.Consumer
 
@@ -19,11 +19,11 @@ import java.util.function.Consumer
 @Component
 class WorkflowExecutionSnapshotToDbSyncHandler(
   private val workflowRunRepository: WorkflowRunRepository,
-  private val objectMapper: ObjectMapper
+  private val objectMapper: ObjectMapper,
 ) {
 
   companion object {
-    private val LOGGER = LoggerFactory.getLogger(WorkflowExecutionSnapshotToDbSyncHandler::class.java)
+    private val logger = LoggerFactory.getLogger(WorkflowExecutionSnapshotToDbSyncHandler::class.java)
   }
 
   @Bean("continuum-core-event-WorkflowExecutionSnapshotToDbSync-input")
@@ -31,14 +31,14 @@ class WorkflowExecutionSnapshotToDbSyncHandler(
     try {
       handle(message)
     } catch (e: Exception) {
-      LOGGER.error("Error occurred in WorkflowExecutionSnapshot consumer.", e)
+      logger.error("Error occurred in WorkflowExecutionSnapshot consumer.", e)
     }
   }
 
   fun handle(message: Message<WorkflowUpdateEvent>) {
-    LOGGER.debug(
+    logger.debug(
       "Syncing to DB: {}",
-      message.payload
+      message.payload,
     )
     val workflowId = message.headers[KafkaHeaders.RECEIVED_KEY] as String
     workflowRunRepository.upsert(
@@ -52,10 +52,10 @@ class WorkflowExecutionSnapshotToDbSyncHandler(
       data = objectMapper.writeValueAsString(
         mapOf(
           "workflowSnapshot" to message.payload.data.workflow,
-          "nodeToOutputMap" to message.payload.data.nodeToOutputsMap
-        )
+          "nodeToOutputMap" to message.payload.data.nodeToOutputsMap,
+        ),
       ),
-      updatedAt = Instant.now()
+      updatedAt = Instant.now(),
     )
   }
 }

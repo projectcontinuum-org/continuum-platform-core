@@ -1,7 +1,21 @@
 package org.projectcontinuum.core.commons.model
 
-import io.temporal.api.enums.v1.EventType.*
 import io.swagger.v3.oas.annotations.media.Schema
+import io.temporal.api.enums.v1.EventType.EVENT_TYPE_UNSPECIFIED_VALUE
+import io.temporal.api.enums.v1.EventType.EVENT_TYPE_WORKFLOW_EXECUTION_CANCELED_VALUE
+import io.temporal.api.enums.v1.EventType.EVENT_TYPE_WORKFLOW_EXECUTION_CANCEL_REQUESTED_VALUE
+import io.temporal.api.enums.v1.EventType.EVENT_TYPE_WORKFLOW_EXECUTION_COMPLETED_VALUE
+import io.temporal.api.enums.v1.EventType.EVENT_TYPE_WORKFLOW_EXECUTION_CONTINUED_AS_NEW_VALUE
+import io.temporal.api.enums.v1.EventType.EVENT_TYPE_WORKFLOW_EXECUTION_FAILED_VALUE
+import io.temporal.api.enums.v1.EventType.EVENT_TYPE_WORKFLOW_EXECUTION_OPTIONS_UPDATED_VALUE
+import io.temporal.api.enums.v1.EventType.EVENT_TYPE_WORKFLOW_EXECUTION_SIGNALED_VALUE
+import io.temporal.api.enums.v1.EventType.EVENT_TYPE_WORKFLOW_EXECUTION_STARTED_VALUE
+import io.temporal.api.enums.v1.EventType.EVENT_TYPE_WORKFLOW_EXECUTION_TERMINATED_VALUE
+import io.temporal.api.enums.v1.EventType.EVENT_TYPE_WORKFLOW_EXECUTION_TIMED_OUT_VALUE
+import io.temporal.api.enums.v1.EventType.EVENT_TYPE_WORKFLOW_EXECUTION_UPDATE_ACCEPTED_VALUE
+import io.temporal.api.enums.v1.EventType.EVENT_TYPE_WORKFLOW_EXECUTION_UPDATE_ADMITTED_VALUE
+import io.temporal.api.enums.v1.EventType.EVENT_TYPE_WORKFLOW_EXECUTION_UPDATE_COMPLETED_VALUE
+import io.temporal.api.enums.v1.EventType.EVENT_TYPE_WORKFLOW_EXECUTION_UPDATE_REJECTED_VALUE
 
 /**
  * Value of the `Continuum:ExecutionStatus` Temporal search attribute ([value] is the Temporal `EventType` number of the
@@ -10,7 +24,7 @@ import io.swagger.v3.oas.annotations.media.Schema
  */
 @Schema(
   name = "ExecutionStatus",
-  description = "A workflow execution event type without the `EVENT_TYPE_` prefix; `UNKNOWN` before the run started."
+  description = "A workflow execution event type without the `EVENT_TYPE_` prefix; `UNKNOWN` before the run started.",
 )
 enum class ExecutionStatus(val value: Long) {
   UNKNOWN(EVENT_TYPE_UNSPECIFIED_VALUE.toLong()),
@@ -27,5 +41,5 @@ enum class ExecutionStatus(val value: Long) {
   WORKFLOW_EXECUTION_UPDATE_REJECTED(EVENT_TYPE_WORKFLOW_EXECUTION_UPDATE_REJECTED_VALUE.toLong()),
   WORKFLOW_EXECUTION_UPDATE_COMPLETED(EVENT_TYPE_WORKFLOW_EXECUTION_UPDATE_COMPLETED_VALUE.toLong()),
   WORKFLOW_EXECUTION_UPDATE_ADMITTED(EVENT_TYPE_WORKFLOW_EXECUTION_UPDATE_ADMITTED_VALUE.toLong()),
-  WORKFLOW_EXECUTION_OPTIONS_UPDATED(EVENT_TYPE_WORKFLOW_EXECUTION_OPTIONS_UPDATED_VALUE.toLong())
+  WORKFLOW_EXECUTION_OPTIONS_UPDATED(EVENT_TYPE_WORKFLOW_EXECUTION_OPTIONS_UPDATED_VALUE.toLong()),
 }

@@ -25,7 +25,7 @@ class RowFilterNodeModel(
   override val knimeNodeName: String = "Row Filter"
 
   companion object {
-    private val LOGGER = LoggerFactory.getLogger(RowFilterNodeModel::class.java)
+    private val logger = LoggerFactory.getLogger(RowFilterNodeModel::class.java)
     private val objectMapper = jacksonObjectMapper()
     private val resourceRootPath = RowFilterNodeModel::class.java.name.split(".").joinToString(File.separator)
   }

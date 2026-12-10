@@ -12,8 +12,5 @@ import org.springframework.web.bind.annotation.GetMapping
 class UiFallbackController {
 
   @GetMapping("/ui", "/ui/", "/ui/{path:[^\\.]*}", "/ui/{path:[^\\.]*}/{subpath:[^\\.]*}")
-  fun forwardToUi(): String {
-    return "forward:/ui/index.html"
-  }
+  fun forwardToUi(): String = "forward:/ui/index.html"
 }
-

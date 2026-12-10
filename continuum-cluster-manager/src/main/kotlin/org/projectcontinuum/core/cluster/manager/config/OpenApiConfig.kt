@@ -38,7 +38,7 @@ import org.springframework.http.HttpStatus
 @ConditionalOnBooleanProperty(name = ["springdoc.api-docs.enabled"], matchIfMissing = true)
 class OpenApiConfig(
   @param:Value("\${continuum.core.api-docs.server-url:}")
-  private val fixedServerUrl: String
+  private val fixedServerUrl: String,
 ) {
 
   companion object {
@@ -79,17 +79,17 @@ class OpenApiConfig(
 
             **Errors** are RFC 9457 problem details (`application/problem+json`). They also carry the message in a
             deprecated `error` property for clients of the former `{"error": "..."}` bodies.
-            """.trimIndent()
+            """.trimIndent(),
           )
           .license(License().name("Apache 2.0").url("https://www.apache.org/licenses/LICENSE-2.0"))
-          .contact(Contact().name("Project Continuum").url("https://github.com/projectcontinuum-org/continuum-platform-core"))
+          .contact(Contact().name("Project Continuum").url("https://github.com/projectcontinuum-org/continuum-platform-core")),
       )
       .externalDocs(ExternalDocumentation().description("Continuum documentation").url("https://docs.projectcontinuum.org"))
       .tags(
         listOf(
           Tag().name(TAG_WORKBENCHES).description("Create, inspect, suspend, resume, update and delete the caller's workbenches."),
-          Tag().name(TAG_WORKBENCH_CATALOG).description("Images and overlay variants a workbench can be created with. Not user-scoped.")
-        )
+          Tag().name(TAG_WORKBENCH_CATALOG).description("Images and overlay variants a workbench can be created with. Not user-scoped."),
+        ),
       )
       .components(
         Components()
@@ -103,10 +103,10 @@ class OpenApiConfig(
                 "Caller identity (owner of workbenches). Continuum has no built-in authentication: this header is set " +
                   "by the trusted reverse proxy in front of the service from the authenticated user, and the proxy " +
                   "must strip any value sent by the client. Without it the caller is `anonymous` (local development " +
-                  "only). 1-255 characters without control characters, quotes or backslashes."
-              )
+                  "only). 1-255 characters without control characters, quotes or backslashes.",
+              ),
           )
-          .addSchemas(PROBLEM_DETAIL_SCHEMA, problemDetailSchema())
+          .addSchemas(PROBLEM_DETAIL_SCHEMA, problemDetailSchema()),
       )
   }
 
@@ -126,7 +126,7 @@ class OpenApiConfig(
     .pathsToMatch(*INTERNAL_PATHS)
     .addOpenApiCustomizer { openApi ->
       openApi.tags = listOf(
-        Tag().name(TAG_ACCESS_CONTROL).description("Called by the Traefik ForwardAuth middleware in front of every workbench.")
+        Tag().name(TAG_ACCESS_CONTROL).description("Called by the Traefik ForwardAuth middleware in front of every workbench."),
       )
     }
     .build()
@@ -158,8 +158,8 @@ class OpenApiConfig(
         problemResponse(
           status = 400,
           description = "Malformed request: an invalid `x-continuum-user-id`, a missing or unparsable parameter, or a body that is not valid JSON.",
-          exampleDetail = "Invalid user id: must be 1-255 characters without control characters, quotes or backslashes"
-        )
+          exampleDetail = "Invalid user id: must be 1-255 characters without control characters, quotes or backslashes",
+        ),
       )
     }
     // Every operation declares the media type it produces, so an unsupported `Accept` is a real 406 (problem+json).
@@ -169,8 +169,8 @@ class OpenApiConfig(
         problemResponse(
           status = 406,
           description = "The `Accept` header asks for a media type this operation does not produce.",
-          exampleDetail = "Acceptable representations: [application/json]."
-        )
+          exampleDetail = "Acceptable representations: [application/json].",
+        ),
       )
     }
     if (!responses.containsKey("500")) {
@@ -179,15 +179,14 @@ class OpenApiConfig(
         problemResponse(
           status = 500,
           description = "Kubernetes or the database failed, or an unexpected error occurred.",
-          exampleDetail = "Kubernetes operation failed: connection refused"
-        )
+          exampleDetail = "Kubernetes operation failed: connection refused",
+        ),
       )
     }
     operation
   }
 
-  private fun takesInput(operation: Operation): Boolean =
-    !operation.parameters.isNullOrEmpty() || operation.requestBody != null || operation.security?.isNotEmpty() == true
+  private fun takesInput(operation: Operation): Boolean = !operation.parameters.isNullOrEmpty() || operation.requestBody != null || operation.security?.isNotEmpty() == true
 
   private fun problemResponse(status: Int, description: String, exampleDetail: String): ApiResponse {
     val example = mapOf(
@@ -196,7 +195,7 @@ class OpenApiConfig(
       "status" to status,
       "detail" to exampleDetail,
       "instance" to "/api/v1/workbench",
-      "error" to exampleDetail
+      "error" to exampleDetail,
     )
     return ApiResponse()
       .description(description)
@@ -205,8 +204,8 @@ class OpenApiConfig(
           PROBLEM_JSON,
           MediaType()
             .schema(Schema<Any>().`$ref`(COMPONENT_SCHEMAS_PREFIX + PROBLEM_DETAIL_SCHEMA))
-            .addExamples("error", Example().value(example))
-        )
+            .addExamples("error", Example().value(example)),
+        ),
       )
   }
 
@@ -215,7 +214,7 @@ class OpenApiConfig(
     .addProperty(
       "type",
       StringSchema().format("uri-reference").example("about:blank")
-        .description("URI identifying the problem type; `about:blank` when only the status code matters.")
+        .description("URI identifying the problem type; `about:blank` when only the status code matters."),
     )
     .addProperty("title", StringSchema().example("Not Found").description("Short summary of the problem type (the HTTP reason phrase by default)."))
     .addProperty("status", IntegerSchema().format("int32").example(404).description("HTTP status code of this response."))
@@ -224,7 +223,7 @@ class OpenApiConfig(
     .addProperty(
       "error",
       StringSchema().example("Workbench 'analysis' not found for user 'alice'").deprecated(true)
-        .description("Deprecated: the same text as `detail`, for clients of the former `{\"error\": \"...\"}` bodies.")
+        .description("Deprecated: the same text as `detail`, for clients of the former `{\"error\": \"...\"}` bodies."),
     )
     .required(listOf("type", "title", "status", "detail", "error"))
 }

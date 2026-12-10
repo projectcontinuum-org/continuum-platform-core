@@ -30,7 +30,7 @@ import java.net.URISyntaxException
  */
 class WorkflowRunValidator(
   nodeExplorerService: NodeExplorerService,
-  conditionValidator: LoopConditionValidator = LoopConditionValidators.default
+  conditionValidator: LoopConditionValidator = LoopConditionValidators.default,
 ) {
 
   companion object {
@@ -45,7 +45,7 @@ class WorkflowRunValidator(
       } catch (e: URISyntaxException) {
         WorkflowIssue(
           message = "The workflow name '$name' is not a valid URI path (${e.reason}). Use the workflow file path, " +
-            "e.g. 'examples/text-cleanup.cwf', with spaces and other special characters percent-encoded."
+            "e.g. 'examples/text-cleanup.cwf', with spaces and other special characters percent-encoded.",
         )
       }
     }
@@ -53,7 +53,7 @@ class WorkflowRunValidator(
 
   private val workflowValidator = WorkflowValidator(
     conditionValidator = conditionValidator,
-    descriptors = { nodeModel -> nodeExplorerService.getNodeMetadata(nodeModel) }
+    descriptors = { nodeModel -> nodeExplorerService.getNodeMetadata(nodeModel) },
   )
 
   fun validate(workflow: ContinuumWorkflowModel): WorkflowValidationResult {
@@ -65,18 +65,18 @@ class WorkflowRunValidator(
           properties = node.data.properties,
           embedded = node.data,
           type = node.type,
-          parent = node.parentId
+          parent = node.parentId,
         )
       },
       edges = workflow.edges.map { edge ->
         GraphEdge(from = edge.source, fromPort = edge.sourceHandle, to = edge.target, toPort = edge.targetHandle)
       },
-      mode = ValidationMode.RUN
+      mode = ValidationMode.RUN,
     )
     // Workflow-level issues come first: the format version, then the name
     val workflowErrors = listOfNotNull(
       WorkflowFormatVersionRule.issue(version = workflow.version),
-      workflowNameError(name = workflow.name)
+      workflowNameError(name = workflow.name),
     )
     if (workflowErrors.isEmpty()) {
       return graphResult

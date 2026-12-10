@@ -90,7 +90,7 @@ class ExecutionFolderNameTest {
       "20261203T142501123Z-6f1c2a3b-4d5e-1f60-8a7b-9c0d1e2f3a4b",
       // a path hidden behind a valid name
       "20261203T142501123Z-6f1c2a3b-4d5e-4f60-8a7b-9c0d1e2f3a4b/..",
-    ]
+    ],
   )
   fun `anything that is not a generated name is not an execution folder`(candidate: String) {
     assertFalse(ExecutionFolderName.isValid(name = candidate), candidate)

@@ -25,8 +25,8 @@ import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
     "spring.datasource.password=",
     "spring.sql.init.schema-locations=classpath:schema-h2.sql",
     "continuum.core.credentials.encryption.master-key=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
-    "CONTINUUM_API_DOCS_ENABLED=false"
-  ]
+    "CONTINUUM_API_DOCS_ENABLED=false",
+  ],
 )
 @Import(H2JdbcConfig::class)
 @AutoConfigureMockMvc

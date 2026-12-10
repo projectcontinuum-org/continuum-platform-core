@@ -49,14 +49,12 @@ class FlowVariablesControllerTest {
   """.trimIndent()
 
   /** Own flow-variable output of a node, in the shape the request's `nodeToOutputsMap` carries per node. */
-  private fun ownVariables(vararg entries: Pair<String, String>) =
-    """{"${'$'}variable": {"status": "SUCCESS", "contentType": "application/json", "tableSpec": [], "data": {${entries.joinToString(",") { (name, literal) -> "\"$name\": $literal" }}}}}"""
+  private fun ownVariables(vararg entries: Pair<String, String>) = """{"${'$'}variable": {"status": "SUCCESS", "contentType": "application/json", "tableSpec": [], "data": {${entries.joinToString(",") { (name, literal) -> "\"$name\": $literal" }}}}}"""
 
-  private fun post(workflowJson: String, target: String, cachedJson: String = "{}") =
-    mockMvc.perform(
-      post("/api/v1/workflow/flow-variables").contentType(MediaType.APPLICATION_JSON)
-        .content("""{"workflow": $workflowJson, "targetNodeId": "$target", "nodeToOutputsMap": $cachedJson}""")
-    )
+  private fun post(workflowJson: String, target: String, cachedJson: String = "{}") = mockMvc.perform(
+    post("/api/v1/workflow/flow-variables").contentType(MediaType.APPLICATION_JSON)
+      .content("""{"workflow": $workflowJson, "targetNodeId": "$target", "nodeToOutputsMap": $cachedJson}"""),
+  )
 
   @Test
   fun `a variable an ancestor set is inherited, with its origin node and no own override`() {
@@ -104,7 +102,7 @@ class FlowVariablesControllerTest {
       edge(source = "A", target = "B"),
       edge(source = "A", target = "C"),
       edge(source = "B", target = "D", targetHandle = "first"),
-      edge(source = "C", target = "D", targetHandle = "second")
+      edge(source = "C", target = "D", targetHandle = "second"),
     )
     val workflow = """{"version": 1, "name": "/systest/wf.cwf", "nodes": [${nodes.joinToString(",")}], "edges": [${edges.joinToString(",")}]}"""
     val cached = """{"B": ${ownVariables("k" to "1")}, "C": ${ownVariables("k" to "2")}}"""

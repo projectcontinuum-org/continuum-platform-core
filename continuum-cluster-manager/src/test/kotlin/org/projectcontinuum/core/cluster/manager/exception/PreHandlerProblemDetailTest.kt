@@ -42,7 +42,7 @@ class PreHandlerProblemDetailTest {
       post("/api/v1/workbench")
         .header("x-continuum-user-id", "alice")
         .contentType(MediaType.TEXT_PLAIN)
-        .content("instanceName=analysis")
+        .content("instanceName=analysis"),
     )
       .andExpect(status().isUnsupportedMediaType)
       .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))

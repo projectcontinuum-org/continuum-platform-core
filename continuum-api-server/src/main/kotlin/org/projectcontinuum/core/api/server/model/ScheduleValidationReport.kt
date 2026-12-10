@@ -17,7 +17,7 @@ data class ScheduleValidationReport(
   val unregisteredOnly: List<ScheduleValidationResult>,
   /** Schedules that could not be checked (e.g. a registry read failed); retry the call. */
   @field:Schema(description = "Ids of schedules that could not be checked (e.g. a registry read failed); retry the call.")
-  val failedToCheck: List<UUID>
+  val failedToCheck: List<UUID>,
 ) {
   @get:Schema(description = "True when no schedule is invalid, unregistered-only or unchecked.", example = "false")
   val valid: Boolean get() = invalid.isEmpty() && unregisteredOnly.isEmpty() && failedToCheck.isEmpty()
@@ -32,7 +32,7 @@ data class ScheduleValidationResult(
   @field:Schema(description = "Owner of the schedule.", example = "alice")
   val ownedBy: String,
   @field:Schema(description = "One entry per failing node.")
-  val problems: List<Problem>
+  val problems: List<Problem>,
 ) {
   @Schema(name = "ScheduleValidationProblem", description = "One node of a stored schedule that will fail.")
   data class Problem(
@@ -43,10 +43,10 @@ data class ScheduleValidationResult(
     @field:Schema(
       description = "`INVALID_PROPERTIES`: properties violate the registered schema. `UNREGISTERED_NODE`: no worker registered this node type.",
       allowableValues = ["INVALID_PROPERTIES", "UNREGISTERED_NODE"],
-      example = "INVALID_PROPERTIES"
+      example = "INVALID_PROPERTIES",
     )
     val kind: String,
     @field:Schema(description = "What is wrong.", example = "$.inputCol: is missing but it is required")
-    val detail: String
+    val detail: String,
   )
 }

@@ -20,7 +20,7 @@ data class LoopReadinessGate(
   val topology: LoopTopology,
   val activeLoopIds: Set<String> = emptySet(),
   val finishedLoopIds: Set<String> = emptySet(),
-  val failedOrSkippedLoopIds: Set<String> = emptySet()
+  val failedOrSkippedLoopIds: Set<String> = emptySet(),
 ) {
 
   companion object {
@@ -36,7 +36,7 @@ data class LoopReadinessGate(
     PENDING,
 
     /** The edge leaves a loop that failed or was skipped: it never carries data. */
-    BROKEN
+    BROKEN,
   }
 
   fun edgeVerdict(edge: ContinuumWorkflowModel.Edge): LoopEdgeVerdict {
@@ -51,12 +51,10 @@ data class LoopReadinessGate(
   }
 
   /** True when every loop around [nodeId] is in an active iteration (always true at the top level). */
-  fun isEligible(nodeId: String): Boolean =
-    topology.enclosingLoops(nodeId = nodeId).all { loopId -> loopId in activeLoopIds }
+  fun isEligible(nodeId: String): Boolean = topology.enclosingLoops(nodeId = nodeId).all { loopId -> loopId in activeLoopIds }
 
   /** The loops that contain the edge's source but not its target. */
-  private fun loopsLeftBy(edge: ContinuumWorkflowModel.Edge): List<String> =
-    topology.enclosingLoops(nodeId = edge.source).filter { loopId ->
-      !topology.isInside(nodeId = edge.target, loopId = loopId)
-    }
+  private fun loopsLeftBy(edge: ContinuumWorkflowModel.Edge): List<String> = topology.enclosingLoops(nodeId = edge.source).filter { loopId ->
+    !topology.isInside(nodeId = edge.target, loopId = loopId)
+  }
 }

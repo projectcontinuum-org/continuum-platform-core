@@ -1,6 +1,9 @@
 package org.projectcontinuum.core.commons.utils
 
-import org.junit.jupiter.api.Assertions.*
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertNull
+import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
 import org.junit.jupiter.api.io.TempDir
@@ -85,7 +88,7 @@ class NodeOutputWriterTest {
     val rows = listOf(
       mapOf("name" to "Alice", "score" to 95.5),
       mapOf("name" to "Bob", "score" to 87.3),
-      mapOf("name" to "Charlie", "score" to 92.1)
+      mapOf("name" to "Charlie", "score" to 92.1),
     )
 
     rows.forEachIndexed { index, row ->
@@ -169,7 +172,7 @@ class NodeOutputWriterTest {
       "longVal" to 123456789L,
       "floatVal" to 3.14f,
       "doubleVal" to 2.718,
-      "boolVal" to true
+      "boolVal" to true,
     )
     portWriter.write(0L, row)
     portWriter.close()
@@ -185,4 +188,3 @@ class NodeOutputWriterTest {
     assertEquals("application/vnd.continuum.x-boolean", specByName["boolVal"]?.get("contentType"))
   }
 }
-

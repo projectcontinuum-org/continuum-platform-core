@@ -48,8 +48,7 @@ object JsonNulCharacterScanner {
    * @param json the raw request body
    * @return the printable JSON pointer of the first string or key containing NUL, or null
    */
-  fun findFirstNul(json: ByteArray): String? =
-    scan(openParser = { jsonFactory.createParser(ObjectReadContext.empty(), json) })
+  fun findFirstNul(json: ByteArray): String? = scan(openParser = { jsonFactory.createParser(ObjectReadContext.empty(), json) })
 
   /**
    * The location of the first NUL in [json], text that was already decoded from the body's declared charset, or null
@@ -58,8 +57,7 @@ object JsonNulCharacterScanner {
    * @param json the request body as text
    * @return the printable JSON pointer of the first string or key containing NUL, or null
    */
-  fun findFirstNul(json: String): String? =
-    scan(openParser = { jsonFactory.createParser(ObjectReadContext.empty(), json) })
+  fun findFirstNul(json: String): String? = scan(openParser = { jsonFactory.createParser(ObjectReadContext.empty(), json) })
 
   /**
    * Walks every token of the parser [openParser] creates and returns the printable pointer of the first key or string

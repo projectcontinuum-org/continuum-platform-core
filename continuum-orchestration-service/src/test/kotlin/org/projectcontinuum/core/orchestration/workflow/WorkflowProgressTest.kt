@@ -33,7 +33,7 @@ class WorkflowProgressTest {
 
     assertEquals(
       expected = 100,
-      actual = WorkflowProgress.percentage(nodes = model.nodes, nodeToOutputsMap = emptyMap(), nodeErrorsMap = emptyMap())
+      actual = WorkflowProgress.percentage(nodes = model.nodes, nodeToOutputsMap = emptyMap(), nodeErrorsMap = emptyMap()),
     )
   }
 
@@ -44,7 +44,7 @@ class WorkflowProgressTest {
 
     assertEquals(
       expected = 33,
-      actual = WorkflowProgress.percentage(nodes = model.nodes, nodeToOutputsMap = emptyMap(), nodeErrorsMap = emptyMap())
+      actual = WorkflowProgress.percentage(nodes = model.nodes, nodeToOutputsMap = emptyMap(), nodeErrorsMap = emptyMap()),
     )
   }
 
@@ -55,8 +55,8 @@ class WorkflowProgressTest {
       actual = WorkflowProgress.percentage(
         nodes = threeNodes().nodes,
         nodeToOutputsMap = emptyMap(),
-        nodeErrorsMap = emptyMap()
-      )
+        nodeErrorsMap = emptyMap(),
+      ),
     )
   }
 }

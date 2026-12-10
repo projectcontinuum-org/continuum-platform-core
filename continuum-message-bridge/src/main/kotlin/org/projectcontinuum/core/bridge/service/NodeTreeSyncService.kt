@@ -13,11 +13,11 @@ import java.time.Instant
  */
 @Service
 class NodeTreeSyncService(
-  private val repository: NodeTreeEntryRepository
+  private val repository: NodeTreeEntryRepository,
 ) {
 
   companion object {
-    private val LOGGER = LoggerFactory.getLogger(NodeTreeSyncService::class.java)
+    private val logger = LoggerFactory.getLogger(NodeTreeSyncService::class.java)
   }
 
   /**
@@ -40,7 +40,7 @@ class NodeTreeSyncService(
     extensions: String,
     registeredAt: Instant,
     lastSeenAt: Instant,
-    expiresAt: Instant?
+    expiresAt: Instant?,
   ) {
     // Remember where the node is listed today, to find placements that must go if its categories changed.
     val oldPlacements = repository.findPlacementsByNodeId(nodeId = nodeId)
@@ -69,7 +69,7 @@ class NodeTreeSyncService(
         extensions = extensions,
         registeredAt = registeredAt,
         lastSeenAt = lastSeenAt,
-        expiresAt = expiresAt
+        expiresAt = expiresAt,
       )
     }
 
@@ -82,7 +82,7 @@ class NodeTreeSyncService(
       repository.deleteStalePlacements(
         nodeId = nodeId,
         nonNullStaleParentIds = nonNullStale,
-        includeNullParent = includeNullParent
+        includeNullParent = includeNullParent,
       )
       pruneEmptyAncestors(seed = staleParentIds.filterNotNull().toSet())
     }
@@ -120,7 +120,7 @@ class NodeTreeSyncService(
         if (repository.countChildren(categoryId = categoryId) == 0L) {
           val parentId = repository.findParentId(categoryId = categoryId)
           repository.deleteCategoryById(categoryId = categoryId)
-          LOGGER.debug("Pruned empty category id={}", categoryId)
+          logger.debug("Pruned empty category id={}", categoryId)
           if (parentId != null) next.add(element = parentId)
         }
       }

@@ -12,7 +12,7 @@ class FeatureRegistrationRequestFactoryTest {
     nodeManifestJson = "{\"title\":\"Sample\"}",
     documentationMarkdown = "# Sample",
     categories = listOf("Analytics", "Text"),
-    title = "Sample"
+    title = "Sample",
   )
   private val now = Instant.parse("2026-01-02T03:04:05Z")
 
@@ -21,7 +21,7 @@ class FeatureRegistrationRequestFactoryTest {
     workerId = "worker-1",
     taskQueue = "QUEUE",
     ttlSeconds = ttlSeconds,
-    now = now
+    now = now,
   )
 
   @Test

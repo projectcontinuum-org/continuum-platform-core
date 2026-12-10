@@ -20,14 +20,19 @@ internal object CelAstWalk {
   /** The direct sub-expressions of [expression], in source order (a comprehension's parts in evaluation order). */
   fun directChildren(expression: CelExpr): List<CelExpr> = when (expression.getKind()) {
     Kind.SELECT -> listOf(expression.select().operand())
+
     Kind.CALL -> {
       val call = expression.call()
       val target = if (call.target().isPresent) listOf(call.target().get()) else emptyList()
       target + call.args()
     }
+
     Kind.LIST -> expression.list().elements()
+
     Kind.MAP -> expression.map().entries().flatMap { entry -> listOf(entry.key(), entry.value()) }
+
     Kind.STRUCT -> expression.struct().entries().map { entry -> entry.value() }
+
     Kind.COMPREHENSION -> {
       val comprehension = expression.comprehension()
       listOf(
@@ -35,9 +40,10 @@ internal object CelAstWalk {
         comprehension.accuInit(),
         comprehension.loopCondition(),
         comprehension.loopStep(),
-        comprehension.result()
+        comprehension.result(),
       )
     }
+
     else -> emptyList()
   }
 }

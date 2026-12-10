@@ -1,6 +1,9 @@
 package org.projectcontinuum.core.credentials.service
 
-import org.junit.jupiter.api.Assertions.*
+import org.junit.jupiter.api.Assertions.assertDoesNotThrow
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertNotEquals
+import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Test
 import org.projectcontinuum.core.credentials.config.EncryptionProperties
 import org.projectcontinuum.core.credentials.exception.EncryptionException
@@ -9,9 +12,7 @@ class AesGcmEncryptionServiceTest {
 
   private val validKey = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="
 
-  private fun createService(masterKey: String = validKey): AesGcmEncryptionService {
-    return AesGcmEncryptionService(EncryptionProperties(masterKey = masterKey))
-  }
+  private fun createService(masterKey: String = validKey): AesGcmEncryptionService = AesGcmEncryptionService(EncryptionProperties(masterKey = masterKey))
 
   @Test
   fun `encrypt and decrypt round-trip returns original plaintext`() {

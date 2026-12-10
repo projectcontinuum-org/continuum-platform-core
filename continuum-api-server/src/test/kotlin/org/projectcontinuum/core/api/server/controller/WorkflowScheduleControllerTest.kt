@@ -9,8 +9,8 @@ import org.mockito.kotlin.anyOrNull
 import org.mockito.kotlin.eq
 import org.mockito.kotlin.verifyNoInteractions
 import org.mockito.kotlin.whenever
-import org.projectcontinuum.core.api.server.model.WorkflowScheduleResponse
 import org.projectcontinuum.core.api.server.exception.WorkflowScheduleNotFoundException
+import org.projectcontinuum.core.api.server.model.WorkflowScheduleResponse
 import org.projectcontinuum.core.api.server.service.WorkflowScheduleService
 import org.projectcontinuum.core.commons.model.ContinuumWorkflowModel
 import org.projectcontinuum.core.commons.model.WORKFLOW_SUPPORTED_VERSION_MAX
@@ -36,24 +36,23 @@ class WorkflowScheduleControllerTest {
   @MockitoBean
   private lateinit var workflowScheduleService: WorkflowScheduleService
 
-  private fun response(scheduleId: UUID, ownedBy: String = "anonymous"): WorkflowScheduleResponse =
-    WorkflowScheduleResponse(
-      scheduleId = scheduleId,
-      name = "Hourly run",
-      ownedBy = ownedBy,
-      cronExpression = "0 * * * *",
-      timeZone = null,
-      paused = false,
-      nextRunTimes = emptyList(),
-      createdAt = Instant.now(),
-      updatedAt = Instant.now(),
-      continuumWorkflowModel = ContinuumWorkflowModel(
-        version = WORKFLOW_SUPPORTED_VERSION_MAX,
-        name = "My Workflow",
-        nodes = emptyList(),
-        edges = emptyList()
-      )
-    )
+  private fun response(scheduleId: UUID, ownedBy: String = "anonymous"): WorkflowScheduleResponse = WorkflowScheduleResponse(
+    scheduleId = scheduleId,
+    name = "Hourly run",
+    ownedBy = ownedBy,
+    cronExpression = "0 * * * *",
+    timeZone = null,
+    paused = false,
+    nextRunTimes = emptyList(),
+    createdAt = Instant.now(),
+    updatedAt = Instant.now(),
+    continuumWorkflowModel = ContinuumWorkflowModel(
+      version = WORKFLOW_SUPPORTED_VERSION_MAX,
+      name = "My Workflow",
+      nodes = emptyList(),
+      edges = emptyList(),
+    ),
+  )
 
   private val workflowJson = """
     {
@@ -77,7 +76,7 @@ class WorkflowScheduleControllerTest {
       post("/api/v1/workflow/schedule")
         .header("x-continuum-user-id", "alice")
         .contentType(MediaType.APPLICATION_JSON)
-        .content(workflowJson)
+        .content(workflowJson),
     )
       .andExpect(status().isCreated)
       .andExpect(jsonPath("$.scheduleId").value(scheduleId.toString()))
@@ -92,7 +91,7 @@ class WorkflowScheduleControllerTest {
     mockMvc.perform(
       post("/api/v1/workflow/schedule")
         .contentType(MediaType.APPLICATION_JSON)
-        .content(workflowJson)
+        .content(workflowJson),
     )
       .andExpect(status().isCreated)
       .andExpect(jsonPath("$.ownedBy").value("anonymous"))
@@ -124,7 +123,7 @@ class WorkflowScheduleControllerTest {
     mockMvc.perform(
       post("/api/v1/workflow/schedule")
         .contentType(MediaType.APPLICATION_JSON)
-        .content(workflowJson)
+        .content(workflowJson),
     )
       .andExpect(status().isBadRequest)
       .andExpect(jsonPath("$.detail").value("The schedule was rejected by Temporal; check cronExpression and timeZone"))
@@ -149,7 +148,7 @@ class WorkflowScheduleControllerTest {
     mockMvc.perform(
       post("/api/v1/workflow/schedule")
         .contentType(MediaType.APPLICATION_JSON)
-        .content(workflowJson)
+        .content(workflowJson),
     )
       .andExpect(status().isInternalServerError)
   }
@@ -173,7 +172,7 @@ class WorkflowScheduleControllerTest {
     mockMvc.perform(
       get("/api/v1/workflow/schedule")
         .header("x-continuum-user-id", "alice")
-        .param("name", "My Workflow")
+        .param("name", "My Workflow"),
     )
       .andExpect(status().isOk)
       .andExpect(jsonPath("$.length()").value(1))

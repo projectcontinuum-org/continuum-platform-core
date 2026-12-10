@@ -36,8 +36,8 @@ class WorkbenchInputValidatorTest {
       "1Gb",
       "1e3m",
       "1Gi#",
-      "1Gi\r"
-    ]
+      "1Gi\r",
+    ],
   )
   fun `hostile or malformed quantities are rejected`(value: String) {
     assertThrows<IllegalArgumentException> { validator.validateQuantity("memoryLimit", value) }
@@ -86,8 +86,8 @@ class WorkbenchInputValidatorTest {
       "projectcontinuum/continuum-workbench",
       "docker.io/projectcontinuum/continuum-workbench:latest",
       "index.docker.io/projectcontinuum/continuum-workbench:latest",
-      "projectcontinuum/continuum-workbench@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
-    ]
+      "projectcontinuum/continuum-workbench@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+    ],
   )
   fun `images under the default allowed prefix are accepted`(value: String) {
     assertDoesNotThrow { validator.validateRequestedImage(value) }
@@ -99,8 +99,8 @@ class WorkbenchInputValidatorTest {
       "evil/continuum-workbench:latest",
       "projectcontinuum/continuum-workbench-evil:latest",
       "ghcr.io/projectcontinuum/continuum-workbench:latest",
-      "busybox"
-    ]
+      "busybox",
+    ],
   )
   fun `images outside the allowed prefixes are rejected`(value: String) {
     assertThrows<IllegalArgumentException> { validator.validateRequestedImage(value) }
@@ -116,8 +116,8 @@ class WorkbenchInputValidatorTest {
       "image:\$(whoami)",
       "Image:Latest",
       "image:",
-      ""
-    ]
+      "",
+    ],
   )
   fun `syntactically invalid images are rejected even with an empty allow-list`(value: String) {
     assertThrows<IllegalArgumentException> { permissive.validateRequestedImage(value) }

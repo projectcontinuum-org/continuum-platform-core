@@ -1,7 +1,5 @@
 package org.projectcontinuum.core.api.server.service
 
-import tools.jackson.databind.json.JsonMapper
-import tools.jackson.module.kotlin.KotlinModule
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.mockito.kotlin.any
@@ -12,6 +10,8 @@ import org.projectcontinuum.core.api.server.entity.NodeTreeEntryEntity
 import org.projectcontinuum.core.api.server.entity.NodeTreeEntryType
 import org.projectcontinuum.core.api.server.model.NodeExplorerItemType
 import org.projectcontinuum.core.api.server.repository.jdbc.NodeTreeEntryRepository
+import tools.jackson.databind.json.JsonMapper
+import tools.jackson.module.kotlin.KotlinModule
 import java.time.Instant
 import java.util.Optional
 import kotlin.test.assertEquals
@@ -35,8 +35,7 @@ class NodeExplorerServiceTest {
 
   private fun nextEntryId(): Long = nextId++
 
-  private fun categoryEntity(id: Long, parentId: Long?, name: String): NodeTreeEntryEntity =
-    NodeTreeEntryEntity(id = id, parentId = parentId, type = NodeTreeEntryType.CATEGORY, name = name)
+  private fun categoryEntity(id: Long, parentId: Long?, name: String): NodeTreeEntryEntity = NodeTreeEntryEntity(id = id, parentId = parentId, type = NodeTreeEntryType.CATEGORY, name = name)
 
   private fun nodeEntity(
     id: Long,
@@ -44,7 +43,7 @@ class NodeExplorerServiceTest {
     nodeId: String,
     title: String,
     description: String = "A test node",
-    documentation: String = "# Docs"
+    documentation: String = "# Docs",
   ): NodeTreeEntryEntity {
     val manifest = objectMapper.writeValueAsString(
       mapOf(
@@ -55,8 +54,8 @@ class NodeExplorerServiceTest {
         "outputs" to emptyMap<String, Any>(),
         "properties" to emptyMap<String, Any>(),
         "propertiesSchema" to emptyMap<String, Any>(),
-        "propertiesUISchema" to emptyMap<String, Any>()
-      )
+        "propertiesUISchema" to emptyMap<String, Any>(),
+      ),
     )
     return NodeTreeEntryEntity(
       id = id,
@@ -70,7 +69,7 @@ class NodeExplorerServiceTest {
       nodeManifest = manifest,
       documentationMarkdown = documentation,
       registeredAt = Instant.now(),
-      lastSeenAt = Instant.now()
+      lastSeenAt = Instant.now(),
     )
   }
 
@@ -225,8 +224,8 @@ class NodeExplorerServiceTest {
         parentId = null,
         nodeId = "org.test.Node",
         title = "Node",
-        documentation = "# Node Docs\nSome content"
-      )
+        documentation = "# Node Docs\nSome content",
+      ),
     )
 
     val result = service.getDocumentation("org.test.Node")
@@ -253,8 +252,8 @@ class NodeExplorerServiceTest {
         parentId = null,
         nodeId = "org.test.Node",
         title = "Node",
-        description = "A test node"
-      )
+        description = "A test node",
+      ),
     )
 
     val result = service.getNodeMetadata("org.test.Node")
@@ -298,14 +297,12 @@ class NodeExplorerServiceTest {
   private val expiredAt: Instant = Instant.now().minusSeconds(3600)
 
   /** A node entity whose registration expired an hour ago, as the registry would still hold it. */
-  private fun expiredNodeEntity(nodeId: String): NodeTreeEntryEntity =
-    nodeEntity(id = nextEntryId(), parentId = null, nodeId = nodeId, title = "Expired", documentation = "# Still here")
-      .copy(expiresAt = expiredAt)
+  private fun expiredNodeEntity(nodeId: String): NodeTreeEntryEntity = nodeEntity(id = nextEntryId(), parentId = null, nodeId = nodeId, title = "Expired", documentation = "# Still here")
+    .copy(expiresAt = expiredAt)
 
   /** A node entity from a worker that reported no expiry (an older SDK), as the registry would hold it. */
-  private fun nodeWithoutExpiryEntity(nodeId: String): NodeTreeEntryEntity =
-    nodeEntity(id = nextEntryId(), parentId = null, nodeId = nodeId, title = "Legacy", documentation = "# Legacy docs")
-      .copy(expiresAt = null)
+  private fun nodeWithoutExpiryEntity(nodeId: String): NodeTreeEntryEntity = nodeEntity(id = nextEntryId(), parentId = null, nodeId = nodeId, title = "Legacy", documentation = "# Legacy docs")
+    .copy(expiresAt = null)
 
   @Test
   fun `getNodeMetadata answers for a node whose registration has expired`() {
@@ -361,7 +358,7 @@ class NodeExplorerServiceTest {
 
     assertEquals(
       expected = mapOf("org.test.Expired" to "TASK_QUEUE", "org.test.Legacy" to "TASK_QUEUE"),
-      actual = result
+      actual = result,
     )
   }
 

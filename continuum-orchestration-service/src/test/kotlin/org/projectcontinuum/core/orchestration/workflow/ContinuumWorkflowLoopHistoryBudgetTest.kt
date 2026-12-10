@@ -2,10 +2,10 @@ package org.projectcontinuum.core.orchestration.workflow
 
 import org.junit.jupiter.api.Test
 import org.projectcontinuum.core.commons.validation.loop.LoopBudget
+import org.projectcontinuum.core.commons.workflow.fixtures.LoopWorkflowBuilder
 import org.projectcontinuum.core.loopcondition.CelLoopConditionEvaluator
 import org.projectcontinuum.core.orchestration.workflow.fixtures.LoopFixtures
 import org.projectcontinuum.core.orchestration.workflow.fixtures.LoopRunHarness
-import org.projectcontinuum.core.commons.workflow.fixtures.LoopWorkflowBuilder
 import org.projectcontinuum.core.orchestration.workflow.loop.LoopHistoryGuard
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -30,7 +30,7 @@ class ContinuumWorkflowLoopHistoryBudgetTest {
     (2..memberCount).forEach { index -> builder.edge(from = "m${index - 1}", to = "m$index") }
     val workflow = LoopFixtures.withLoopProperties(
       workflow = builder.build(),
-      loopProperties = mapOf("condition" to "vars[\"n\"] < $iterations", "maxIterations" to 100)
+      loopProperties = mapOf("condition" to "vars[\"n\"] < $iterations", "maxIterations" to 100),
     )
     LoopRunHarness(evaluator = CelLoopConditionEvaluator(), deadlockDetectionTimeoutMillis = DEADLOCK_DETECTION_TIMEOUT_MILLIS).use { harness ->
       harness.fakeNodeActivity.awaitProgressSignalProcessed = true

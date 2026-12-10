@@ -3,15 +3,14 @@ package org.projectcontinuum.core.api.server.controller
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.ValueSource
-import kotlin.test.assertFalse
 import org.mockito.kotlin.verifyNoInteractions
 import org.mockito.kotlin.whenever
-import org.projectcontinuum.core.api.server.model.NodeExplorerItemType
-import org.projectcontinuum.core.api.server.model.NodeExplorerTreeItem
 import org.projectcontinuum.core.api.server.exception.InvalidRequestException
 import org.projectcontinuum.core.api.server.model.NodeAvailabilityItem
 import org.projectcontinuum.core.api.server.model.NodeAvailabilityResponse
 import org.projectcontinuum.core.api.server.model.NodeAvailabilityStatus
+import org.projectcontinuum.core.api.server.model.NodeExplorerItemType
+import org.projectcontinuum.core.api.server.model.NodeExplorerTreeItem
 import org.projectcontinuum.core.api.server.service.NodeAvailabilityService
 import org.projectcontinuum.core.api.server.service.NodeExplorerService
 import org.projectcontinuum.core.commons.model.ContinuumWorkflowModel
@@ -25,6 +24,7 @@ import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.content
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
+import kotlin.test.assertFalse
 
 @WebMvcTest(NodeExplorerController::class)
 class NodeExplorerControllerTest {
@@ -54,13 +54,13 @@ class NodeExplorerControllerTest {
               nodeInfo = ContinuumWorkflowModel.NodeData(
                 title = "Joint Node",
                 description = "Joins inputs",
-                nodeModel = "org.test.JointNode"
+                nodeModel = "org.test.JointNode",
               ),
-              type = NodeExplorerItemType.NODE
-            )
-          )
-        )
-      )
+              type = NodeExplorerItemType.NODE,
+            ),
+          ),
+        ),
+      ),
     )
 
     mockMvc.perform(get("/api/v1/node-explorer/children"))
@@ -83,7 +83,7 @@ class NodeExplorerControllerTest {
       description = "Joins inputs",
       nodeModel = "org.test.JointNode",
       inputs = emptyMap(),
-      outputs = emptyMap()
+      outputs = emptyMap(),
     )
     whenever(nodeExplorerService.getChildren("Processing")).thenReturn(
       listOf(
@@ -92,9 +92,9 @@ class NodeExplorerControllerTest {
           name = "Joint Node",
           nodeInfo = nodeData,
           hasChildren = false,
-          type = NodeExplorerItemType.NODE
-        )
-      )
+          type = NodeExplorerItemType.NODE,
+        ),
+      ),
     )
 
     mockMvc.perform(get("/api/v1/node-explorer/children").param("parentId", "Processing"))
@@ -126,12 +126,12 @@ class NodeExplorerControllerTest {
           nodeInfo = ContinuumWorkflowModel.NodeData(
             title = "Create Table",
             description = "Creates a table",
-            nodeModel = "org.test.CreateTableNode"
+            nodeModel = "org.test.CreateTableNode",
           ),
           hasChildren = false,
-          type = NodeExplorerItemType.NODE
-        )
-      )
+          type = NodeExplorerItemType.NODE,
+        ),
+      ),
     )
 
     mockMvc.perform(get("/api/v1/node-explorer/search").param("query", "table"))
@@ -183,12 +183,12 @@ class NodeExplorerControllerTest {
     val inputs = mutableMapOf<String, ContinuumWorkflowModel.NodePort>()
     inputs.put(
       key = "input",
-      value = ContinuumWorkflowModel.NodePort(name = "input table", contentType = "application/parquet")
+      value = ContinuumWorkflowModel.NodePort(name = "input table", contentType = "application/parquet"),
     )
     val outputs = mutableMapOf<String, ContinuumWorkflowModel.NodePort>()
     outputs.put(
       key = "output",
-      value = ContinuumWorkflowModel.NodePort(name = "output table", contentType = "application/parquet")
+      value = ContinuumWorkflowModel.NodePort(name = "output table", contentType = "application/parquet"),
     )
     val properties = mutableMapOf<String, Any>()
     properties.put(key = "inputCol", value = "name")
@@ -204,7 +204,7 @@ class NodeExplorerControllerTest {
       outputs = outputs,
       properties = properties,
       propertiesSchema = propertiesSchema,
-      propertiesUISchema = propertiesUiSchema
+      propertiesUISchema = propertiesUiSchema,
     )
     whenever(methodCall = nodeExplorerService.getNodeMetadata(nodeId = "org.test.TextNormalizer"))
       .thenReturn(nodeData)
@@ -243,7 +243,7 @@ class NodeExplorerControllerTest {
 
     // When the task queues are resolved
     mockMvc.perform(
-      post("/api/v1/node-explorer/nodes/task-queues").contentType(MediaType.APPLICATION_JSON).content(body)
+      post("/api/v1/node-explorer/nodes/task-queues").contentType(MediaType.APPLICATION_JSON).content(body),
     )
       // Then the body check answers with the index of the entry and the shape the spec documents for this endpoint
       .andExpect(status().isBadRequest)
@@ -264,7 +264,7 @@ class NodeExplorerControllerTest {
 
     // When the task queues are resolved
     val response = mockMvc.perform(
-      post("/api/v1/node-explorer/nodes/task-queues").contentType(MediaType.APPLICATION_JSON).content(body)
+      post("/api/v1/node-explorer/nodes/task-queues").contentType(MediaType.APPLICATION_JSON).content(body),
     )
       // Then Spring's malformed-body 400 carries the documented errors and warnings lists
       .andExpect(status().isBadRequest)
@@ -288,7 +288,7 @@ class NodeExplorerControllerTest {
 
     // When the task queues are resolved, then the same refused-body shape comes back
     mockMvc.perform(
-      post("/api/v1/node-explorer/nodes/task-queues").contentType(MediaType.APPLICATION_JSON).content(body)
+      post("/api/v1/node-explorer/nodes/task-queues").contentType(MediaType.APPLICATION_JSON).content(body),
     )
       .andExpect(status().isBadRequest)
       .andExpect(jsonPath("$.errors[0].message").value("Failed to read request"))
@@ -303,15 +303,15 @@ class NodeExplorerControllerTest {
       NodeAvailabilityResponse(
         nodes = listOf(
           NodeAvailabilityItem(nodeId = "org.test.A", status = NodeAvailabilityStatus.LIVE),
-          NodeAvailabilityItem(nodeId = "org.test.B", status = NodeAvailabilityStatus.UNKNOWN)
-        )
-      )
+          NodeAvailabilityItem(nodeId = "org.test.B", status = NodeAvailabilityStatus.UNKNOWN),
+        ),
+      ),
     )
 
     // When the batch is posted
     mockMvc.perform(
       post("/api/v1/node-explorer/nodes/availability").contentType(MediaType.APPLICATION_JSON)
-        .content("""{"nodeIds": ["org.test.A", "org.test.B"]}""")
+        .content("""{"nodeIds": ["org.test.A", "org.test.B"]}"""),
     )
       // Then each id is returned with its status
       .andExpect(status().isOk)
@@ -325,13 +325,13 @@ class NodeExplorerControllerTest {
   fun `POST availability maps a rejected list to a plain 400 problem without errors and warnings`() {
     // Given the service refusing the list
     whenever(methodCall = nodeAvailabilityService.getAvailability(nodeIds = listOf(" "))).thenThrow(
-      InvalidRequestException(message = "Node id at index 0 must not be blank")
+      InvalidRequestException(message = "Node id at index 0 must not be blank"),
     )
 
     // When posted, then a 400 problem names the reason; it is the plain problem, not the refused-body shape
     mockMvc.perform(
       post("/api/v1/node-explorer/nodes/availability").contentType(MediaType.APPLICATION_JSON)
-        .content("""{"nodeIds": [" "]}""")
+        .content("""{"nodeIds": [" "]}"""),
     )
       .andExpect(status().isBadRequest)
       .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
@@ -346,7 +346,7 @@ class NodeExplorerControllerTest {
     // When an id holds the escape of a NUL, then the shared body check refuses it with the index of the id
     mockMvc.perform(
       post("/api/v1/node-explorer/nodes/availability").contentType(MediaType.APPLICATION_JSON)
-        .content("""{"nodeIds": ["org.test.A\u0000"]}""")
+        .content("""{"nodeIds": ["org.test.A\u0000"]}"""),
     )
       .andExpect(status().isBadRequest)
       .andExpect(jsonPath("$.title").value("Invalid request body"))
@@ -361,7 +361,7 @@ class NodeExplorerControllerTest {
     // When the body has the wrong shape, then it is refused as unreadable
     mockMvc.perform(
       post("/api/v1/node-explorer/nodes/availability").contentType(MediaType.APPLICATION_JSON)
-        .content("""["org.test.A"]""")
+        .content("""["org.test.A"]"""),
     )
       .andExpect(status().isBadRequest)
     verifyNoInteractions(nodeAvailabilityService)
@@ -375,7 +375,7 @@ class NodeExplorerControllerTest {
 
     // When it is posted
     mockMvc.perform(
-      post("/api/v1/node-explorer/nodes/availability").contentType(MediaType.APPLICATION_JSON).content(body)
+      post("/api/v1/node-explorer/nodes/availability").contentType(MediaType.APPLICATION_JSON).content(body),
     )
       // Then it is refused as unreadable, with the documented errors and warnings lists
       .andExpect(status().isBadRequest)

@@ -10,6 +10,7 @@ on:
       - 'settings.gradle.kts'
       - 'build.gradle.kts'
       - 'gradle/**'
+      - '.editorconfig'
       - '.github/workflows/pr-unit-tests.yml'
   push:
     branches: [main]
@@ -47,6 +48,11 @@ jobs:
           key: gradle-${{ runner.os }}-${{ hashFiles('**/*.gradle*', '**/gradle-wrapper.properties', 'gradle/libs.versions.toml') }}
           restore-keys: |
             gradle-${{ runner.os }}-
+
+      - name: Check code formatting
+        run: |
+          chmod +x ./gradlew
+          ./gradlew spotlessCheck --no-daemon
 
       - name: Run unit tests
         run: |

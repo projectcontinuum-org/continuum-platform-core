@@ -1,20 +1,19 @@
 package org.projectcontinuum.core.bridge.registration
 
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import java.time.Duration
 import java.time.Instant
-import org.junit.jupiter.api.Assertions.assertEquals
-import org.junit.jupiter.api.Assertions.assertTrue
 
 class RegistrationExpiryPolicyTest {
 
   private val now = Instant.parse("2026-06-01T12:00:00Z")
   private val policy = RegistrationExpiryPolicy(
-    properties = RegistrationExpiryProperties(minTtlSeconds = 30, maxTtlSeconds = 3600)
+    properties = RegistrationExpiryProperties(minTtlSeconds = 30, maxTtlSeconds = 3600),
   )
 
-  private fun decide(ttlSeconds: Int?, recordTimestamp: Instant? = now, at: Instant = now) =
-    policy.decide(ttlSeconds = ttlSeconds, recordTimestamp = recordTimestamp, now = at)
+  private fun decide(ttlSeconds: Int?, recordTimestamp: Instant? = now, at: Instant = now) = policy.decide(ttlSeconds = ttlSeconds, recordTimestamp = recordTimestamp, now = at)
 
   @Test
   fun `a time to live counts from the record timestamp`() {

@@ -14,14 +14,11 @@ object LoopBudget {
   const val MAX_HISTORY_EVENTS = 40_000
 
   /** The history events a loop with [memberCount] nodes inside it uses for [maxIterations] iterations. */
-  fun eventsFor(maxIterations: Int, memberCount: Int): Long =
-    maxIterations.toLong() * (memberCount.toLong() * EVENTS_PER_MEMBER_EXECUTION + EVENTS_PER_CONDITION_CHECK)
+  fun eventsFor(maxIterations: Int, memberCount: Int): Long = maxIterations.toLong() * (memberCount.toLong() * EVENTS_PER_MEMBER_EXECUTION + EVENTS_PER_CONDITION_CHECK)
 
   /** True when running all [maxIterations] iterations could reach the orchestrator's history guard. */
-  fun exceeds(maxIterations: Int, memberCount: Int): Boolean =
-    eventsFor(maxIterations = maxIterations, memberCount = memberCount) > MAX_HISTORY_EVENTS
+  fun exceeds(maxIterations: Int, memberCount: Int): Boolean = eventsFor(maxIterations = maxIterations, memberCount = memberCount) > MAX_HISTORY_EVENTS
 
   /** The most iterations a loop with [memberCount] nodes inside it can run before the guard stops it. */
-  fun ceilingFor(memberCount: Int): Long =
-    MAX_HISTORY_EVENTS / (memberCount.toLong() * EVENTS_PER_MEMBER_EXECUTION + EVENTS_PER_CONDITION_CHECK)
+  fun ceilingFor(memberCount: Int): Long = MAX_HISTORY_EVENTS / (memberCount.toLong() * EVENTS_PER_MEMBER_EXECUTION + EVENTS_PER_CONDITION_CHECK)
 }

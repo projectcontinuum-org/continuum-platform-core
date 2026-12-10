@@ -16,7 +16,7 @@ class DefaultFlowVariablesTest {
       ("org.example.SVG2" to "a") to "svg2_a",
       ("org.example.Outer\$SplitNodeModel" to "4") to "splitNode_4",
       ("org.example.Model" to "x") to "model_x",
-      ("org.example.TimeTrigger" to "node-2.b") to "timeTrigger_node_2_b"
+      ("org.example.TimeTrigger" to "node-2.b") to "timeTrigger_node_2_b",
     )
 
     cases.forEach { (input, expected) ->
@@ -33,7 +33,7 @@ class DefaultFlowVariablesTest {
       startTimestamp = 1_000L,
       endTimestamp = 1_250L,
       inputRowCounts = mapOf("input" to 10L),
-      outputRowCounts = mapOf("output" to 8L)
+      outputRowCounts = mapOf("output" to 8L),
     )
 
     assertEquals(
@@ -43,9 +43,9 @@ class DefaultFlowVariablesTest {
         "restNode_3.endTimestamp" to 1_250L,
         "restNode_3.durationMs" to 250L,
         "restNode_3.inputCount" to mapOf("input" to 10L),
-        "restNode_3.outputCount" to mapOf("output" to 8L)
+        "restNode_3.outputCount" to mapOf("output" to 8L),
       ),
-      variables
+      variables,
     )
   }
 
@@ -58,7 +58,7 @@ class DefaultFlowVariablesTest {
       startTimestamp = 5L,
       endTimestamp = 9L,
       inputRowCounts = null,
-      outputRowCounts = null
+      outputRowCounts = null,
     )
 
     assertEquals("FAILED", variables["splitNode_5.executionStatus"])

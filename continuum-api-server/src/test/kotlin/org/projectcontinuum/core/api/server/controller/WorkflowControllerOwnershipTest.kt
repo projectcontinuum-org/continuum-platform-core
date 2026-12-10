@@ -24,8 +24,7 @@ class WorkflowControllerOwnershipTest {
   @MockitoBean
   private lateinit var workflowService: WorkflowService
 
-  private fun notFound() =
-    WorkflowNotFoundException(WorkflowExecution.newBuilder().setWorkflowId("run-1").build(), null, null)
+  private fun notFound() = WorkflowNotFoundException(WorkflowExecution.newBuilder().setWorkflowId("run-1").build(), null, null)
 
   @Test
   fun `cancel passes the caller as owner and returns 204 for the owner`() {

@@ -2,15 +2,15 @@ package org.projectcontinuum.core.commons.activity
 
 import com.fasterxml.jackson.annotation.JsonCreator
 import com.fasterxml.jackson.annotation.JsonProperty
+import io.temporal.activity.ActivityInterface
 import org.projectcontinuum.core.commons.model.ContinuumWorkflowModel
 import org.projectcontinuum.core.commons.model.PortData
-import io.temporal.activity.ActivityInterface
 
 @ActivityInterface
 interface IContinuumNodeActivity {
   fun run(
     node: ContinuumWorkflowModel.Node,
-    inputs: Map<String, PortData>
+    inputs: Map<String, PortData>,
   ): NodeActivityOutput
 
   /**
@@ -27,10 +27,11 @@ interface IContinuumNodeActivity {
    * Every ID starting with [SYSTEM_PORT_PREFIX] is reserved: no node ID or port ID may use it.
    */
   enum class NodeOutputSystemPort(
-    val key: String
+    val key: String,
   ) {
     ERROR("\$error"),
-    VARIABLE("\$variable");
+    VARIABLE("\$variable"),
+    ;
 
     companion object {
       const val SYSTEM_PORT_PREFIX = "$"
@@ -42,6 +43,6 @@ interface IContinuumNodeActivity {
 
   data class NodeActivityOutput(
     val nodeId: String,
-    val outputs: Map<String, PortData>
+    val outputs: Map<String, PortData>,
   )
 }

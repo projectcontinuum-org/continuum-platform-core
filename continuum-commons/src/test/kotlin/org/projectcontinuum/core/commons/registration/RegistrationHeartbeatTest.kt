@@ -17,21 +17,21 @@ class RegistrationHeartbeatTest {
 
   private fun startHeartbeat(
     heartbeat: RegistrationHeartbeat,
-    initialDelaySeconds: Long = 0
+    initialDelaySeconds: Long = 0,
   ) {
     heartbeat.start(initialDelay = Duration.ofSeconds(initialDelaySeconds))
   }
 
   private fun heartbeat(
     beat: () -> Unit = { beatTimes.add(element = scheduler.now) },
-    randomFraction: () -> Double = { 0.0 }
+    randomFraction: () -> Double = { 0.0 },
   ): RegistrationHeartbeat = RegistrationHeartbeat(
     name = "test",
     timing = timing,
     scheduler = scheduler,
     beat = beat,
     randomFraction = randomFraction,
-    onBeatFailure = { failure -> failures.add(element = failure) }
+    onBeatFailure = { failure -> failures.add(element = failure) },
   )
 
   @Test
@@ -50,7 +50,7 @@ class RegistrationHeartbeatTest {
     advanceSeconds(seconds = 60 * 5)
     assertEquals(
       listOf(5L, 65L, 125L, 185L, 245L, 305L).map { Duration.ofSeconds(it) },
-      beatTimes
+      beatTimes,
     )
   }
 
@@ -76,7 +76,7 @@ class RegistrationHeartbeatTest {
       timing = jittered,
       scheduler = scheduler,
       beat = { beatTimes.add(element = scheduler.now) },
-      randomFraction = { 1.0 }
+      randomFraction = { 1.0 },
     )
 
     startHeartbeat(heartbeat = heartbeat)
@@ -133,7 +133,7 @@ class RegistrationHeartbeatTest {
         calls++
         throw IllegalStateException("always")
       },
-      onBeatFailure = { throw IllegalStateException("handler") }
+      onBeatFailure = { throw IllegalStateException("handler") },
     )
 
     startHeartbeat(heartbeat = heartbeat)

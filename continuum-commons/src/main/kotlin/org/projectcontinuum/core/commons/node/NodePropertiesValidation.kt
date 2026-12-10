@@ -22,15 +22,14 @@ internal fun ContinuumNodeModel.validatePropertiesOrFail(node: ContinuumWorkflow
       isRetriable = false,
       workflowId = currentWorkflowIdOrEmpty(),
       nodeId = node.id,
-      message = "Invalid properties for node '${node.id}' (${node.data.nodeModel}): ${PropertiesValidationException.describe(e.violations)}"
+      message = "Invalid properties for node '${node.id}' (${node.data.nodeModel}): ${PropertiesValidationException.describe(e.violations)}",
     ).apply { initCause(e) }
   }
 }
 
 /** The Temporal workflow id when called from an activity; empty outside one (e.g. in unit tests). */
-private fun currentWorkflowIdOrEmpty(): String =
-  try {
-    Activity.getExecutionContext().info.workflowId
-  } catch (_: IllegalStateException) {
-    ""
-  }
+private fun currentWorkflowIdOrEmpty(): String = try {
+  Activity.getExecutionContext().info.workflowId
+} catch (_: IllegalStateException) {
+  ""
+}

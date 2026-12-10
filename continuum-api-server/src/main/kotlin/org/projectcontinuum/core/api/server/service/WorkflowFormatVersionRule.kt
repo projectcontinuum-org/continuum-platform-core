@@ -30,7 +30,7 @@ object WorkflowFormatVersionRule {
   fun issue(
     version: Int,
     min: Int = WORKFLOW_SUPPORTED_VERSION_MIN,
-    max: Int = WORKFLOW_SUPPORTED_VERSION_MAX
+    max: Int = WORKFLOW_SUPPORTED_VERSION_MAX,
   ): WorkflowIssue? {
     // A version inside the range (both ends included) passes without an issue
     if (WorkflowFormatVersion.isSupported(version = version, min = min, max = max)) {
@@ -39,13 +39,12 @@ object WorkflowFormatVersionRule {
     // Anything else (older, newer, zero or negative) is refused, naming the range the server accepts
     return WorkflowIssue(
       message = "The workflow format version $version is not supported. This server accepts " +
-        "${rangeText(min = min, max = max)}: set \"version\" to a supported value in the workflow."
+        "${rangeText(min = min, max = max)}: set \"version\" to a supported value in the workflow.",
     )
   }
 
   /**
    * The accepted range in words: "version 1" when it is a single version, "versions 1 to 3" otherwise (both included).
    */
-  private fun rangeText(min: Int, max: Int): String =
-    if (min == max) "version $min" else "versions $min to $max"
+  private fun rangeText(min: Int, max: Int): String = if (min == max) "version $min" else "versions $min to $max"
 }

@@ -15,18 +15,22 @@ class WorkflowSpecValidatorTest {
   private val table = ContinuumWorkflowModel.NodePort(name = "table", contentType = "application/x-parquet")
 
   private val reader = ContinuumWorkflowModel.NodeData(
-    description = "Creates a table", title = "Create Table", nodeModel = "org.test.Reader",
+    description = "Creates a table",
+    title = "Create Table",
+    nodeModel = "org.test.Reader",
     outputs = mapOf("data" to table),
     properties = mapOf("rows" to "[]"),
     propertiesSchema = mapOf(
       "type" to "object",
       "properties" to mapOf("rows" to mapOf("type" to "string")),
-      "required" to listOf("rows")
-    )
+      "required" to listOf("rows"),
+    ),
   )
 
   private val svg = ContinuumWorkflowModel.NodeData(
-    description = "Renders molecules", title = "RDKit to SVG", nodeModel = "org.test.Svg",
+    description = "Renders molecules",
+    title = "RDKit to SVG",
+    nodeModel = "org.test.Svg",
     inputs = mapOf("input" to table),
     outputs = mapOf("output" to table),
     properties = mapOf("width" to 300, "format" to "svg"),
@@ -35,10 +39,10 @@ class WorkflowSpecValidatorTest {
       "properties" to mapOf(
         "smilesColumn" to mapOf("type" to "string"),
         "width" to mapOf("type" to "integer", "minimum" to 50),
-        "format" to mapOf("type" to "string", "enum" to listOf("svg", "png"))
+        "format" to mapOf("type" to "string", "enum" to listOf("svg", "png")),
       ),
-      "required" to listOf("smilesColumn")
-    )
+      "required" to listOf("smilesColumn"),
+    ),
   )
 
   private val service: NodeExplorerService = mock<NodeExplorerService>().also {
@@ -120,7 +124,7 @@ class WorkflowSpecValidatorTest {
   fun `wrong type, enum and minimum are reported from the JSON schema`() {
     val nodes = listOf(
       node("r", "org.test.Reader"),
-      node("s", "org.test.Svg", mapOf("smilesColumn" to "smiles", "width" to "wide", "format" to "jpeg"))
+      node("s", "org.test.Svg", mapOf("smilesColumn" to "smiles", "width" to "wide", "format" to "jpeg")),
     )
 
     val errors = validator.validate("w", nodes, validEdges).errors
@@ -150,7 +154,7 @@ class WorkflowSpecValidatorTest {
       edge("r", "data", "s", "input"),
       edge("r", "data", "s", "input"),
       edge("r2", "data", "s", "input"),
-      edge("s", "output", "s", "input")
+      edge("s", "output", "s", "input"),
     )
 
     val text = messages(validator.validate("w", nodes, edges))
@@ -169,7 +173,7 @@ class WorkflowSpecValidatorTest {
 
     assertEquals(
       listOf("The edges contain a cycle through nodes 'a', 'b'. A workflow must be a directed acyclic graph."),
-      result.errors.map { it.message }
+      result.errors.map { it.message },
     )
   }
 
@@ -183,9 +187,9 @@ class WorkflowSpecValidatorTest {
     assertEquals(
       listOf(
         "Node 'extra' is not connected to any other node.",
-        "Node 'extra': input port 'input' has no incoming edge. The node may fail if it needs this input."
+        "Node 'extra': input port 'input' has no incoming edge. The node may fail if it needs this input.",
       ),
-      result.warnings.map { it.message }
+      result.warnings.map { it.message },
     )
   }
 }

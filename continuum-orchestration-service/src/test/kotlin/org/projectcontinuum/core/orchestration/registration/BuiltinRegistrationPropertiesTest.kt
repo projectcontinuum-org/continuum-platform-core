@@ -1,11 +1,11 @@
 package org.projectcontinuum.core.orchestration.registration
 
-import org.junit.jupiter.api.Test
-import org.springframework.boot.test.context.runner.ApplicationContextRunner
-import org.springframework.core.env.SystemEnvironmentPropertySource
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNotNull
 import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.Test
+import org.springframework.boot.test.context.runner.ApplicationContextRunner
+import org.springframework.core.env.SystemEnvironmentPropertySource
 
 class BuiltinRegistrationPropertiesTest {
 
@@ -30,7 +30,7 @@ class BuiltinRegistrationPropertiesTest {
     runner.withPropertyValues(
       "continuum.core.orchestration.registration.interval-seconds=5",
       "continuum.core.orchestration.registration.ttl-seconds=15",
-      "continuum.core.orchestration.registration.jitter-percent=0"
+      "continuum.core.orchestration.registration.jitter-percent=0",
     ).run { context ->
       val timing = context.getBean(BuiltinRegistrationProperties::class.java).timing
 
@@ -49,8 +49,8 @@ class BuiltinRegistrationPropertiesTest {
         "testEnvironmentVariables",
         mapOf(
           "CONTINUUM_CORE_ORCHESTRATION_REGISTRATION_INTERVAL_SECONDS" to "7",
-          "CONTINUUM_CORE_ORCHESTRATION_REGISTRATION_TTL_SECONDS" to "21"
-        )
+          "CONTINUUM_CORE_ORCHESTRATION_REGISTRATION_TTL_SECONDS" to "21",
+        ),
       )
       context.environment.propertySources.addFirst(environmentVariables)
     }.run { context ->
@@ -67,7 +67,7 @@ class BuiltinRegistrationPropertiesTest {
     // message names the time-to-live property.
     runner.withPropertyValues(
       "continuum.core.orchestration.registration.interval-seconds=30",
-      "continuum.core.orchestration.registration.ttl-seconds=20"
+      "continuum.core.orchestration.registration.ttl-seconds=20",
     ).run { context ->
       assertFailureNames(failure = context.startupFailure, propertyName = "continuum.core.orchestration.registration.ttl-seconds")
     }
@@ -77,7 +77,7 @@ class BuiltinRegistrationPropertiesTest {
   fun `a negative interval stops the service from starting`() {
     // Given an interval of -1; when the context starts; then startup fails and the message names the interval property.
     runner.withPropertyValues(
-      "continuum.core.orchestration.registration.interval-seconds=-1"
+      "continuum.core.orchestration.registration.interval-seconds=-1",
     ).run { context ->
       assertFailureNames(failure = context.startupFailure, propertyName = "continuum.core.orchestration.registration.interval-seconds")
     }
@@ -87,7 +87,7 @@ class BuiltinRegistrationPropertiesTest {
   fun `a jitter outside 0 to 50 percent stops the service from starting`() {
     // Given a jitter of -1; when the context starts; then startup fails and the message names the jitter property.
     runner.withPropertyValues(
-      "continuum.core.orchestration.registration.jitter-percent=-1"
+      "continuum.core.orchestration.registration.jitter-percent=-1",
     ).run { context ->
       assertFailureNames(failure = context.startupFailure, propertyName = "continuum.core.orchestration.registration.jitter-percent")
     }

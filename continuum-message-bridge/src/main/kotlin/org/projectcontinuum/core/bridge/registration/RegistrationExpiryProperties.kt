@@ -21,7 +21,7 @@ class RegistrationExpiryProperties(
   @param:Value("\${$PROPERTY_PREFIX.min-ttl-seconds:$DEFAULT_MIN_TTL_SECONDS}")
   val minTtlSeconds: Int,
   @param:Value("\${$PROPERTY_PREFIX.max-ttl-seconds:$DEFAULT_MAX_TTL_SECONDS}")
-  val maxTtlSeconds: Int
+  val maxTtlSeconds: Int,
 ) {
 
   init {

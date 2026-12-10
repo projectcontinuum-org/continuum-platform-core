@@ -24,7 +24,7 @@ internal class LoopStatusPublisher(private val context: LoopRunContext) {
     loop.data.maxIterations = maxIterations
     loop.data.nodeProgress = NodeProgress(
       progressPercentage = iteration * 100 / maxIterations,
-      message = "Iteration $iteration of $maxIterations"
+      message = "Iteration $iteration of $maxIterations",
     )
   }
 
@@ -38,7 +38,7 @@ internal class LoopStatusPublisher(private val context: LoopRunContext) {
     message: String,
     iterationCount: Int,
     maxIterations: Int?,
-    carriedIntoLastIteration: Map<String, Any>
+    carriedIntoLastIteration: Map<String, Any>,
   ) {
     val loop = context.node(nodeId = loopId)
     context.setNodeStatus(loop, status)
@@ -47,7 +47,7 @@ internal class LoopStatusPublisher(private val context: LoopRunContext) {
     loop.data.nodeProgress = NodeProgress(progressPercentage = 100, message = message)
     if (carriedIntoLastIteration.isNotEmpty()) {
       context.nodeToOutputsMap[loopId] = mapOf(
-        NodeOutputSystemPort.VARIABLE.key to FlowVariables.toPortData(variables = carriedIntoLastIteration)
+        NodeOutputSystemPort.VARIABLE.key to FlowVariables.toPortData(variables = carriedIntoLastIteration),
       )
     }
   }
@@ -63,15 +63,15 @@ internal class LoopStatusPublisher(private val context: LoopRunContext) {
     loop.data.maxIterations = maxIterations
     loop.data.nodeProgress = NodeProgress(
       progressPercentage = iterationCount * 100 / (maxIterations ?: 1),
-      message = message
+      message = message,
     )
     context.nodeErrorsMap[loopId] = mapOf(
       NodeOutputSystemPort.ERROR.key to PortData(
         tableSpec = emptyList(),
         data = message,
         contentType = "text/plain",
-        status = PortDataStatus.FAILED
-      )
+        status = PortDataStatus.FAILED,
+      ),
     )
   }
 

@@ -1,6 +1,8 @@
 package org.projectcontinuum.core.cluster.manager.model
 
-import org.junit.jupiter.api.Assertions.*
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertNotEquals
+import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Test
 
 class ResourceSpecTest {
@@ -25,7 +27,7 @@ class ResourceSpecTest {
       memoryRequest = "8Gi",
       memoryLimit = "16Gi",
       storageSize = "100Gi",
-      storageClassName = "premium-ssd"
+      storageClassName = "premium-ssd",
     )
 
     assertEquals("4", spec.cpuRequest)

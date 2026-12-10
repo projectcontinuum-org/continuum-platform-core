@@ -1,13 +1,13 @@
 package org.projectcontinuum.core.api.server.repository
 
-import org.projectcontinuum.core.api.server.exception.InvalidRequestException
-import org.projectcontinuum.core.api.server.exception.ResourceNotFoundException
-import org.projectcontinuum.core.api.server.model.CellDto
-import org.projectcontinuum.core.api.server.model.Page
 import org.duckdb.DuckDBArray
 import org.duckdb.DuckDBConnection
 import org.duckdb.DuckDBResultSet
 import org.duckdb.DuckDBStruct
+import org.projectcontinuum.core.api.server.exception.InvalidRequestException
+import org.projectcontinuum.core.api.server.exception.ResourceNotFoundException
+import org.projectcontinuum.core.api.server.model.CellDto
+import org.projectcontinuum.core.api.server.model.Page
 import org.slf4j.LoggerFactory
 import org.springframework.beans.factory.annotation.Value
 import org.springframework.stereotype.Repository
@@ -36,11 +36,11 @@ class NodeOutputRepository(
   @param:Value("\${continuum.core.api-server.dataFileExtension:parquet}")
   val dataFileExtension: String,
   @param:Value("\${continuum.core.api-server.cache-directory-base-path}")
-  val cacheDirectoryBasePath: String
+  val cacheDirectoryBasePath: String,
 ) {
 
   companion object {
-    private val LOGGER = LoggerFactory.getLogger(NodeOutputRepository::class.java)
+    private val logger = LoggerFactory.getLogger(NodeOutputRepository::class.java)
 
     /** Largest page a client may request; larger values are rejected with 400. */
     const val MAX_PAGE_SIZE = 1000
@@ -49,10 +49,9 @@ class NodeOutputRepository(
     private const val PAGE_SQL = "SELECT * FROM read_parquet(?) LIMIT ? OFFSET ?"
 
     /** True when the download failed because the object does not exist (S3 `NoSuchKey` or a plain 404). */
-    fun isMissingObject(failure: Throwable): Boolean =
-      generateSequence(failure) { it.cause }.any { cause ->
-        cause is NoSuchKeyException || (cause is S3Exception && cause.statusCode() == 404)
-      }
+    fun isMissingObject(failure: Throwable): Boolean = generateSequence(failure) { it.cause }.any { cause ->
+      cause is NoSuchKeyException || (cause is S3Exception && cause.statusCode() == 404)
+    }
 
     fun validatePaging(page: Int, pageSize: Int) {
       if (page < 0) {
@@ -83,7 +82,7 @@ class NodeOutputRepository(
     page: Int = 0,
     pageSize: Int = 100,
     cacheable: Boolean = true,
-    executionFolder: String
+    executionFolder: String,
   ): Page<List<CellDto>> {
     // Validate the paging before anything is located or downloaded
     validatePaging(page = page, pageSize = pageSize)
@@ -93,7 +92,7 @@ class NodeOutputRepository(
       nodeId = nodeId,
       outputId = outputId,
       cacheable = cacheable,
-      executionFolder = executionFolder
+      executionFolder = executionFolder,
     )
     try {
       return readPage(file = localFile, page = page, pageSize = pageSize)
@@ -129,6 +128,7 @@ class NodeOutputRepository(
         while (resultSet.next()) {
           // map dataset to avro object
           val cells = resultSet.getArray("cells") as DuckDBArray
+
           @Suppress("UNCHECKED_CAST")
           val cellsDtos = (cells.array as Array<Object>).mapNotNull {
             if (it is DuckDBStruct) {
@@ -138,8 +138,8 @@ class NodeOutputRepository(
                 contentType = it.map["contentType"] as String,
                 value = value.getBytes(
                   1,
-                  value.length().toInt()
-                )
+                  value.length().toInt(),
+                ),
               )
             } else {
               null
@@ -163,7 +163,7 @@ class NodeOutputRepository(
       totalPages = totalPages.toInt(),
       totalElements = totalRows,
       hasNext = page < totalPages - 1,
-      hasPrevious = page > 0
+      hasPrevious = page > 0,
     )
   }
 
@@ -183,7 +183,7 @@ class NodeOutputRepository(
     nodeId: String,
     outputId: String,
     cacheable: Boolean = true,
-    executionFolder: String
+    executionFolder: String,
   ): File {
     // Validate every id against its allow-list before it is used in a path
     NodeOutputIdRules.validateWorkflowId(value = workflowId)
@@ -214,13 +214,12 @@ class NodeOutputRepository(
         Files.deleteIfExists(privateFile)
         throw e
       }
-      LOGGER.debug("Read S3 object {} fresh into {} (run not final)", bucketKey, privateFile)
+      logger.debug("Read S3 object {} fresh into {} (run not final)", bucketKey, privateFile)
       return privateFile.toFile()
     }
 
     // Check if the file exists locally
     if (!localCacheFile.exists()) {
-
       // Ensure parent directories exist
       val parentDir = localCacheFile.parentFile
       if (parentDir != null && !parentDir.exists()) {
@@ -231,14 +230,14 @@ class NodeOutputRepository(
       // concurrent reader never sees a half-written cache file and a failed download never deletes another reader's.
       val temporaryFile = localCacheFile.toPath()
         .resolveSibling("${localCacheFile.name}.${UUID.randomUUID()}.tmp")
-      LOGGER.debug("Downloading file from S3: {} to {}", bucketKey, localCacheFile)
+      logger.debug("Downloading file from S3: {} to {}", bucketKey, localCacheFile)
       try {
         downloadOutput(bucketKey = bucketKey, destination = temporaryFile)
         Files.move(
           temporaryFile,
           localCacheFile.toPath(),
           StandardCopyOption.ATOMIC_MOVE,
-          StandardCopyOption.REPLACE_EXISTING
+          StandardCopyOption.REPLACE_EXISTING,
         )
       } finally {
         // Only this request's own partial download is removed; the shared cache file is never touched here.
@@ -248,7 +247,7 @@ class NodeOutputRepository(
 
     // Mark the file as used, so the cache pruner measures its age from the last read, not from the download
     runCatching { Files.setLastModifiedTime(localCacheFile.toPath(), FileTime.from(Instant.now())) }
-    LOGGER.debug("Using local cache file: {} for S3 object: {}", localCacheFile, bucketKey)
+    logger.debug("Using local cache file: {} for S3 object: {}", localCacheFile, bucketKey)
     return localCacheFile
   }
 
@@ -265,10 +264,10 @@ class NodeOutputRepository(
               GetObjectRequest.builder()
                 .bucket(s3BucketName)
                 .key(bucketKey)
-                .build()
+                .build(),
             )
             .destination(destination)
-            .build()
+            .build(),
         )
         .completionFuture()
         .join()

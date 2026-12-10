@@ -21,12 +21,11 @@ internal object LoopEdgeRules {
     val loopEndpoint = listOfNotNull(edge.from, edge.to).firstOrNull { key -> scopes.isLoop(key = key) } ?: return null
     return WorkflowIssue(
       message = "Edge $label: '$loopEndpoint' is a loop. A loop has no ports; connect the nodes inside it instead.",
-      edge = label
+      edge = label,
     )
   }
 
-  fun collapsedCycleIssues(scopes: LoopScopes, edges: List<GraphEdge>): List<WorkflowIssue> =
-    scopes.scopes.flatMap { scope -> cycleIssuesInScope(scope = scope, scopes = scopes, edges = edges) }
+  fun collapsedCycleIssues(scopes: LoopScopes, edges: List<GraphEdge>): List<WorkflowIssue> = scopes.scopes.flatMap { scope -> cycleIssuesInScope(scope = scope, scopes = scopes, edges = edges) }
 
   private fun cycleIssuesInScope(scope: String?, scopes: LoopScopes, edges: List<GraphEdge>): List<WorkflowIssue> {
     val vertices = scopes.directChildren(scope = scope)
@@ -40,7 +39,7 @@ internal object LoopEdgeRules {
         WorkflowIssue(
           message = "The edges leave loop '$loopKey' and come back into it through '$outsideNode'. A node outside a " +
             "loop cannot run between its iterations; move '$outsideNode' into '$loopKey' or remove one of the edges.",
-          node = loopKey
+          node = loopKey,
         )
       }
   }
@@ -50,7 +49,7 @@ internal object LoopEdgeRules {
     scope: String?,
     vertices: List<String>,
     scopes: LoopScopes,
-    edges: List<GraphEdge>
+    edges: List<GraphEdge>,
   ): Map<String, List<String>> {
     val successors = vertices.associateWith { mutableListOf<String>() }
     for (edge in edges) {

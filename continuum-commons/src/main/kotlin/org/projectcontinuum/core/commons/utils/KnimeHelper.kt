@@ -10,33 +10,29 @@ class KnimeHelper {
 
     fun knimeTypeToMimeType(
       knimeType: String,
-    ): String {
-      return when (knimeType.lowercase()) {
-        "string" -> "text/plain"
-        "long" -> "application/x-number"
-        else -> throw IllegalArgumentException("Unsupported knime type: $knimeType")
-      }
+    ): String = when (knimeType.lowercase()) {
+      "string" -> "text/plain"
+      "long" -> "application/x-number"
+      else -> throw IllegalArgumentException("Unsupported knime type: $knimeType")
     }
 
     fun javaTypeToKnimeType(
-      value: Any
-    ): String {
-      return when (value) {
-        is String -> "string"
-        is Int -> "long"
-        is Long -> "long"
-        is Float -> "double"
-        is Double -> "double"
-        is Boolean -> "boolean"
-        is List<*> -> "string"
-        is Map<*, *> -> "string"
-        else -> throw IllegalArgumentException("Unsupported java type: ${value::class.java}")
-      }
+      value: Any,
+    ): String = when (value) {
+      is String -> "string"
+      is Int -> "long"
+      is Long -> "long"
+      is Float -> "double"
+      is Double -> "double"
+      is Boolean -> "boolean"
+      is List<*> -> "string"
+      is Map<*, *> -> "string"
+      else -> throw IllegalArgumentException("Unsupported java type: ${value::class.java}")
     }
 
     fun knimeTypeToJavaType(
       knimeType: String,
-      knimeValue: Any
+      knimeValue: Any,
     ): Any {
       val value = knimeValue.toString()
       return when (knimeType.lowercase()) {
@@ -51,35 +47,36 @@ class KnimeHelper {
         }
 
         "long" -> value.toLong()
+
         "double" -> value.toDouble()
+
         "boolean" -> value.toBoolean()
+
         else -> throw IllegalArgumentException("Unsupported knime type: $knimeType")
       }
     }
 
     fun dataCellToKnimeType(
-      value: Any
-    ): Any {
-      return when (value) {
-        is String -> value
-        is Int -> value
-        is Long -> value
-        is Float -> value
-        is Double -> value
-        is Boolean -> value
-        is List<*> -> objectMapper.writeValueAsString(value)
-        is Map<*, *> -> objectMapper.writeValueAsString(value)
-        else -> throw IllegalArgumentException("Unsupported data cell type: ${value::class.java}")
-      }
+      value: Any,
+    ): Any = when (value) {
+      is String -> value
+      is Int -> value
+      is Long -> value
+      is Float -> value
+      is Double -> value
+      is Boolean -> value
+      is List<*> -> objectMapper.writeValueAsString(value)
+      is Map<*, *> -> objectMapper.writeValueAsString(value)
+      else -> throw IllegalArgumentException("Unsupported data cell type: ${value::class.java}")
     }
 
     @Suppress("UNCHECKED_CAST")
     fun continuumTableToKnimeContainerInputTable(
-      reader: NodeInputReader
+      reader: NodeInputReader,
     ): Map<String, Any> {
       val knimeTable = mutableMapOf<String, Any>(
         "table-spec" to mutableListOf<Map<String, String>>(),
-        "table-data" to mutableListOf<List<Any>>()
+        "table-data" to mutableListOf<List<Any>>(),
       )
       var isFirst = true
       var input = reader.read()
@@ -103,7 +100,7 @@ class KnimeHelper {
     @Suppress("UNCHECKED_CAST")
     fun knimeContainerOutputTableToPortOutput(
       outputFile: File,
-      outputPortWriter: NodeOutputWriter.OutputPortWriter
+      outputPortWriter: NodeOutputWriter.OutputPortWriter,
     ) {
       val knimeContainerOutputTable: Map<String, Any> = objectMapper
         .readValue(outputFile)
@@ -117,12 +114,12 @@ class KnimeHelper {
           val cellName = coll.keys.first()
           row[cellName] = knimeTypeToJavaType(
             knimeType = cellType,
-            knimeValue = cellValue
+            knimeValue = cellValue,
           )
         }
         outputPortWriter.write(
           rowNumber = index.toLong(),
-          row = row
+          row = row,
         )
       }
     }

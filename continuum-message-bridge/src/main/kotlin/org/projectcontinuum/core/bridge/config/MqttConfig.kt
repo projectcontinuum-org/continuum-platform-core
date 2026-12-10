@@ -7,7 +7,6 @@ import org.springframework.beans.factory.annotation.Value
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
 
-
 @Configuration
 class MqttConfig {
 
@@ -16,7 +15,7 @@ class MqttConfig {
     @Value("\${continuum.core.bridge.mqtt.server-uri:tcp://localhost:31883}")
     serverURI: String,
     @Value("\${continuum.core.bridge.mqtt.client-id:continuum-message-bridge}")
-    mqttClientId: String
+    mqttClientId: String,
   ): MqttClient {
     val options = MqttConnectOptions().apply {
       isAutomaticReconnect = true
@@ -26,10 +25,9 @@ class MqttConfig {
     return MqttClient(
       serverURI,
       mqttClientId,
-      MemoryPersistence()
+      MemoryPersistence(),
     ).also {
       it.connect(options)
     }
   }
-
 }

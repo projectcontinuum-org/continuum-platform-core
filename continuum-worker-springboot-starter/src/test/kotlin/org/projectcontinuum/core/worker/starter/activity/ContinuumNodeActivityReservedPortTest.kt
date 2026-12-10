@@ -28,24 +28,29 @@ class ContinuumNodeActivityReservedPortTest {
     override val inputPorts: Map<String, ContinuumWorkflowModel.NodePort> = emptyMap(),
     override val outputPorts: Map<String, ContinuumWorkflowModel.NodePort> = emptyMap(),
     metadataInputs: Map<String, ContinuumWorkflowModel.NodePort>? = null,
-    metadataOutputs: Map<String, ContinuumWorkflowModel.NodePort>? = null
+    metadataOutputs: Map<String, ContinuumWorkflowModel.NodePort>? = null,
   ) : ProcessNodeModel() {
     override val categories = listOf("Test")
     override val metadata = ContinuumWorkflowModel.NodeData(
-      description = "test", title = "Process", nodeModel = ConfigurableProcessNode::class.java.name,
-      inputs = metadataInputs, outputs = metadataOutputs
+      description = "test",
+      title = "Process",
+      nodeModel = ConfigurableProcessNode::class.java.name,
+      inputs = metadataInputs,
+      outputs = metadataOutputs,
     )
   }
 
   @ContinuumNode
   class ConfigurableTriggerNode(
     override val outputPorts: Map<String, ContinuumWorkflowModel.NodePort> = emptyMap(),
-    metadataOutputs: Map<String, ContinuumWorkflowModel.NodePort>? = null
+    metadataOutputs: Map<String, ContinuumWorkflowModel.NodePort>? = null,
   ) : TriggerNodeModel() {
     override val categories = listOf("Test")
     override val metadata = ContinuumWorkflowModel.NodeData(
-      description = "test", title = "Trigger", nodeModel = ConfigurableTriggerNode::class.java.name,
-      outputs = metadataOutputs
+      description = "test",
+      title = "Trigger",
+      nodeModel = ConfigurableTriggerNode::class.java.name,
+      outputs = metadataOutputs,
     )
 
     override fun execute(properties: Map<String, Any>?, nodeOutputWriter: NodeOutputWriter) {}
@@ -53,7 +58,7 @@ class ContinuumNodeActivityReservedPortTest {
 
   private fun initActivity(
     processNode: ConfigurableProcessNode = ConfigurableProcessNode(),
-    triggerNode: ConfigurableTriggerNode = ConfigurableTriggerNode()
+    triggerNode: ConfigurableTriggerNode = ConfigurableTriggerNode(),
   ) {
     val applicationContext = mock<ApplicationContext> {
       on { getBeanNamesForType(ProcessNodeModel::class.java) } doReturn arrayOf("process")
@@ -71,7 +76,7 @@ class ContinuumNodeActivityReservedPortTest {
       cacheBucketBasePath = "base",
       cacheStoragePath = Path.of("build/tmp/reserved-port-test"),
       progressReportRateLimitMs = 5000,
-      heartbeatIntervalMs = 60_000
+      heartbeatIntervalMs = 60_000,
     ).onInit()
   }
 
@@ -86,7 +91,7 @@ class ContinuumNodeActivityReservedPortTest {
     assertDoesNotThrow {
       initActivity(
         processNode = ConfigurableProcessNode(inputPorts = mapOf("in" to TABLE_PORT), outputPorts = mapOf("out" to TABLE_PORT)),
-        triggerNode = ConfigurableTriggerNode(outputPorts = mapOf("out" to TABLE_PORT))
+        triggerNode = ConfigurableTriggerNode(outputPorts = mapOf("out" to TABLE_PORT)),
       )
     }
   }

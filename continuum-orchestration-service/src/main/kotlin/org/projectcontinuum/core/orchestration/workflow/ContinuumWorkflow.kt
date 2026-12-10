@@ -1,14 +1,14 @@
 package org.projectcontinuum.core.orchestration.workflow
 
-import org.projectcontinuum.core.commons.activity.IContinuumNodeActivity
-import org.projectcontinuum.core.commons.constant.TaskQueues.WORKFLOW_TASK_QUEUE
-import org.projectcontinuum.core.commons.protocol.progress.ContinuumNodeActivitySignal
-import org.projectcontinuum.core.commons.workflow.IContinuumWorkflow
 import io.temporal.failure.ApplicationFailure
 import io.temporal.spring.boot.WorkflowImpl
+import org.projectcontinuum.core.commons.activity.IContinuumNodeActivity
+import org.projectcontinuum.core.commons.constant.TaskQueues.WORKFLOW_TASK_QUEUE
 import org.projectcontinuum.core.commons.model.ContinuumWorkflowModel
 import org.projectcontinuum.core.commons.model.PortData
 import org.projectcontinuum.core.commons.model.WorkflowSnapshot
+import org.projectcontinuum.core.commons.protocol.progress.ContinuumNodeActivitySignal
+import org.projectcontinuum.core.commons.workflow.IContinuumWorkflow
 
 /**
  * Temporal workflow implementation for executing Continuum workflows.
@@ -59,17 +59,15 @@ class ContinuumWorkflow : IContinuumWorkflow {
    * @throws ApplicationFailure if any node failed during execution (non-retriable)
    */
   override fun start(
-    continuumWorkflow: ContinuumWorkflowModel
-  ): Map<String, Map<String, PortData>> {
-    return run.execute(continuumWorkflow = continuumWorkflow)
-  }
+    continuumWorkflow: ContinuumWorkflowModel,
+  ): Map<String, Map<String, PortData>> = run.execute(continuumWorkflow = continuumWorkflow)
 
   /** Query: the outputs of the nodes that finished so far. */
   override fun getWorkflowSnapshot(): WorkflowSnapshot = run.snapshot()
 
   /** Signal: a worker reports the progress of a node it executes. */
   override fun updateNodeProgressSignal(
-    continuumNodeActivitySignal: ContinuumNodeActivitySignal
+    continuumNodeActivitySignal: ContinuumNodeActivitySignal,
   ) {
     run.updateNodeProgress(continuumNodeActivitySignal = continuumNodeActivitySignal)
   }

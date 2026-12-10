@@ -29,14 +29,14 @@ internal object NodeReadiness {
   private fun isUntouched(
     node: ContinuumWorkflowModel.Node,
     nodeOutputMap: Map<String, Map<String, PortData>>,
-    nodeErrorsMap: Map<String, Map<String, PortData>>
+    nodeErrorsMap: Map<String, Map<String, PortData>>,
   ) = node.data.status == null &&
-      !nodeOutputMap.containsKey(node.id) &&
-      !nodeErrorsMap.containsKey(node.id)
+    !nodeOutputMap.containsKey(node.id) &&
+    !nodeErrorsMap.containsKey(node.id)
 
   private fun hasUnconnectedInput(
     continuumWorkflow: ContinuumWorkflowModel,
-    node: ContinuumWorkflowModel.Node
+    node: ContinuumWorkflowModel.Node,
   ): Boolean {
     val parentEdges = continuumWorkflow.getParentEdges(node)
     return node.data.inputs?.any { input -> parentEdges.none { it.targetHandle == input.key } } ?: false
@@ -49,7 +49,7 @@ internal object NodeReadiness {
     nodeOutputMap: Map<String, Map<String, PortData>>,
     nodeErrorsMap: Map<String, Map<String, PortData>>,
     loopGate: LoopReadinessGate,
-    nodeIdsSkippedInThisPass: Set<String> = emptySet()
+    nodeIdsSkippedInThisPass: Set<String> = emptySet(),
   ): EdgeStatus? {
     when (loopGate.edgeVerdict(edge = edge)) {
       LoopEdgeVerdict.PENDING -> return null
@@ -60,11 +60,14 @@ internal object NodeReadiness {
     val sourceOutputs = nodeOutputMap[edge.source]
     return when {
       nodeErrorsMap.containsKey(edge.source) ||
-          sourceStatus == NodeStatus.FAILED ||
-          sourceStatus == NodeStatus.SKIPPED ||
-          edge.source in nodeIdsSkippedInThisPass -> EdgeStatus.BROKEN
+        sourceStatus == NodeStatus.FAILED ||
+        sourceStatus == NodeStatus.SKIPPED ||
+        edge.source in nodeIdsSkippedInThisPass -> EdgeStatus.BROKEN
+
       sourceOutputs == null -> null
+
       sourceOutputs.containsKey(edge.sourceHandle) -> EdgeStatus.DELIVERED
+
       else -> EdgeStatus.BROKEN
     }
   }
@@ -77,7 +80,7 @@ internal object NodeReadiness {
   @Suppress("UNUSED_PARAMETER")
   private fun toleratesBrokenEdge(
     node: ContinuumWorkflowModel.Node,
-    edge: ContinuumWorkflowModel.Edge
+    edge: ContinuumWorkflowModel.Edge,
   ) = false
 
   /**
@@ -88,7 +91,7 @@ internal object NodeReadiness {
     continuumWorkflow: ContinuumWorkflowModel,
     nodeOutputMap: Map<String, Map<String, PortData>>,
     nodeErrorsMap: Map<String, Map<String, PortData>>,
-    loopGate: LoopReadinessGate = LoopReadinessGate.NONE
+    loopGate: LoopReadinessGate = LoopReadinessGate.NONE,
   ): List<ContinuumWorkflowModel.Node> {
     val nodesById = continuumWorkflow.nodes.associateBy { it.id }
     return continuumWorkflow.nodes.filter { node ->
@@ -117,7 +120,7 @@ internal object NodeReadiness {
     continuumWorkflow: ContinuumWorkflowModel,
     nodeOutputMap: Map<String, Map<String, PortData>>,
     nodeErrorsMap: Map<String, Map<String, PortData>>,
-    loopGate: LoopReadinessGate = LoopReadinessGate.NONE
+    loopGate: LoopReadinessGate = LoopReadinessGate.NONE,
   ): List<ContinuumWorkflowModel.Node> {
     val nodesById = continuumWorkflow.nodes.associateBy { it.id }
     val skippedNodeIds = mutableSetOf<String>()
@@ -131,7 +134,7 @@ internal object NodeReadiness {
           nodeOutputMap = nodeOutputMap,
           nodeErrorsMap = nodeErrorsMap,
           loopGate = loopGate,
-          nodeIdsSkippedInThisPass = skippedNodeIds
+          nodeIdsSkippedInThisPass = skippedNodeIds,
         )
         status == EdgeStatus.BROKEN && !toleratesBrokenEdge(node = node, edge = edge)
       }
@@ -163,7 +166,7 @@ internal object NodeReadiness {
     continuumWorkflow: ContinuumWorkflowModel,
     nodeOutputMap: Map<String, Map<String, PortData>>,
     nodeErrorsMap: Map<String, Map<String, PortData>>,
-    loopGate: LoopReadinessGate = LoopReadinessGate.NONE
+    loopGate: LoopReadinessGate = LoopReadinessGate.NONE,
   ): List<Pair<ContinuumWorkflowModel.Edge, EdgeStatus>> {
     val nodesById = continuumWorkflow.nodes.associateBy { it.id }
     return continuumWorkflow.edges.mapNotNull { edge ->

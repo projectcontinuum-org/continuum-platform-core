@@ -11,19 +11,19 @@ val committedOpenApiSpec = rootProject.file("docs/api/${project.name}.openapi.ya
 val unitTests = tasks.named<Test>("test")
 
 val generateOpenApiSpec = tasks.register<Test>("generateOpenApiSpec") {
-    group = "documentation"
-    description = "Regenerates docs/api/${project.name}.openapi.yaml from the code (runs OpenApiSpecTest in update mode)."
+  group = "documentation"
+  description = "Regenerates docs/api/${project.name}.openapi.yaml from the code (runs OpenApiSpecTest in update mode)."
 
-    useJUnitPlatform()
-    testClassesDirs = unitTests.get().testClassesDirs
-    classpath = unitTests.get().classpath
-    filter { includeTestsMatching("*OpenApiSpecTest*") }
+  useJUnitPlatform()
+  testClassesDirs = unitTests.get().testClassesDirs
+  classpath = unitTests.get().classpath
+  filter { includeTestsMatching("*OpenApiSpecTest*") }
 
-    systemProperty("continuum.openapi.spec-file", committedOpenApiSpec.absolutePath)
-    systemProperty("continuum.openapi.update-spec", "true")
+  systemProperty("continuum.openapi.spec-file", committedOpenApiSpec.absolutePath)
+  systemProperty("continuum.openapi.update-spec", "true")
 
-    // Always runs: the point is to rewrite the file from the current code, whatever Gradle's caches say.
-    outputs.upToDateWhen { false }
+  // Always runs: the point is to rewrite the file from the current code, whatever Gradle's caches say.
+  outputs.upToDateWhen { false }
 }
 
 // The regular test run compares against the file this task just wrote.

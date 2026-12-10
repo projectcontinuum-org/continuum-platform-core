@@ -25,11 +25,15 @@ class NodePropertiesValidationTest {
   private val schema = mapOf(
     "type" to "object",
     "properties" to mapOf("count" to mapOf("type" to "integer", "minimum" to 1)),
-    "required" to listOf("count")
+    "required" to listOf("count"),
   )
 
   private fun metadata(nodeModel: String) = ContinuumWorkflowModel.NodeData(
-    description = "test", title = "Test", nodeModel = nodeModel, properties = mapOf("count" to 1), propertiesSchema = schema
+    description = "test",
+    title = "Test",
+    nodeModel = nodeModel,
+    properties = mapOf("count" to 1),
+    propertiesSchema = schema,
   )
 
   private class RecordingProcessNode(override val metadata: ContinuumWorkflowModel.NodeData) : ProcessNodeModel() {
@@ -42,7 +46,7 @@ class NodePropertiesValidationTest {
       properties: Map<String, Any>?,
       inputs: Map<String, NodeInputReader>,
       nodeOutputWriter: NodeOutputWriter,
-      nodeProgressCallback: NodeProgressCallback
+      nodeProgressCallback: NodeProgressCallback,
     ) {
       executed = true
     }
@@ -64,8 +68,13 @@ class NodePropertiesValidationTest {
   }
 
   private fun workflowNode(data: ContinuumWorkflowModel.NodeData, properties: Map<String, Any>) = ContinuumWorkflowModel.Node(
-    id = "n1", type = "default", position = ContinuumWorkflowModel.Position(0.0, 0.0),
-    data = data.copy(properties = properties), width = 1, height = 1, selected = false
+    id = "n1",
+    type = "default",
+    position = ContinuumWorkflowModel.Position(0.0, 0.0),
+    data = data.copy(properties = properties),
+    width = 1,
+    height = 1,
+    selected = false,
   )
 
   private fun assertNonRetriableValidationError(e: NodeRuntimeException) {
@@ -101,9 +110,9 @@ class NodePropertiesValidationTest {
   fun `the node's own schema is used, not the propertiesSchema sent with the workflow`() {
     val process = RecordingProcessNode(metadata("Process"))
     val trigger = RecordingTriggerNode(metadata("Trigger"))
+
     // A client that blanks the schema in the workflow must not skip validation.
-    fun spoofed(data: ContinuumWorkflowModel.NodeData) =
-      workflowNode(data, mapOf("count" to "many")).let { it.copy(data = it.data.copy(propertiesSchema = emptyMap())) }
+    fun spoofed(data: ContinuumWorkflowModel.NodeData) = workflowNode(data, mapOf("count" to "many")).let { it.copy(data = it.data.copy(propertiesSchema = emptyMap())) }
 
     assertThrows<NodeRuntimeException> {
       process.run(spoofed(process.metadata), emptyMap(), NodeOutputWriter(tempDir), noProgress, ExecutionContext.EMPTY)
@@ -160,7 +169,7 @@ class NodePropertiesValidationTest {
     override fun execute(
       properties: Map<String, Any>?,
       nodeOutputWriter: NodeOutputWriter,
-      executionContext: ExecutionContext
+      executionContext: ExecutionContext,
     ) {
       executionContext.setFlowVariable(name = "count", value = properties!!.getValue("count"))
     }
@@ -173,7 +182,7 @@ class NodePropertiesValidationTest {
     node.run(
       node = workflowNode(node.metadata, mapOf("count" to 5)),
       nodeOutputWriter = NodeOutputWriter(tempDir),
-      executionContext = ExecutionContext()
+      executionContext = ExecutionContext(),
     )
 
     assertTrue(node.executed)
@@ -188,7 +197,7 @@ class NodePropertiesValidationTest {
       node.run(
         node = workflowNode(node.metadata, mapOf("count" to "many")),
         nodeOutputWriter = NodeOutputWriter(tempDir),
-        executionContext = executionContext
+        executionContext = executionContext,
       )
     }
     assertTrue(executionContext.getOutputFlowVariables().isEmpty())
@@ -196,7 +205,7 @@ class NodePropertiesValidationTest {
     node.run(
       node = workflowNode(node.metadata, mapOf("count" to 5)),
       nodeOutputWriter = NodeOutputWriter(tempDir),
-      executionContext = executionContext
+      executionContext = executionContext,
     )
     assertEquals(mapOf("count" to 5), executionContext.getOutputFlowVariables())
   }

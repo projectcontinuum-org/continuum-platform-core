@@ -17,8 +17,7 @@ class NodeOutputReferenceResolverTest {
   private val executionFolder = "20261203T142501123Z-6f1c2a3b-4d5e-4f60-8a7b-9c0d1e2f3a4b"
 
   /** A run record's output map holding [reference] as the `data` of [nodeId] / [outputId]. */
-  private fun outputsWith(reference: Any?, nodeId: String = "normalize", outputId: String = "data"): Map<String, Any> =
-    mapOf(nodeId to mapOf(outputId to mapOf("status" to "SUCCESS", "data" to reference)))
+  private fun outputsWith(reference: Any?, nodeId: String = "normalize", outputId: String = "data"): Map<String, Any> = mapOf(nodeId to mapOf(outputId to mapOf("status" to "SUCCESS", "data" to reference)))
 
   /** Resolves the output `normalize` / `data` of the test run against [nodeToOutputMap]. */
   private fun resolve(
@@ -26,14 +25,14 @@ class NodeOutputReferenceResolverTest {
     requestedWorkflowId: String = workflowId,
     nodeId: String = "normalize",
     outputId: String = "data",
-    allowCrossRunReference: Boolean = false
+    allowCrossRunReference: Boolean = false,
   ) = NodeOutputReferenceResolver.resolve(
     workflowId = requestedWorkflowId,
     nodeId = nodeId,
     outputId = outputId,
     fileExtension = "parquet",
     nodeToOutputMap = nodeToOutputMap,
-    allowCrossRunReference = allowCrossRunReference
+    allowCrossRunReference = allowCrossRunReference,
   )
 
   @Test
@@ -44,7 +43,7 @@ class NodeOutputReferenceResolverTest {
     // Then the output is located in that execution folder
     assertEquals(
       expected = StoredOutputLocation(producerWorkflowId = workflowId, executionFolder = executionFolder),
-      actual = resolve(nodeToOutputMap = outputs)
+      actual = resolve(nodeToOutputMap = outputs),
     )
   }
 
@@ -57,7 +56,7 @@ class NodeOutputReferenceResolverTest {
     // Then the reference is accepted for that run
     assertEquals(
       expected = StoredOutputLocation(producerWorkflowId = scheduledWorkflowId, executionFolder = executionFolder),
-      actual = resolve(nodeToOutputMap = outputs, requestedWorkflowId = scheduledWorkflowId)
+      actual = resolve(nodeToOutputMap = outputs, requestedWorkflowId = scheduledWorkflowId),
     )
   }
 
@@ -66,13 +65,13 @@ class NodeOutputReferenceResolverTest {
     // Given a port id that contains dots
     val outputs = outputsWith(
       reference = "{remote}$workflowId/normalize/$executionFolder/output.result.v2.parquet",
-      outputId = "result.v2"
+      outputId = "result.v2",
     )
 
     // Then the file name output.<port>.<ext> still matches
     assertEquals(
       expected = StoredOutputLocation(producerWorkflowId = workflowId, executionFolder = executionFolder),
-      actual = resolve(nodeToOutputMap = outputs, outputId = "result.v2")
+      actual = resolve(nodeToOutputMap = outputs, outputId = "result.v2"),
     )
   }
 
@@ -80,12 +79,12 @@ class NodeOutputReferenceResolverTest {
   fun `a partial run can resolve a different producer workflow id`() {
     val producerWorkflowId = "run-that-produced-the-output"
     val outputs = outputsWith(
-      reference = "{remote}$producerWorkflowId/normalize/$executionFolder/output.data.parquet"
+      reference = "{remote}$producerWorkflowId/normalize/$executionFolder/output.data.parquet",
     )
 
     assertEquals(
       expected = StoredOutputLocation(producerWorkflowId = producerWorkflowId, executionFolder = executionFolder),
-      actual = resolve(nodeToOutputMap = outputs, allowCrossRunReference = true)
+      actual = resolve(nodeToOutputMap = outputs, allowCrossRunReference = true),
     )
   }
 
@@ -143,7 +142,7 @@ class NodeOutputReferenceResolverTest {
       "{remote}6b1f0e4e-8f4a-4d8c-9d61-3c2b7f1a9e10/normalize/./output.data.parquet",
       // a quote in the execution folder
       "{remote}6b1f0e4e-8f4a-4d8c-9d61-3c2b7f1a9e10/normalize/a'b/output.data.parquet",
-    ]
+    ],
   )
   fun `a reference that does not name exactly the requested output is no output`(reference: String) {
     // Given a stored reference that is malformed or names something else

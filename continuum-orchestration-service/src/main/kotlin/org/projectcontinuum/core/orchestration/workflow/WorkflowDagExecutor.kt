@@ -1,5 +1,10 @@
 package org.projectcontinuum.core.orchestration.workflow
 
+import io.temporal.failure.ActivityFailure
+import io.temporal.failure.CanceledFailure
+import io.temporal.workflow.Async
+import io.temporal.workflow.Promise
+import io.temporal.workflow.Workflow
 import org.projectcontinuum.core.commons.activity.IContinuumNodeActivity
 import org.projectcontinuum.core.commons.model.ContinuumWorkflowModel
 import org.projectcontinuum.core.commons.model.PortData
@@ -9,11 +14,6 @@ import org.projectcontinuum.core.commons.workflow.flowvariable.FlowVariableMerge
 import org.projectcontinuum.core.orchestration.workflow.loop.NodeDispatchPayload
 import org.projectcontinuum.core.orchestration.workflow.loop.WorkflowLoops
 import org.projectcontinuum.core.orchestration.workflow.loop.WorkflowLoopsFactory
-import io.temporal.failure.ActivityFailure
-import io.temporal.failure.CanceledFailure
-import io.temporal.workflow.Async
-import io.temporal.workflow.Promise
-import io.temporal.workflow.Workflow
 
 /**
  * Executes a Continuum workflow DAG by dispatching node activities in dependency order,
@@ -29,10 +29,10 @@ import io.temporal.workflow.Workflow
  */
 class WorkflowDagExecutor(
   private val statusReporter: WorkflowStatusReporter,
-  private val loopsFactory: () -> WorkflowLoopsFactory = { WorkflowLoopsFactory.current }
+  private val loopsFactory: () -> WorkflowLoopsFactory = { WorkflowLoopsFactory.current },
 ) {
 
-  private val LOGGER = Workflow.getLogger(WorkflowDagExecutor::class.java)
+  private val logger = Workflow.getLogger(WorkflowDagExecutor::class.java)
 
   /**
    * Executes the workflow DAG by processing nodes in dependency order.
@@ -56,7 +56,7 @@ class WorkflowDagExecutor(
     continuumWorkflow: ContinuumWorkflowModel,
     nodeIdToActivityMap: Map<String, IContinuumNodeActivity>,
     nodeToOutputsMap: MutableMap<String, Map<String, PortData>>,
-    nodeErrorsMap: MutableMap<String, Map<String, PortData>>
+    nodeErrorsMap: MutableMap<String, Map<String, PortData>>,
   ) {
     // Track running node promises for parallel execution
     val nodeExecutionPromises =
@@ -65,7 +65,7 @@ class WorkflowDagExecutor(
       workflow = continuumWorkflow,
       nodeToOutputsMap = nodeToOutputsMap,
       nodeErrorsMap = nodeErrorsMap,
-      setNodeStatus = { node, status -> statusReporter.setNodeAnimationAndStatus(node = node, nodeStatus = status) }
+      setNodeStatus = { node, status -> statusReporter.setNodeAnimationAndStatus(node = node, nodeStatus = status) },
     )
 
     do {
@@ -75,9 +75,9 @@ class WorkflowDagExecutor(
         continuumWorkflow = continuumWorkflow,
         nodeOutputMap = nodeToOutputsMap,
         nodeErrorsMap = nodeErrorsMap,
-        loopGate = loops.gate()
+        loopGate = loops.gate(),
       )
-      LOGGER.info("Nodes to execute: ${nodesToExecute.map { it.id }}")
+      logger.info("Nodes to execute: ${nodesToExecute.map { it.id }}")
 
       // Start each ready node as an async activity
       val morePromises = nodesToExecute.map { node ->
@@ -86,39 +86,42 @@ class WorkflowDagExecutor(
           continuumWorkflow = continuumWorkflow,
           node = node,
           nodeToOutputsMap = nodeToOutputsMap,
-          loops = loops
+          loops = loops,
         )
         // Mark node as scheduled and animate incoming edges; the activity reports BUSY once it starts
         statusReporter.setNodeAnimationAndStatus(node = node, nodeStatus = ContinuumWorkflowModel.NodeStatus.SCHEDULED)
         // Start the activity asynchronously, catching ActivityFailure to treat it as a node error
-        Pair(node, Async.function {
-          try {
-            // Workers never see the loop fields (parentId, collapsed): see NodeDispatchPayload
-            nodeIdToActivityMap[node.id]!!.run(NodeDispatchPayload.of(node = node), nodeInputs)
-          } catch (e: ActivityFailure) {
-            if (e.cause is CanceledFailure) {
-              // The activity was cancelled as part of workflow cancellation/termination
-              // propagating down to it, not an actual node failure. Rethrow so it surfaces
-              // to start()'s CanceledFailure/ActivityFailure handling instead of being
-              // recorded as a node-level error.
-              throw e
-            }
-            // Convert activity-level failure (e.g., retries exhausted, timeout) to node error
-            // This allows the workflow to continue executing other independent nodes
-            LOGGER.error("Activity failure for node ${node.id}: ${e.cause?.message ?: e.message}", e)
-            IContinuumNodeActivity.NodeActivityOutput(
-              nodeId = node.id,
-              outputs = mapOf(
-                IContinuumNodeActivity.NodeOutputSystemPort.ERROR.key to PortData(
-                  tableSpec = emptyList(),
-                  data = "Activity failure: ${e.cause?.message ?: e.message}",
-                  contentType = "text/plain",
-                  status = PortDataStatus.FAILED
-                )
+        Pair(
+          node,
+          Async.function {
+            try {
+              // Workers never see the loop fields (parentId, collapsed): see NodeDispatchPayload
+              nodeIdToActivityMap[node.id]!!.run(NodeDispatchPayload.of(node = node), nodeInputs)
+            } catch (e: ActivityFailure) {
+              if (e.cause is CanceledFailure) {
+                // The activity was cancelled as part of workflow cancellation/termination
+                // propagating down to it, not an actual node failure. Rethrow so it surfaces
+                // to start()'s CanceledFailure/ActivityFailure handling instead of being
+                // recorded as a node-level error.
+                throw e
+              }
+              // Convert activity-level failure (e.g., retries exhausted, timeout) to node error
+              // This allows the workflow to continue executing other independent nodes
+              logger.error("Activity failure for node ${node.id}: ${e.cause?.message ?: e.message}", e)
+              IContinuumNodeActivity.NodeActivityOutput(
+                nodeId = node.id,
+                outputs = mapOf(
+                  IContinuumNodeActivity.NodeOutputSystemPort.ERROR.key to PortData(
+                    tableSpec = emptyList(),
+                    data = "Activity failure: ${e.cause?.message ?: e.message}",
+                    contentType = "text/plain",
+                    status = PortDataStatus.FAILED,
+                  ),
+                ),
               )
-            )
-          }
-        })
+            }
+          },
+        )
       }
       nodeExecutionPromises.addAll(morePromises)
 
@@ -144,21 +147,21 @@ class WorkflowDagExecutor(
         // Remove completed node from pending promises
         nodeExecutionPromises.removeAll { it.first.id == nodeOutput.nodeId }
       }
-      LOGGER.info("NodeExecutionPromises size: ${nodeExecutionPromises.size}")
+      logger.info("NodeExecutionPromises size: ${nodeExecutionPromises.size}")
       val loopsChanged = advanceLoops(
         continuumWorkflow = continuumWorkflow,
         loops = loops,
         nodeToOutputsMap = nodeToOutputsMap,
-        nodeErrorsMap = nodeErrorsMap
+        nodeErrorsMap = nodeErrorsMap,
       )
       val hasReadyNodes = NodeReadiness.getReadyNodes(
         continuumWorkflow = continuumWorkflow,
         nodeOutputMap = nodeToOutputsMap,
         nodeErrorsMap = nodeErrorsMap,
-        loopGate = loops.gate()
+        loopGate = loops.gate(),
       ).isNotEmpty()
     } while (hasReadyNodes || nodeExecutionPromises.isNotEmpty() || loopsChanged)
-    LOGGER.info("All nodes executed----------------------------------")
+    logger.info("All nodes executed----------------------------------")
   }
 
   /**
@@ -178,7 +181,7 @@ class WorkflowDagExecutor(
     continuumWorkflow: ContinuumWorkflowModel,
     node: ContinuumWorkflowModel.Node,
     nodeToOutputsMap: Map<String, Map<String, PortData>>,
-    loops: WorkflowLoops
+    loops: WorkflowLoops,
   ): Map<String, PortData> {
     // Get all edges where this node is the target
     val nodeParentEdges = continuumWorkflow.getParentEdges(node)
@@ -192,16 +195,16 @@ class WorkflowDagExecutor(
       node = node,
       nodeToOutputsMap = nodeToOutputsMap,
       loopTopology = loops.topology,
-      carriedByLoopId = loops.carriedByLoopId()
+      carriedByLoopId = loops.carriedByLoopId(),
     )
     inheritedFlowVariables.conflicts.forEach { conflict ->
-      LOGGER.warn(
+      logger.warn(
         "Flow variable '{}' reaches node '{}' with different values from '{}' and '{}'; using the value from '{}' (lower input port)",
         conflict.key,
         conflict.targetNodeId,
         conflict.keptFromNodeId,
         conflict.ignoredFromNodeId,
-        conflict.keptFromNodeId
+        conflict.keptFromNodeId,
       )
     }
     val iteration = loops.iterationOf(nodeId = node.id)
@@ -215,7 +218,7 @@ class WorkflowDagExecutor(
     }
     return nodeInputs + (
       IContinuumNodeActivity.NodeOutputSystemPort.VARIABLE.key to FlowVariables.toPortData(variables)
-    )
+      )
   }
 
   /**
@@ -227,7 +230,7 @@ class WorkflowDagExecutor(
     continuumWorkflow: ContinuumWorkflowModel,
     loops: WorkflowLoops,
     nodeToOutputsMap: Map<String, Map<String, PortData>>,
-    nodeErrorsMap: Map<String, Map<String, PortData>>
+    nodeErrorsMap: Map<String, Map<String, PortData>>,
   ): Boolean {
     var loopsChanged = false
     do {
@@ -235,7 +238,7 @@ class WorkflowDagExecutor(
         continuumWorkflow = continuumWorkflow,
         nodeToOutputsMap = nodeToOutputsMap,
         nodeErrorsMap = nodeErrorsMap,
-        loops = loops
+        loops = loops,
       )
       val changedNow = loops.advance()
       loopsChanged = loopsChanged || changedNow
@@ -251,23 +254,23 @@ class WorkflowDagExecutor(
     continuumWorkflow: ContinuumWorkflowModel,
     nodeToOutputsMap: Map<String, Map<String, PortData>>,
     nodeErrorsMap: Map<String, Map<String, PortData>>,
-    loops: WorkflowLoops
+    loops: WorkflowLoops,
   ) {
     val nodesToSkip = NodeReadiness.getNodesToSkip(
       continuumWorkflow = continuumWorkflow,
       nodeOutputMap = nodeToOutputsMap,
       nodeErrorsMap = nodeErrorsMap,
-      loopGate = loops.gate()
+      loopGate = loops.gate(),
     )
     nodesToSkip.forEach { node ->
-      LOGGER.info("Skipping node {}", node.id)
+      logger.info("Skipping node {}", node.id)
       statusReporter.setNodeAnimationAndStatus(node = node, nodeStatus = ContinuumWorkflowModel.NodeStatus.SKIPPED)
     }
     NodeReadiness.getEdgeStatuses(
       continuumWorkflow = continuumWorkflow,
       nodeOutputMap = nodeToOutputsMap,
       nodeErrorsMap = nodeErrorsMap,
-      loopGate = loops.gate()
+      loopGate = loops.gate(),
     ).forEach { (edge, edgeStatus) ->
       statusReporter.setEdgeStatus(edge = edge, edgeStatus = edgeStatus)
     }

@@ -38,15 +38,15 @@ class TimerWorkflowStopSchedulerTest {
     assertEquals(
       expected = 1L,
       actual = stopRan.count,
-      message = "The stop must not run as part of the schedule call"
+      message = "The stop must not run as part of the schedule call",
     )
     assertTrue(
       actual = stopRan.await(MAX_WAIT_SECONDS, TimeUnit.SECONDS),
-      message = "The stop must run once the delay has passed"
+      message = "The stop must run once the delay has passed",
     )
     assertTrue(
       actual = ranAfterMillis.get() >= SHORT_DELAY_MILLIS - CLOCK_TOLERANCE_MILLIS,
-      message = "The stop ran after ${ranAfterMillis.get()} ms, before the $SHORT_DELAY_MILLIS ms delay"
+      message = "The stop ran after ${ranAfterMillis.get()} ms, before the $SHORT_DELAY_MILLIS ms delay",
     )
   }
 
@@ -61,7 +61,7 @@ class TimerWorkflowStopSchedulerTest {
     }
     assertTrue(
       actual = failingStopRan.await(MAX_WAIT_SECONDS, TimeUnit.SECONDS),
-      message = "The failing stop must have run"
+      message = "The failing stop must have run",
     )
     scheduler.schedule(delayMillis = 0L) {
       laterStopRan.countDown()
@@ -69,7 +69,7 @@ class TimerWorkflowStopSchedulerTest {
 
     assertTrue(
       actual = laterStopRan.await(MAX_WAIT_SECONDS, TimeUnit.SECONDS),
-      message = "A stop scheduled after a failed one must still run"
+      message = "A stop scheduled after a failed one must still run",
     )
   }
 }

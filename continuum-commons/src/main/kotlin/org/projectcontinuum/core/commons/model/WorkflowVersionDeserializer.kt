@@ -49,7 +49,5 @@ class WorkflowVersionDeserializer : ValueDeserializer<Int>() {
    *
    * @throws WorkflowVersionNotIntegerException always
    */
-  override fun getNullValue(ctxt: DeserializationContext): Nothing {
-    throw WorkflowVersionNotIntegerException(parser = ctxt.parser)
-  }
+  override fun getNullValue(ctxt: DeserializationContext): Nothing = throw WorkflowVersionNotIntegerException(parser = ctxt.parser)
 }

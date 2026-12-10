@@ -12,7 +12,7 @@ import org.springframework.stereotype.Component
 @Component
 @Import(TestChannelBinderConfiguration::class)
 class TestHelper(
-  private val environment: Environment
+  private val environment: Environment,
 ) {
 
   @Autowired
@@ -21,11 +21,10 @@ class TestHelper(
   @Autowired
   lateinit var outputDestination: OutputDestination
 
-  private fun getDestination(channelName: String) =
-    environment.getProperty("spring.cloud.stream.bindings.${channelName}.destination")
+  private fun getDestination(channelName: String) = environment.getProperty("spring.cloud.stream.bindings.$channelName.destination")
 
   fun sendMessage(message: Message<*>, channelName: String) {
-    inputDestination.send(message, getDestination("${channelName}-in-0"))
+    inputDestination.send(message, getDestination("$channelName-in-0"))
   }
 
   fun receiveAll(channelName: String, messages: MutableList<Message<*>>) {
@@ -35,8 +34,9 @@ class TestHelper(
   fun receiveAll(timeout: Long, channelName: String, messages: MutableList<Message<*>>) {
     do {
       val message = outputDestination.receive(timeout, getDestination(channelName))
-      if (message != null)
+      if (message != null) {
         messages.add(message)
+      }
     } while (message != null)
   }
 

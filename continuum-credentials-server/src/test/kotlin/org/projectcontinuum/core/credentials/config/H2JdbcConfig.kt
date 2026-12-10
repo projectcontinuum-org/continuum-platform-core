@@ -16,24 +16,18 @@ import org.springframework.data.jdbc.repository.config.AbstractJdbcConfiguration
 @TestConfiguration
 class H2JdbcConfig : AbstractJdbcConfiguration() {
 
-  override fun userConverters(): List<Any> {
-    return listOf(
-      JsonValueToStringConverter(),
-      StringToJsonValueConverter()
-    )
-  }
+  override fun userConverters(): List<Any> = listOf(
+    JsonValueToStringConverter(),
+    StringToJsonValueConverter(),
+  )
 
   @WritingConverter
   class JsonValueToStringConverter : Converter<JsonValue, String> {
-    override fun convert(source: JsonValue): String {
-      return source.value
-    }
+    override fun convert(source: JsonValue): String = source.value
   }
 
   @ReadingConverter
   class StringToJsonValueConverter : Converter<String, JsonValue> {
-    override fun convert(source: String): JsonValue {
-      return JsonValue(source)
-    }
+    override fun convert(source: String): JsonValue = JsonValue(source)
   }
 }

@@ -21,7 +21,7 @@ internal object LoopConditionTextPrecheck {
       return LoopConditionIssues.invalid(
         code = LoopConditionIssueCode.TOO_LONG,
         detail = "the text has $codePointLength characters",
-        zeroBasedOffset = LoopConditionLimits.MAX_EXPRESSION_LENGTH
+        zeroBasedOffset = LoopConditionLimits.MAX_EXPRESSION_LENGTH,
       )
     }
     val nesting = LoopConditionNestingDepth.measure(text = text)
@@ -29,7 +29,7 @@ internal object LoopConditionTextPrecheck {
       return LoopConditionIssues.invalid(
         code = LoopConditionIssueCode.TOO_DEEP,
         detail = "brackets are nested ${nesting.maxDepth} deep",
-        zeroBasedOffset = nesting.offsetOfMaxDepth
+        zeroBasedOffset = nesting.offsetOfMaxDepth,
       )
     }
     return null

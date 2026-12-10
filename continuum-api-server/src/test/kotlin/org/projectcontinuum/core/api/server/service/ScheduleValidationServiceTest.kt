@@ -30,7 +30,7 @@ class ScheduleValidationServiceTest {
   private val schema = mapOf(
     "type" to "object",
     "properties" to mapOf("width" to mapOf("type" to "integer")),
-    "required" to listOf("width")
+    "required" to listOf("width"),
   )
 
   @BeforeEach
@@ -38,20 +38,28 @@ class ScheduleValidationServiceTest {
     repository = mock()
     nodeExplorerService = mock()
     whenever(nodeExplorerService.getNodeMetadata("org.test.Typed")).thenReturn(
-      ContinuumWorkflowModel.NodeData(description = "", title = "Typed", nodeModel = "org.test.Typed", propertiesSchema = schema)
+      ContinuumWorkflowModel.NodeData(description = "", title = "Typed", nodeModel = "org.test.Typed", propertiesSchema = schema),
     )
     service = ScheduleValidationService(repository, WorkflowPropertiesValidator(nodeExplorerService))
   }
 
   private fun node(id: String, properties: Map<String, Any>, nodeModel: String = "org.test.Typed") = ContinuumWorkflowModel.Node(
-    id = id, type = "default", position = ContinuumWorkflowModel.Position(0.0, 0.0), width = 1, height = 1, selected = false,
+    id = id,
+    type = "default",
+    position = ContinuumWorkflowModel.Position(0.0, 0.0),
+    width = 1,
+    height = 1,
+    selected = false,
     // A stored schedule carries whatever schema the client sent; it must not be what the check uses.
-    data = ContinuumWorkflowModel.NodeData(description = "", title = "T", nodeModel = nodeModel, properties = properties, propertiesSchema = emptyMap())
+    data = ContinuumWorkflowModel.NodeData(description = "", title = "T", nodeModel = nodeModel, properties = properties, propertiesSchema = emptyMap()),
   )
 
   private fun schedule(name: String, vararg nodes: ContinuumWorkflowModel.Node) = WorkflowScheduleEntity(
-    scheduleId = UUID.randomUUID(), name = name, ownedBy = "alice", cronExpression = "0 * * * *",
-    workflow = ContinuumWorkflowModel(version = WORKFLOW_SUPPORTED_VERSION_MAX, name = name, nodes = nodes.toList())
+    scheduleId = UUID.randomUUID(),
+    name = name,
+    ownedBy = "alice",
+    cronExpression = "0 * * * *",
+    workflow = ContinuumWorkflowModel(version = WORKFLOW_SUPPORTED_VERSION_MAX, name = name, nodes = nodes.toList()),
   )
 
   /** The repository returns [schedules] in pages of [ScheduleValidationService.PAGE_SIZE]. */

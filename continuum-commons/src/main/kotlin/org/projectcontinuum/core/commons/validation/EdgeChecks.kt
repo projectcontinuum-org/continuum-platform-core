@@ -86,7 +86,7 @@ internal class EdgeChecks(private val resolvedNodes: Map<String, ResolvedNode>, 
     errors += WorkflowIssue(
       message = "Edge $label: '${source.nodeId}' has no output port '${edge.fromPort}'. " +
         "Output ports: ${outputs.joinToString(", ").ifEmpty { "(none)" }}.",
-      edge = label
+      edge = label,
     )
     return false
   }
@@ -99,7 +99,7 @@ internal class EdgeChecks(private val resolvedNodes: Map<String, ResolvedNode>, 
     errors += WorkflowIssue(
       message = "Edge $label: '${target.nodeId}' has no input port '${edge.toPort}'. " +
         "Input ports: ${inputs.joinToString(", ").ifEmpty { "(none)" }}.",
-      edge = label
+      edge = label,
     )
     return false
   }
@@ -111,7 +111,7 @@ internal class EdgeChecks(private val resolvedNodes: Map<String, ResolvedNode>, 
     errors += WorkflowIssue(
       message = "Edge $label: input port '${edge.toPort}' of node '${edge.to}' is already fed by $previous. " +
         "Each input port takes exactly one edge.",
-      edge = label
+      edge = label,
     )
     return false
   }

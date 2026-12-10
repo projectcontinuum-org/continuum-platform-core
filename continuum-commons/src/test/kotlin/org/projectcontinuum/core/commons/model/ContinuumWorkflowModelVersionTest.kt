@@ -39,7 +39,7 @@ class ContinuumWorkflowModelVersionTest {
 
     // When it is read, then the mapper refuses it instead of guessing a version
     val failure = assertThrows<DatabindException>(
-      executable = { objectMapper.readValue<ContinuumWorkflowModel>(content = json) }
+      executable = { objectMapper.readValue<ContinuumWorkflowModel>(content = json) },
     )
     assertTrue(failure.message.orEmpty().contains(other = "version"), failure.message)
   }
@@ -51,7 +51,7 @@ class ContinuumWorkflowModelVersionTest {
 
     // When it is read, then the mapper refuses it
     assertThrows<DatabindException>(
-      executable = { objectMapper.readValue<ContinuumWorkflowModel>(content = json) }
+      executable = { objectMapper.readValue<ContinuumWorkflowModel>(content = json) },
     )
   }
 

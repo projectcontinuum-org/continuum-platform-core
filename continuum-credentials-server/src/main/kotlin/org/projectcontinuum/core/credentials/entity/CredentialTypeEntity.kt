@@ -26,5 +26,5 @@ data class CredentialTypeEntity(
   val updatedAt: Instant = Instant.now(),
   @Version
   @Column("entity_version")
-  val entityVersion: Long? = null
+  val entityVersion: Long? = null,
 )

@@ -9,7 +9,12 @@ import org.projectcontinuum.core.cluster.manager.config.WorkbenchProperties
 import org.projectcontinuum.core.cluster.manager.entity.WorkbenchInstanceEntity
 import org.projectcontinuum.core.cluster.manager.exception.WorkbenchAlreadyExistsException
 import org.projectcontinuum.core.cluster.manager.exception.WorkbenchNotFoundException
-import org.projectcontinuum.core.cluster.manager.model.*
+import org.projectcontinuum.core.cluster.manager.model.ResourceSpec
+import org.projectcontinuum.core.cluster.manager.model.WorkbenchCreateRequest
+import org.projectcontinuum.core.cluster.manager.model.WorkbenchLivenessResponse
+import org.projectcontinuum.core.cluster.manager.model.WorkbenchResponse
+import org.projectcontinuum.core.cluster.manager.model.WorkbenchStatus
+import org.projectcontinuum.core.cluster.manager.model.WorkbenchUpdateRequest
 import org.projectcontinuum.core.cluster.manager.repository.WorkbenchInstanceRepository
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Service
@@ -26,7 +31,7 @@ class WorkbenchService(
   private val freemarkerConfig: Configuration,
   private val transactionTemplate: TransactionTemplate,
   private val workbenchProperties: WorkbenchProperties,
-  private val overlayService: OverlayService
+  private val overlayService: OverlayService,
 ) {
 
   private val logger = LoggerFactory.getLogger(WorkbenchService::class.java)
@@ -43,7 +48,13 @@ class WorkbenchService(
    * Audit operation types for workbench lifecycle events
    */
   private enum class AuditOperation {
-    CREATE, DELETE, SUSPEND, RESUME, UPDATE, GET_STATUS, LIST
+    CREATE,
+    DELETE,
+    SUSPEND,
+    RESUME,
+    UPDATE,
+    GET_STATUS,
+    LIST,
   }
 
   /**
@@ -56,7 +67,7 @@ class WorkbenchService(
     instanceId: UUID? = null,
     instanceName: String? = null,
     status: String = "SUCCESS",
-    details: Map<String, Any?> = emptyMap()
+    details: Map<String, Any?> = emptyMap(),
   ) {
     val detailsJson = if (details.isNotEmpty()) objectMapper.writeValueAsString(details) else "{}"
     logger.info(
@@ -66,7 +77,7 @@ class WorkbenchService(
       instanceId?.toString() ?: "N/A",
       instanceName ?: "N/A",
       status,
-      detailsJson
+      detailsJson,
     )
   }
 
@@ -81,7 +92,7 @@ class WorkbenchService(
         userId = userId,
         instanceName = request.instanceName,
         status = "FAILED",
-        details = mapOf("reason" to "Invalid request: ${ex.message}")
+        details = mapOf("reason" to "Invalid request: ${ex.message}"),
       )
       throw ex
     }
@@ -94,7 +105,7 @@ class WorkbenchService(
         userId = userId,
         instanceName = request.instanceName,
         status = "FAILED",
-        details = mapOf("reason" to "Workbench already exists")
+        details = mapOf("reason" to "Workbench already exists"),
       )
       throw WorkbenchAlreadyExistsException("Workbench '${request.instanceName}' already exists for user '$userId'")
     }
@@ -118,7 +129,7 @@ class WorkbenchService(
       storageClassName = request.resolvedResources().storageClassName,
       overlayVariant = request.variant,
       createdAt = now,
-      updatedAt = now
+      updatedAt = now,
     )
 
     val templateModel = buildTemplateModel(entity)
@@ -128,16 +139,16 @@ class WorkbenchService(
     try {
       // First, create all K8s resources
       renderAndApply("pvc.ftl", templateModel, ResourceType.PVC, namespace, variant)
-      k8sResourceIds.add("persistentvolumeclaim/wb-${instanceId}-pvc")
+      k8sResourceIds.add("persistentvolumeclaim/wb-$instanceId-pvc")
 
       renderAndApply("deployment.ftl", templateModel, ResourceType.DEPLOYMENT, namespace, variant)
-      k8sResourceIds.add("deployment/wb-${instanceId}-deployment")
+      k8sResourceIds.add("deployment/wb-$instanceId-deployment")
 
       renderAndApply("service.ftl", templateModel, ResourceType.SERVICE, namespace, variant)
-      k8sResourceIds.add("service/wb-${instanceId}-svc")
+      k8sResourceIds.add("service/wb-$instanceId-svc")
 
       val ingressYaml = renderAndApply("ingress.ftl", templateModel, ResourceType.INGRESS, namespace, variant)
-      k8sResourceIds.add("ingress/wb-${instanceId}-ingress")
+      k8sResourceIds.add("ingress/wb-$instanceId-ingress")
       val ingressUrl = extractIngressHost(ingressYaml)?.let { "https://$it" }
 
       // Only save to DB after all K8s resources are successfully created
@@ -146,7 +157,7 @@ class WorkbenchService(
           status = WorkbenchStatus.RUNNING.name,
           ingressUrl = ingressUrl,
           k8sResources = objectMapper.writeValueAsString(k8sResourceIds),
-          updatedAt = Instant.now()
+          updatedAt = Instant.now(),
         )
         repository.save(entityToSave)
       }!!
@@ -163,8 +174,8 @@ class WorkbenchService(
           "cpuRequest" to request.resolvedResources().cpuRequest,
           "memoryRequest" to request.resolvedResources().memoryRequest,
           "storageSize" to request.resolvedResources().storageSize,
-          "overlayVariant" to variant
-        )
+          "overlayVariant" to variant,
+        ),
       )
 
       return toResponse(savedEntity)
@@ -176,7 +187,7 @@ class WorkbenchService(
         instanceId = instanceId,
         instanceName = request.instanceName,
         status = "FAILED",
-        details = mapOf("reason" to (ex.message ?: "Unknown error"))
+        details = mapOf("reason" to (ex.message ?: "Unknown error")),
       )
       // Rollback K8s resources that were created
       rollbackK8sResources(k8sResourceIds, namespace)
@@ -192,7 +203,7 @@ class WorkbenchService(
           userId = userId,
           instanceName = instanceName,
           status = "FAILED",
-          details = mapOf("reason" to "Workbench not found")
+          details = mapOf("reason" to "Workbench not found"),
         )
         throw WorkbenchNotFoundException("Workbench '$instanceName' not found for user '$userId'")
       }
@@ -205,7 +216,7 @@ class WorkbenchService(
       instanceId = entity.instanceId,
       instanceName = instanceName,
       status = "SUCCESS",
-      details = mapOf("workbenchStatus" to refreshedEntity.status)
+      details = mapOf("workbenchStatus" to refreshedEntity.status),
     )
 
     return toResponse(refreshedEntity)
@@ -248,7 +259,7 @@ class WorkbenchService(
           userId = userId,
           instanceName = instanceName,
           status = "FAILED",
-          details = mapOf("reason" to "Workbench not found")
+          details = mapOf("reason" to "Workbench not found"),
         )
         throw WorkbenchNotFoundException("Workbench '$instanceName' not found for user '$userId'")
       }
@@ -264,7 +275,7 @@ class WorkbenchService(
         instanceId = entity.instanceId,
         instanceName = instanceName,
         status = "FAILED",
-        details = mapOf("reason" to "Failed to delete K8s resources: ${ex.message}")
+        details = mapOf("reason" to "Failed to delete K8s resources: ${ex.message}"),
       )
       throw ex
     }
@@ -273,7 +284,7 @@ class WorkbenchService(
     transactionTemplate.execute {
       val deletedEntity = entity.copy(
         status = WorkbenchStatus.DELETED.name,
-        updatedAt = Instant.now()
+        updatedAt = Instant.now(),
       )
       repository.save(deletedEntity)
     }
@@ -284,7 +295,7 @@ class WorkbenchService(
       instanceId = entity.instanceId,
       instanceName = instanceName,
       status = "SUCCESS",
-      details = mapOf("previousStatus" to entity.status)
+      details = mapOf("previousStatus" to entity.status),
     )
   }
 
@@ -296,7 +307,7 @@ class WorkbenchService(
       operation = AuditOperation.LIST,
       userId = userId,
       status = "SUCCESS",
-      details = mapOf("count" to entities.size)
+      details = mapOf("count" to entities.size),
     )
 
     return entities.map { toResponse(it) }
@@ -312,7 +323,7 @@ class WorkbenchService(
           userId = userId,
           instanceName = instanceName,
           status = "FAILED",
-          details = mapOf("reason" to "Workbench not found")
+          details = mapOf("reason" to "Workbench not found"),
         )
         throw WorkbenchNotFoundException("Workbench '$instanceName' not found for user '$userId'")
       }
@@ -324,7 +335,7 @@ class WorkbenchService(
         instanceId = entity.instanceId,
         instanceName = instanceName,
         status = "FAILED",
-        details = mapOf("reason" to "Workbench already suspended")
+        details = mapOf("reason" to "Workbench already suspended"),
       )
       throw IllegalArgumentException("Workbench '$instanceName' is already suspended")
     }
@@ -340,7 +351,7 @@ class WorkbenchService(
         instanceId = entity.instanceId,
         instanceName = instanceName,
         status = "FAILED",
-        details = mapOf("reason" to "Failed to suspend K8s resources: ${ex.message}")
+        details = mapOf("reason" to "Failed to suspend K8s resources: ${ex.message}"),
       )
       throw ex
     }
@@ -349,7 +360,7 @@ class WorkbenchService(
     val suspendedEntity = transactionTemplate.execute {
       val entityToSave = entity.copy(
         status = WorkbenchStatus.SUSPENDED.name,
-        updatedAt = Instant.now()
+        updatedAt = Instant.now(),
       )
       repository.save(entityToSave)
     }!!
@@ -360,7 +371,7 @@ class WorkbenchService(
       instanceId = entity.instanceId,
       instanceName = instanceName,
       status = "SUCCESS",
-      details = mapOf("previousStatus" to entity.status)
+      details = mapOf("previousStatus" to entity.status),
     )
 
     return toResponse(suspendedEntity)
@@ -376,7 +387,7 @@ class WorkbenchService(
           userId = userId,
           instanceName = instanceName,
           status = "FAILED",
-          details = mapOf("reason" to "Workbench not found")
+          details = mapOf("reason" to "Workbench not found"),
         )
         throw WorkbenchNotFoundException("Workbench '$instanceName' not found for user '$userId'")
       }
@@ -388,7 +399,7 @@ class WorkbenchService(
         instanceId = entity.instanceId,
         instanceName = instanceName,
         status = "FAILED",
-        details = mapOf("reason" to "Workbench is not suspended", "currentStatus" to entity.status)
+        details = mapOf("reason" to "Workbench is not suspended", "currentStatus" to entity.status),
       )
       throw IllegalArgumentException("Workbench '$instanceName' is not suspended")
     }
@@ -411,7 +422,7 @@ class WorkbenchService(
         instanceId = entity.instanceId,
         instanceName = instanceName,
         status = "FAILED",
-        details = mapOf("reason" to "Failed to resume K8s resources: ${ex.message}")
+        details = mapOf("reason" to "Failed to resume K8s resources: ${ex.message}"),
       )
       // Rollback any partially created resources
       try {
@@ -427,7 +438,7 @@ class WorkbenchService(
       val entityToSave = entity.copy(
         status = WorkbenchStatus.RUNNING.name,
         ingressUrl = ingressUrl,
-        updatedAt = Instant.now()
+        updatedAt = Instant.now(),
       )
       repository.save(entityToSave)
     }!!
@@ -438,7 +449,7 @@ class WorkbenchService(
       instanceId = entity.instanceId,
       instanceName = instanceName,
       status = "SUCCESS",
-      details = mapOf("previousStatus" to entity.status)
+      details = mapOf("previousStatus" to entity.status),
     )
 
     return toResponse(resumedEntity)
@@ -454,7 +465,7 @@ class WorkbenchService(
           userId = userId,
           instanceName = instanceName,
           status = "FAILED",
-          details = mapOf("reason" to "Workbench not found")
+          details = mapOf("reason" to "Workbench not found"),
         )
         throw WorkbenchNotFoundException("Workbench '$instanceName' not found for user '$userId'")
       }
@@ -468,7 +479,7 @@ class WorkbenchService(
         instanceId = entity.instanceId,
         instanceName = instanceName,
         status = "FAILED",
-        details = mapOf("reason" to "Invalid request: ${ex.message}")
+        details = mapOf("reason" to "Invalid request: ${ex.message}"),
       )
       throw ex
     }
@@ -481,7 +492,7 @@ class WorkbenchService(
       memoryLimit = request.resources?.memoryLimit ?: entity.memoryLimit,
       storageSize = request.resources?.storageSize ?: entity.storageSize,
       storageClassName = request.resources?.storageClassName ?: entity.storageClassName,
-      updatedAt = Instant.now()
+      updatedAt = Instant.now(),
     )
 
     try {
@@ -493,7 +504,7 @@ class WorkbenchService(
         instanceId = entity.instanceId,
         instanceName = instanceName,
         status = "FAILED",
-        details = mapOf("reason" to "Invalid request: ${ex.message}")
+        details = mapOf("reason" to "Invalid request: ${ex.message}"),
       )
       throw ex
     }
@@ -520,7 +531,7 @@ class WorkbenchService(
         instanceId = entity.instanceId,
         instanceName = instanceName,
         status = "SUCCESS",
-        details = mapOf("appliedOnResume" to true) + (if (changes.isNotEmpty()) mapOf("changes" to changes) else emptyMap())
+        details = mapOf("appliedOnResume" to true) + (if (changes.isNotEmpty()) mapOf("changes" to changes) else emptyMap()),
       )
       return toResponse(savedSuspendedEntity)
     }
@@ -543,7 +554,7 @@ class WorkbenchService(
         instanceId = entity.instanceId,
         instanceName = instanceName,
         status = "FAILED",
-        details = mapOf("reason" to "Failed to update K8s resources: ${ex.message}")
+        details = mapOf("reason" to "Failed to update K8s resources: ${ex.message}"),
       )
       // Rollback by reapplying old configuration
       try {
@@ -569,7 +580,7 @@ class WorkbenchService(
       instanceId = entity.instanceId,
       instanceName = instanceName,
       status = "SUCCESS",
-      details = if (changes.isNotEmpty()) mapOf("changes" to changes) else emptyMap()
+      details = if (changes.isNotEmpty()) mapOf("changes" to changes) else emptyMap(),
     )
 
     return toResponse(savedEntity)
@@ -592,17 +603,15 @@ class WorkbenchService(
    * Shared by refreshStatusFromK8s() and getWorkbenchLiveness() to avoid duplicating
    * the Fabric8 lookup.
    */
-  private fun isDeploymentReady(instanceId: String, namespace: String): Boolean {
-    return try {
-      val deployment = kubernetesClient.apps().deployments()
-        .inNamespace(namespace)
-        .withName("wb-${instanceId}-deployment")
-        .get()
-      (deployment?.status?.readyReplicas ?: 0) > 0
-    } catch (ex: Exception) {
-      logger.warn("Could not query deployment readiness for workbench $instanceId", ex)
-      false
-    }
+  private fun isDeploymentReady(instanceId: String, namespace: String): Boolean = try {
+    val deployment = kubernetesClient.apps().deployments()
+      .inNamespace(namespace)
+      .withName("wb-$instanceId-deployment")
+      .get()
+    (deployment?.status?.readyReplicas ?: 0) > 0
+  } catch (ex: Exception) {
+    logger.warn("Could not query deployment readiness for workbench $instanceId", ex)
+    false
   }
 
   private fun refreshStatusFromK8s(entity: WorkbenchInstanceEntity): WorkbenchInstanceEntity {
@@ -646,10 +655,13 @@ class WorkbenchService(
         when (kind) {
           "persistentvolumeclaim" -> kubernetesClient.persistentVolumeClaims()
             .inNamespace(namespace).withName(name).delete()
+
           "deployment" -> kubernetesClient.apps().deployments()
             .inNamespace(namespace).withName(name).delete()
+
           "service" -> kubernetesClient.services()
             .inNamespace(namespace).withName(name).delete()
+
           "ingress" -> kubernetesClient.network().v1().ingresses()
             .inNamespace(namespace).withName(name).delete()
         }
@@ -664,7 +676,7 @@ class WorkbenchService(
     val labels = mapOf(
       "instance-id" to instanceId,
       "app" to "continuum-workbench",
-      "managed-by" to "continuum-cluster-manager"
+      "managed-by" to "continuum-cluster-manager",
     )
 
     kubernetesClient.apps().deployments()
@@ -681,7 +693,7 @@ class WorkbenchService(
     val labels = mapOf(
       "instance-id" to instanceId,
       "app" to "continuum-workbench",
-      "managed-by" to "continuum-cluster-manager"
+      "managed-by" to "continuum-cluster-manager",
     )
 
     kubernetesClient.apps().deployments()
@@ -720,13 +732,15 @@ class WorkbenchService(
     resources: List<HasMetadata>,
     resourceType: ResourceType,
     instanceId: String,
-    namespace: String
+    namespace: String,
   ) {
     val expectedName = resourceType.expectedName(instanceId)
     fun reject(reason: String): Nothing {
       logger.error(
         "Refusing to apply rendered {} manifest for workbench {}: {}",
-        resourceType.name, instanceId, reason
+        resourceType.name,
+        instanceId,
+        reason,
       )
       throw IllegalStateException("Rendered ${resourceType.kind} manifest for workbench $instanceId failed verification: $reason")
     }
@@ -764,7 +778,7 @@ class WorkbenchService(
     model: Map<String, Any?>,
     resourceType: ResourceType,
     namespace: String,
-    variant: String? = null
+    variant: String? = null,
   ): String {
     val yaml = renderTemplate(templateName, model)
     val mergedYaml = overlayService.applyOverlay(yaml, resourceType, model, variant)
@@ -788,7 +802,7 @@ class WorkbenchService(
       memoryRequest = resources.memoryRequest,
       memoryLimit = resources.memoryLimit,
       storageSize = resources.storageSize,
-      storageClassName = resources.storageClassName
+      storageClassName = resources.storageClassName,
     )
     overlayService.requireKnownVariant(request.variant)
   }
@@ -809,7 +823,7 @@ class WorkbenchService(
       memoryRequest = entity.memoryRequest,
       memoryLimit = entity.memoryLimit,
       storageSize = entity.storageSize,
-      storageClassName = entity.storageClassName
+      storageClassName = entity.storageClassName,
     )
   }
 
@@ -826,7 +840,7 @@ class WorkbenchService(
       "memoryRequest" to entity.memoryRequest,
       "memoryLimit" to entity.memoryLimit,
       "storageSize" to entity.storageSize,
-      "storageClassName" to (entity.storageClassName ?: "")
+      "storageClassName" to (entity.storageClassName ?: ""),
     )
   }
 
@@ -834,36 +848,32 @@ class WorkbenchService(
    * Extracts the first Ingress host from a rendered Ingress YAML.
    * Returns null when the Ingress has no rules (base template with `spec: {}`).
    */
-  private fun extractIngressHost(yaml: String): String? {
-    return try {
-      val tree = com.fasterxml.jackson.databind.ObjectMapper(YAMLFactory()).readTree(yaml)
-      tree.at("/spec/rules/0/host").asText().takeIf { it.isNotBlank() }
-    } catch (_: Exception) {
-      null
-    }
+  private fun extractIngressHost(yaml: String): String? = try {
+    val tree = com.fasterxml.jackson.databind.ObjectMapper(YAMLFactory()).readTree(yaml)
+    tree.at("/spec/rules/0/host").asText().takeIf { it.isNotBlank() }
+  } catch (_: Exception) {
+    null
   }
 
-  private fun toResponse(entity: WorkbenchInstanceEntity): WorkbenchResponse {
-    return WorkbenchResponse(
-      instanceId = entity.instanceId,
-      instanceName = entity.instanceName,
-      namespace = entity.namespace,
-      userId = entity.userId,
-      status = entity.status,
-      image = entity.image,
-      resources = ResourceSpec(
-        cpuRequest = entity.cpuRequest,
-        cpuLimit = entity.cpuLimit,
-        memoryRequest = entity.memoryRequest,
-        memoryLimit = entity.memoryLimit,
-        storageSize = entity.storageSize,
-        storageClassName = entity.storageClassName
-      ),
-      overlayVariant = entity.overlayVariant,
-      serviceEndpoint = "wb-${entity.instanceId}-svc.${entity.namespace}.svc.cluster.local:8080",
-      ingressUrl = entity.ingressUrl,
-      createdAt = entity.createdAt,
-      updatedAt = entity.updatedAt
-    )
-  }
+  private fun toResponse(entity: WorkbenchInstanceEntity): WorkbenchResponse = WorkbenchResponse(
+    instanceId = entity.instanceId,
+    instanceName = entity.instanceName,
+    namespace = entity.namespace,
+    userId = entity.userId,
+    status = entity.status,
+    image = entity.image,
+    resources = ResourceSpec(
+      cpuRequest = entity.cpuRequest,
+      cpuLimit = entity.cpuLimit,
+      memoryRequest = entity.memoryRequest,
+      memoryLimit = entity.memoryLimit,
+      storageSize = entity.storageSize,
+      storageClassName = entity.storageClassName,
+    ),
+    overlayVariant = entity.overlayVariant,
+    serviceEndpoint = "wb-${entity.instanceId}-svc.${entity.namespace}.svc.cluster.local:8080",
+    ingressUrl = entity.ingressUrl,
+    createdAt = entity.createdAt,
+    updatedAt = entity.updatedAt,
+  )
 }

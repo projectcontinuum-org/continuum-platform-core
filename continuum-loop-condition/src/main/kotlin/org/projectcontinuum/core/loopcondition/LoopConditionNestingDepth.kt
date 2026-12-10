@@ -54,8 +54,7 @@ internal object LoopConditionNestingDepth {
       position += 1
     }
 
-    private fun isCommentStart(): Boolean =
-      codePoints[position] == '/'.code && position + 1 < codePoints.size && codePoints[position + 1] == '/'.code
+    private fun isCommentStart(): Boolean = codePoints[position] == '/'.code && position + 1 < codePoints.size && codePoints[position + 1] == '/'.code
 
     private fun skipToLineEnd() {
       while (position < codePoints.size && codePoints[position] != '\n'.code) position += 1
@@ -102,9 +101,7 @@ internal object LoopConditionNestingDepth {
     private fun isQuote(codePoint: Int) = codePoint == '"'.code || codePoint == '\''.code
     private fun isOpening(codePoint: Int) = codePoint == '('.code || codePoint == '['.code || codePoint == '{'.code
     private fun isClosing(codePoint: Int) = codePoint == ')'.code || codePoint == ']'.code || codePoint == '}'.code
-    private fun isStringPrefix(codePoint: Int) =
-      codePoint == 'r'.code || codePoint == 'R'.code || codePoint == 'b'.code || codePoint == 'B'.code
-    private fun isIdentifierPart(codePoint: Int) =
-      codePoint == '_'.code || (codePoint < 128 && Character.isLetterOrDigit(codePoint))
+    private fun isStringPrefix(codePoint: Int) = codePoint == 'r'.code || codePoint == 'R'.code || codePoint == 'b'.code || codePoint == 'B'.code
+    private fun isIdentifierPart(codePoint: Int) = codePoint == '_'.code || (codePoint < 128 && Character.isLetterOrDigit(codePoint))
   }
 }

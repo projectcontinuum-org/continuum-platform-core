@@ -7,7 +7,11 @@ import io.temporal.common.converter.DefaultDataConverter
 import io.temporal.common.converter.JacksonJsonPayloadConverter
 import io.temporal.spring.boot.TemporalOptionsCustomizer
 import org.projectcontinuum.core.commons.context.ContinuumContextPropagator
-import org.springframework.context.annotation.*
+import org.springframework.context.annotation.Bean
+import org.springframework.context.annotation.ComponentScan
+import org.springframework.context.annotation.Configuration
+import org.springframework.context.annotation.Primary
+import org.springframework.context.annotation.PropertySource
 
 /**
  * Spring Boot auto-configuration class for the Continuum Worker starter.
@@ -56,7 +60,7 @@ class AutoConfigure {
    * @see registerKotlinMapper
    */
   @Bean
-  @Primary  // this overrides Temporal's default
+  @Primary // this overrides Temporal's default
   fun dataConverter(): DataConverter {
     val mapper = JacksonJsonPayloadConverter.newDefaultObjectMapper()
 
@@ -80,10 +84,8 @@ class AutoConfigure {
    * which is required for per-user credential resolution.
    */
   @Bean
-  fun workflowClientOptionsCustomizer(): TemporalOptionsCustomizer<WorkflowClientOptions.Builder> {
-    return TemporalOptionsCustomizer { builder ->
-      builder.setContextPropagators(listOf(ContinuumContextPropagator()))
-      builder
-    }
+  fun workflowClientOptionsCustomizer(): TemporalOptionsCustomizer<WorkflowClientOptions.Builder> = TemporalOptionsCustomizer { builder ->
+    builder.setContextPropagators(listOf(ContinuumContextPropagator()))
+    builder
   }
 }

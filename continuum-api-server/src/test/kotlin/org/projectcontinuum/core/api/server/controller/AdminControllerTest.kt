@@ -38,11 +38,11 @@ class AdminControllerTest {
         scheduleId = UUID.fromString("00000000-0000-0000-0000-000000000001"),
         name = "Nightly",
         ownedBy = "alice",
-        problems = listOf(ScheduleValidationResult.Problem("n1", "org.test.Typed", "INVALID_PROPERTIES", "/width: string found, integer expected"))
-      )
+        problems = listOf(ScheduleValidationResult.Problem("n1", "org.test.Typed", "INVALID_PROPERTIES", "/width: string found, integer expected")),
+      ),
     ),
     unregisteredOnly = emptyList(),
-    failedToCheck = emptyList()
+    failedToCheck = emptyList(),
   )
 
   @Test
@@ -136,7 +136,7 @@ class AdminControllerTest {
         get(endpoint) to get(unknownPath),
         put(endpoint) to put(unknownPath),
         post(endpoint).accept(MediaType.TEXT_PLAIN) to post(unknownPath).accept(MediaType.TEXT_PLAIN),
-        post(endpoint).contentType(MediaType.TEXT_PLAIN).content("x") to post(unknownPath).contentType(MediaType.TEXT_PLAIN).content("x")
+        post(endpoint).contentType(MediaType.TEXT_PLAIN).content("x") to post(unknownPath).contentType(MediaType.TEXT_PLAIN).content("x"),
       )
 
       for ((adminRequest, unknownRequest) in probes) {
@@ -148,7 +148,7 @@ class AdminControllerTest {
         assertEquals(unknownResponse.contentType, adminResponse.contentType)
         assertEquals(
           unknownResponse.contentAsString.replace(unknownPath, "<path>").replace(unknownPath.removePrefix("/"), "<path>"),
-          adminResponse.contentAsString.replace(endpoint, "<path>").replace(endpoint.removePrefix("/"), "<path>")
+          adminResponse.contentAsString.replace(endpoint, "<path>").replace(endpoint.removePrefix("/"), "<path>"),
         )
       }
       verifyNoInteractions(scheduleValidationService)

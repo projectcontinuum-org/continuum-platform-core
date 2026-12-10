@@ -20,11 +20,11 @@ import java.util.UUID
 @Service
 class ScheduleValidationService(
   private val workflowScheduleRepository: WorkflowScheduleRepository,
-  private val workflowPropertiesValidator: WorkflowPropertiesValidator
+  private val workflowPropertiesValidator: WorkflowPropertiesValidator,
 ) {
 
   companion object {
-    private val LOGGER = LoggerFactory.getLogger(ScheduleValidationService::class.java)
+    private val logger = LoggerFactory.getLogger(ScheduleValidationService::class.java)
     const val PAGE_SIZE = 200
   }
 
@@ -41,7 +41,7 @@ class ScheduleValidationService(
         val problems = try {
           workflowPropertiesValidator.findProblems(schedule.workflow)
         } catch (e: Exception) {
-          LOGGER.warn("Could not validate schedule {}: {}", schedule.scheduleId, e.message)
+          logger.warn("Could not validate schedule {}: {}", schedule.scheduleId, e.message)
           failedToCheck += schedule.scheduleId
           continue
         }
@@ -50,7 +50,7 @@ class ScheduleValidationService(
           scheduleId = schedule.scheduleId,
           name = schedule.name,
           ownedBy = schedule.ownedBy,
-          problems = problems.map { ScheduleValidationResult.Problem(it.nodeId, it.nodeModel, it.kind.name, it.detail) }
+          problems = problems.map { ScheduleValidationResult.Problem(it.nodeId, it.nodeModel, it.kind.name, it.detail) },
         )
         if (problems.all { it.kind == WorkflowPropertiesValidator.NodeProblem.Kind.UNREGISTERED_NODE }) {
           unregisteredOnly += result
@@ -62,9 +62,12 @@ class ScheduleValidationService(
       page = workflowScheduleRepository.findAll(page.nextPageable())
     }
 
-    LOGGER.info(
+    logger.info(
       "Schedule validation: {} checked, {} invalid, {} with only unregistered nodes, {} not checked",
-      checked, invalid.size, unregisteredOnly.size, failedToCheck.size
+      checked,
+      invalid.size,
+      unregisteredOnly.size,
+      failedToCheck.size,
     )
     return ScheduleValidationReport(checked, invalid, unregisteredOnly, failedToCheck)
   }

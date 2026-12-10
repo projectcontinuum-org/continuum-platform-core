@@ -18,11 +18,13 @@ interface NodeTreeEntryRepository : CrudRepository<NodeTreeEntryEntity, Long> {
    *
    * @return the category's id, or null when it does not exist yet.
    */
-  @Query("""
+  @Query(
+    """
     SELECT id FROM node_tree_entries
     WHERE type = 'CATEGORY' AND name = :name
       AND ((:parentId IS NULL AND parent_id IS NULL) OR parent_id = :parentId)
-  """)
+  """,
+  )
   fun findCategoryIdByParentAndName(parentId: Long?, name: String): Long?
 
   /**
@@ -30,19 +32,23 @@ interface NodeTreeEntryRepository : CrudRepository<NodeTreeEntryEntity, Long> {
    *
    * @return the new id, or null when the category already existed (the conflict does nothing and returns no row).
    */
-  @Query("""
+  @Query(
+    """
     INSERT INTO node_tree_entries (parent_id, type, name)
     VALUES (:parentId, 'CATEGORY', :name)
     ON CONFLICT (COALESCE(parent_id, -1), name) WHERE type = 'CATEGORY' DO NOTHING
     RETURNING id
-  """)
+  """,
+  )
   fun insertCategoryIfAbsent(parentId: Long?, name: String): Long?
 
   /** All current placements (rows) of a node, used to find placements that are no longer wanted. */
-  @Query("""
+  @Query(
+    """
     SELECT id, parent_id, name, type FROM node_tree_entries
     WHERE type = 'CONTINUUM_NODE' AND node_id = :nodeId
-  """)
+  """,
+  )
   fun findPlacementsByNodeId(nodeId: String): List<NodeTreeEntryEntity>
 
   /**
@@ -53,7 +59,8 @@ interface NodeTreeEntryRepository : CrudRepository<NodeTreeEntryEntity, Long> {
    * worker share the row (the conflict key is node id + parent), so the row's expiry is that of the latest message.
    */
   @Modifying
-  @Query("""
+  @Query(
+    """
     INSERT INTO node_tree_entries (
       parent_id, type, name, node_id, task_queue, worker_id, feature_id,
       node_manifest, documentation_markdown, extensions, registered_at, last_seen_at, expires_at
@@ -74,7 +81,8 @@ interface NodeTreeEntryRepository : CrudRepository<NodeTreeEntryEntity, Long> {
       extensions = CAST(:extensions AS JSONB),
       last_seen_at = :lastSeenAt,
       expires_at = :expiresAt
-  """)
+  """,
+  )
   fun upsertNodeEntry(
     parentId: Long?,
     name: String,
@@ -87,7 +95,7 @@ interface NodeTreeEntryRepository : CrudRepository<NodeTreeEntryEntity, Long> {
     extensions: String,
     registeredAt: Instant,
     lastSeenAt: Instant,
-    expiresAt: Instant?
+    expiresAt: Instant?,
   )
 
   /**
@@ -97,29 +105,37 @@ interface NodeTreeEntryRepository : CrudRepository<NodeTreeEntryEntity, Long> {
    * @param includeNullParent also remove the root-level placement.
    */
   @Modifying
-  @Query("""
+  @Query(
+    """
     DELETE FROM node_tree_entries
     WHERE type = 'CONTINUUM_NODE' AND node_id = :nodeId
       AND ((:includeNullParent = TRUE AND parent_id IS NULL) OR parent_id = ANY(:nonNullStaleParentIds))
-  """)
+  """,
+  )
   fun deleteStalePlacements(nodeId: String, nonNullStaleParentIds: LongArray, includeNullParent: Boolean)
 
   /** How many rows (categories or nodes) sit directly under a category; zero means it is empty. */
-  @Query("""
+  @Query(
+    """
     SELECT COUNT(*) FROM node_tree_entries WHERE parent_id = :categoryId
-  """)
+  """,
+  )
   fun countChildren(categoryId: Long): Long
 
   /** The parent of a row, or null for a root-level row. */
-  @Query("""
+  @Query(
+    """
     SELECT parent_id FROM node_tree_entries WHERE id = :categoryId
-  """)
+  """,
+  )
   fun findParentId(categoryId: Long): Long?
 
   /** Removes an (empty) category row; node rows are never removed by this. */
   @Modifying
-  @Query("""
+  @Query(
+    """
     DELETE FROM node_tree_entries WHERE id = :categoryId AND type = 'CATEGORY'
-  """)
+  """,
+  )
   fun deleteCategoryById(categoryId: Long)
 }

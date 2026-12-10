@@ -24,10 +24,9 @@ object LoopCarriedVariables {
     loopId: String,
     loopTopology: LoopTopology,
     previouslyCarried: Map<String, Any>,
-    nodeToOutputsMap: Map<String, Map<String, PortData>>
-  ): Map<String, Any> =
-    loopTopology.topologicalOrder(loopId = loopId)
-      .mapNotNull { memberId -> nodeToOutputsMap[memberId] }
-      .fold(initial = previouslyCarried) { carried, memberOutputs -> carried + FlowVariables.extract(memberOutputs) }
-      .minus(FlowVariables.ITERATION)
+    nodeToOutputsMap: Map<String, Map<String, PortData>>,
+  ): Map<String, Any> = loopTopology.topologicalOrder(loopId = loopId)
+    .mapNotNull { memberId -> nodeToOutputsMap[memberId] }
+    .fold(initial = previouslyCarried) { carried, memberOutputs -> carried + FlowVariables.extract(memberOutputs) }
+    .minus(FlowVariables.ITERATION)
 }

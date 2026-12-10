@@ -16,7 +16,7 @@ import org.springframework.stereotype.Service
 @Service
 class NodeOutputService(
   private val nodeOutputRepository: NodeOutputRepository,
-  private val workflowRunRepository: WorkflowRunRepository
+  private val workflowRunRepository: WorkflowRunRepository,
 ) {
 
   /**
@@ -46,7 +46,7 @@ class NodeOutputService(
     nodeId: String,
     outputId: String,
     page: Int,
-    pageSize: Int
+    pageSize: Int,
   ): Page<List<CellDto>> {
     // Ownership first: unknown and other tenants' runs give the same 404
     val run = workflowRunRepository.findByWorkflowIdAndOwnedBy(workflowId = workflowId, ownedBy = ownedBy)
@@ -65,7 +65,7 @@ class NodeOutputService(
       outputId = outputId,
       fileExtension = nodeOutputRepository.dataFileExtension,
       nodeToOutputMap = run.data.nodeToOutputMap,
-      allowCrossRunReference = run.workflowType == WorkflowService.PARTIAL_WORKFLOW_TYPE
+      allowCrossRunReference = run.workflowType == WorkflowService.PARTIAL_WORKFLOW_TYPE,
     ) ?: throw ResourceNotFoundException(message = "Node output not found")
 
     val producingRun = if (location.producerWorkflowId == workflowId) {
@@ -73,7 +73,7 @@ class NodeOutputService(
     } else {
       workflowRunRepository.findByWorkflowIdAndOwnedBy(
         workflowId = location.producerWorkflowId,
-        ownedBy = ownedBy
+        ownedBy = ownedBy,
       ) ?: throw ResourceNotFoundException(message = "Node output not found")
     }
 
@@ -86,7 +86,7 @@ class NodeOutputService(
       page = page,
       pageSize = pageSize,
       cacheable = producingRun.status in WorkflowRunStatuses.TERMINAL,
-      executionFolder = location.executionFolder
+      executionFolder = location.executionFolder,
     )
   }
 }

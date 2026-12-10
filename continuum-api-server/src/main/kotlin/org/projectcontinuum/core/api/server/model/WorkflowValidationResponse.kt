@@ -18,5 +18,5 @@ data class WorkflowValidationResponse(
   @field:Schema(description = "Problems that would reject a start.")
   val errors: List<WorkflowIssue>,
   @field:Schema(description = "Findings that would not block a start.")
-  val warnings: List<WorkflowIssue>
+  val warnings: List<WorkflowIssue>,
 )

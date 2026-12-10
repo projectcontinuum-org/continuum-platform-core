@@ -49,35 +49,38 @@ class NodeOutputServiceTest {
   }
 
   private fun emptyPage() = Page<List<CellDto>>(
-    data = emptyList(), currentPage = 0, currentPageSize = 10,
-    totalPages = 0, totalElements = 0, hasNext = false, hasPrevious = false
+    data = emptyList(),
+    currentPage = 0,
+    currentPageSize = 10,
+    totalPages = 0,
+    totalElements = 0,
+    hasNext = false,
+    hasPrevious = false,
   )
 
-  /** The reference a current worker stores for `node-1` / `output` of the test run. */
-  /** A run row whose record stores [reference] for `node-1` / `output`. */
+  /** A run row whose record stores [reference] for `node-1` / `output` of the test run. */
   private fun run(
     workflowId: String = this.workflowId,
     workflowType: String = "IContinuumWorkflow",
     ownedBy: String = "alice",
     status: String = "FINISHED",
-    reference: Any? = "{remote}$workflowId/node-1/$executionFolder/output.output.parquet"
-  ) =
-    WorkflowRunEntity(
-      workflowId = workflowId,
-      workflowType = workflowType,
-      ownedBy = ownedBy,
-      workflowUri = URI.create("file:///workflows/test.cwf"),
-      status = status,
-      data = WorkflowRunData(
-        workflowSnapshot = ContinuumWorkflowModel(version = WORKFLOW_SUPPORTED_VERSION_MAX, name = "test"),
-        nodeToOutputMap = if (reference == null) emptyMap() else mapOf("node-1" to mapOf("output" to mapOf("data" to reference)))
-      )
-    )
+    reference: Any? = "{remote}$workflowId/node-1/$executionFolder/output.output.parquet",
+  ) = WorkflowRunEntity(
+    workflowId = workflowId,
+    workflowType = workflowType,
+    ownedBy = ownedBy,
+    workflowUri = URI.create("file:///workflows/test.cwf"),
+    status = status,
+    data = WorkflowRunData(
+      workflowSnapshot = ContinuumWorkflowModel(version = WORKFLOW_SUPPORTED_VERSION_MAX, name = "test"),
+      nodeToOutputMap = if (reference == null) emptyMap() else mapOf("node-1" to mapOf("output" to mapOf("data" to reference))),
+    ),
+  )
 
   /** Makes [run] the row the owner lookup returns for alice. */
   private fun givenAliceOwns(run: WorkflowRunEntity) {
     whenever(
-      methodCall = workflowRunRepository.findByWorkflowIdAndOwnedBy(workflowId = workflowId, ownedBy = "alice")
+      methodCall = workflowRunRepository.findByWorkflowIdAndOwnedBy(workflowId = workflowId, ownedBy = "alice"),
     ).thenReturn(run)
   }
 
@@ -85,17 +88,27 @@ class NodeOutputServiceTest {
   private fun givenAnyReadSucceeds() {
     whenever(
       methodCall = nodeOutputRepository.getOutput(
-        workflowId = any(), nodeId = any(), outputId = any(), page = any(), pageSize = any(), cacheable = any(),
-        executionFolder = any()
-      )
+        workflowId = any(),
+        nodeId = any(),
+        outputId = any(),
+        page = any(),
+        pageSize = any(),
+        cacheable = any(),
+        executionFolder = any(),
+      ),
     ).thenReturn(emptyPage())
   }
 
   /** Verifies that the repository was never asked to read anything. */
   private fun verifyNothingWasRead() {
     verify(mock = nodeOutputRepository, mode = never()).getOutput(
-      workflowId = any(), nodeId = any(), outputId = any(), page = any(), pageSize = any(), cacheable = any(),
-      executionFolder = any()
+      workflowId = any(),
+      nodeId = any(),
+      outputId = any(),
+      page = any(),
+      pageSize = any(),
+      cacheable = any(),
+      executionFolder = any(),
     )
   }
 
@@ -106,7 +119,7 @@ class NodeOutputServiceTest {
     nodeId: String = "node-1",
     outputId: String = "output",
     page: Int = 0,
-    pageSize: Int = 10
+    pageSize: Int = 10,
   ) = service.getOutput(ownedBy = ownedBy, workflowId = workflowId, nodeId = nodeId, outputId = outputId, page = page, pageSize = pageSize)
 
   @Test
@@ -116,9 +129,14 @@ class NodeOutputServiceTest {
     givenAliceOwns(run = run())
     whenever(
       methodCall = nodeOutputRepository.getOutput(
-        workflowId = workflowId, nodeId = "node-1", outputId = "output", page = 0, pageSize = 10, cacheable = true,
-        executionFolder = executionFolder
-      )
+        workflowId = workflowId,
+        nodeId = "node-1",
+        outputId = "output",
+        page = 0,
+        pageSize = 10,
+        cacheable = true,
+        executionFolder = executionFolder,
+      ),
     ).thenReturn(page)
 
     // When she reads it, then she gets the repository's page for that folder
@@ -148,8 +166,13 @@ class NodeOutputServiceTest {
     val order = inOrder(workflowRunRepository, nodeOutputRepository)
     order.verify(workflowRunRepository).findByWorkflowIdAndOwnedBy(workflowId = workflowId, ownedBy = "alice")
     order.verify(nodeOutputRepository).getOutput(
-      workflowId = workflowId, nodeId = "node-1", outputId = "output", page = 0, pageSize = 10, cacheable = true,
-      executionFolder = executionFolder
+      workflowId = workflowId,
+      nodeId = "node-1",
+      outputId = "output",
+      page = 0,
+      pageSize = 10,
+      cacheable = true,
+      executionFolder = executionFolder,
     )
   }
 
@@ -225,7 +248,7 @@ class NodeOutputServiceTest {
     verifyNothingWasRead()
     verify(
       mock = workflowRunRepository,
-      mode = never()
+      mode = never(),
     ).findByWorkflowIdAndOwnedBy(workflowId = "other-run", ownedBy = "alice")
   }
 
@@ -236,14 +259,14 @@ class NodeOutputServiceTest {
       run(
         workflowType = WorkflowService.PARTIAL_WORKFLOW_TYPE,
         status = "RUNNING",
-        reference = "{remote}$producerWorkflowId/node-1/$executionFolder/output.output.parquet"
-      )
+        reference = "{remote}$producerWorkflowId/node-1/$executionFolder/output.output.parquet",
+      ),
     )
     whenever(
       methodCall = workflowRunRepository.findByWorkflowIdAndOwnedBy(
         workflowId = producerWorkflowId,
-        ownedBy = "alice"
-      )
+        ownedBy = "alice",
+      ),
     ).thenReturn(run(workflowId = producerWorkflowId, status = "FINISHED", reference = null))
     givenAnyReadSucceeds()
 
@@ -251,7 +274,7 @@ class NodeOutputServiceTest {
 
     verify(mock = workflowRunRepository).findByWorkflowIdAndOwnedBy(
       workflowId = producerWorkflowId,
-      ownedBy = "alice"
+      ownedBy = "alice",
     )
     verify(mock = nodeOutputRepository).getOutput(
       workflowId = producerWorkflowId,
@@ -260,7 +283,7 @@ class NodeOutputServiceTest {
       page = 0,
       pageSize = 10,
       cacheable = true,
-      executionFolder = executionFolder
+      executionFolder = executionFolder,
     )
   }
 
@@ -271,23 +294,23 @@ class NodeOutputServiceTest {
     whenever(
       methodCall = workflowRunRepository.findByWorkflowIdAndOwnedBy(
         workflowId = any(),
-        ownedBy = any()
-      )
+        ownedBy = any(),
+      ),
     ).thenReturn(null)
     whenever(
       methodCall = workflowRunRepository.findByWorkflowIdAndOwnedBy(
         workflowId = workflowId,
-        ownedBy = "alice"
-      )
+        ownedBy = "alice",
+      ),
     ).thenReturn(
       run(
         workflowType = WorkflowService.PARTIAL_WORKFLOW_TYPE,
-        reference = "{remote}$missingProducerId/node-1/$executionFolder/output.output.parquet"
+        reference = "{remote}$missingProducerId/node-1/$executionFolder/output.output.parquet",
       ),
       run(
         workflowType = WorkflowService.PARTIAL_WORKFLOW_TYPE,
-        reference = "{remote}$foreignProducerId/node-1/$executionFolder/output.output.parquet"
-      )
+        reference = "{remote}$foreignProducerId/node-1/$executionFolder/output.output.parquet",
+      ),
     )
 
     val missing = assertThrows<ResourceNotFoundException> {
@@ -315,8 +338,13 @@ class NodeOutputServiceTest {
     // Then a run that is still going is read fresh, only a final one is served from the cache, and the execution
     // folder from the record is passed on either way
     verify(mock = nodeOutputRepository).getOutput(
-      workflowId = workflowId, nodeId = "node-1", outputId = "output", page = 0, pageSize = 10, cacheable = cacheable,
-      executionFolder = executionFolder
+      workflowId = workflowId,
+      nodeId = "node-1",
+      outputId = "output",
+      page = 0,
+      pageSize = 10,
+      cacheable = cacheable,
+      executionFolder = executionFolder,
     )
   }
 }

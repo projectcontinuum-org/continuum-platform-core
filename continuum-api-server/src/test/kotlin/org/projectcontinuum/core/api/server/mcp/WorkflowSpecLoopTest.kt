@@ -23,14 +23,18 @@ class WorkflowSpecLoopTest {
   private val table = ContinuumWorkflowModel.NodePort(name = "table", contentType = "application/x-parquet")
 
   private val source = ContinuumWorkflowModel.NodeData(
-    description = "Starts a run", title = "Source", nodeModel = SOURCE,
-    outputs = mapOf("out" to table)
+    description = "Starts a run",
+    title = "Source",
+    nodeModel = SOURCE,
+    outputs = mapOf("out" to table),
   )
 
   private val step = ContinuumWorkflowModel.NodeData(
-    description = "One step", title = "Step", nodeModel = STEP,
+    description = "One step",
+    title = "Step",
+    nodeModel = STEP,
     inputs = mapOf("in" to table),
-    outputs = mapOf("out" to table)
+    outputs = mapOf("out" to table),
   )
 
   private val service: NodeExplorerService = mock<NodeExplorerService>().also { mockService ->
@@ -47,8 +51,7 @@ class WorkflowSpecLoopTest {
     const val STEP = "org.test.Step"
   }
 
-  private fun node(key: String, nodeId: String, parent: String? = null, properties: Map<String, Any?>? = null) =
-    McpWorkflowSpecNode(key = key, nodeId = nodeId, properties = properties, parent = parent)
+  private fun node(key: String, nodeId: String, parent: String? = null, properties: Map<String, Any?>? = null) = McpWorkflowSpecNode(key = key, nodeId = nodeId, properties = properties, parent = parent)
 
   private fun edge(from: String, to: String) = McpWorkflowSpecEdge(from = from, fromPort = "out", to = to, toPort = "in")
 
@@ -59,13 +62,13 @@ class WorkflowSpecLoopTest {
     node(key = "parse", nodeId = STEP, parent = "L"),
     node(key = "append", nodeId = STEP, parent = "L"),
     node(key = "write", nodeId = STEP),
-    node(key = "L", nodeId = LoopNode.NODE_MODEL, properties = mapOf("maxIterations" to 5))
+    node(key = "L", nodeId = LoopNode.NODE_MODEL, properties = mapOf("maxIterations" to 5)),
   )
   private val exampleEdges = listOf(
     edge(from = "seed", to = "fetch"),
     edge(from = "fetch", to = "parse"),
     edge(from = "parse", to = "append"),
-    edge(from = "append", to = "write")
+    edge(from = "append", to = "write"),
   )
 
   private fun messages(errors: List<McpWorkflowIssue>) = errors.joinToString(separator = "\n") { issue -> issue.message }
@@ -90,17 +93,17 @@ class WorkflowSpecLoopTest {
     val unknownParent = validator.validate(
       name = "w",
       nodes = exampleNodes.map { specNode -> if (specNode.key == "parse") specNode.copy(parent = "Nope") else specNode },
-      edges = exampleEdges
+      edges = exampleEdges,
     )
     val edgeToLoop = validator.validate(
       name = "w",
       nodes = exampleNodes,
-      edges = exampleEdges + edge(from = "seed", to = "L")
+      edges = exampleEdges + edge(from = "seed", to = "L"),
     )
     val throughOutside = validator.validate(
       name = "w",
       nodes = exampleNodes.map { specNode -> if (specNode.key == "parse") specNode.copy(parent = null) else specNode },
-      edges = exampleEdges
+      edges = exampleEdges,
     )
 
     // An unknown parent leaves 'parse' at the top level, so its edges also leave and re-enter 'L'.
@@ -110,9 +113,9 @@ class WorkflowSpecLoopTest {
         "Node 'parse': its parent 'Nope' is not a node of this workflow. Set parent to the key of the loop the node is " +
           "inside, or remove it.",
         "The edges leave loop 'L' and come back into it through 'parse'. A node outside a loop cannot run between its " +
-          "iterations; move 'parse' into 'L' or remove one of the edges."
+          "iterations; move 'parse' into 'L' or remove one of the edges.",
       ),
-      unknownParent.errors.map { issue -> issue.message }
+      unknownParent.errors.map { issue -> issue.message },
     )
     assertEquals("parse", unknownParent.errors.first().node)
     assertEquals("seed.out -> L.in", edgeToLoop.errors.single().edge, messages(errors = edgeToLoop.errors))
@@ -120,7 +123,7 @@ class WorkflowSpecLoopTest {
     assertEquals(
       "The edges leave loop 'L' and come back into it through 'parse'. A node outside a loop cannot run between its " +
         "iterations; move 'parse' into 'L' or remove one of the edges.",
-      throughOutside.errors.single().message
+      throughOutside.errors.single().message,
     )
   }
 
@@ -131,7 +134,7 @@ class WorkflowSpecLoopTest {
       nodes = exampleNodes.map { specNode ->
         if (specNode.key == "L") specNode.copy(properties = mapOf("maxIterations" to 0)) else specNode
       },
-      edges = exampleEdges
+      edges = exampleEdges,
     )
 
     val error = result.errors.single()
@@ -163,11 +166,11 @@ class WorkflowSpecLoopTest {
     assertEquals(
       listOf("fetch", "parse", "append").map { memberId -> nodesById.getValue(memberId).position.x },
       listOf(60.0, 390.0, 720.0),
-      "members are laid out left to right by depth inside the box"
+      "members are laid out left to right by depth inside the box",
     )
     assertEquals(
       exampleEdges.map { specEdge -> "reactflow__edge-${specEdge.from}out-${specEdge.to}in" },
-      workflow.edges.map { workflowEdge -> workflowEdge.id }
+      workflow.edges.map { workflowEdge -> workflowEdge.id },
     )
   }
 
@@ -196,13 +199,13 @@ class WorkflowSpecLoopTest {
       node(key = "inner", nodeId = LoopNode.NODE_MODEL, parent = "outer"),
       node(key = "b", nodeId = STEP, parent = "inner"),
       node(key = "c", nodeId = STEP, parent = "inner"),
-      node(key = "d", nodeId = STEP, parent = "outer")
+      node(key = "d", nodeId = STEP, parent = "outer"),
     )
     val edges = listOf(
       edge(from = "seed", to = "a"),
       edge(from = "a", to = "b"),
       edge(from = "b", to = "c"),
-      edge(from = "c", to = "d")
+      edge(from = "c", to = "d"),
     )
 
     val result = builder.build(name = "nested", nodes = nodes, edges = edges)
@@ -248,9 +251,9 @@ class WorkflowSpecLoopTest {
         "getContinuumNodeMetadata",
         "getContinuumNodeDocumentation",
         "validateContinuumWorkflow",
-        "buildContinuumWorkflow"
+        "buildContinuumWorkflow",
       ),
-      tools.map { tool -> tool.name }.toSet()
+      tools.map { tool -> tool.name }.toSet(),
     )
     assertEquals(6, tools.size)
     tools.filter { tool -> tool.name.endsWith("ContinuumWorkflow") }.forEach { tool ->
@@ -273,7 +276,7 @@ class WorkflowSpecLoopTest {
     "cel.bind(a, 1, cel.bind(a, a + a, a > 0))" to "binds a name that is already bound in an enclosing scope",
     "vars[\"a\"] == " + "(".repeat(33) + "1" + ")".repeat(33) to "nests brackets deeper than 32 levels",
     // The schema's maxLength reports it (one error, from the schema), so the condition validator is not asked
-    "x".repeat(2049) to "must be at most 2,048 characters long"
+    "x".repeat(2049) to "must be at most 2,048 characters long",
   )
 
   private val acceptedConditions = listOf(
@@ -283,11 +286,10 @@ class WorkflowSpecLoopTest {
     "vars[\"name\"].lowerAscii() == \"x\"",
     "math.greatest(vars[\"a\"], 1) > 0",
     "vars[?\"r\"].orValue(0) < 3",
-    "timestamp(vars[\"ts\"]) > timestamp(\"2026-01-01T00:00:00Z\")"
+    "timestamp(vars[\"ts\"]) > timestamp(\"2026-01-01T00:00:00Z\")",
   )
 
-  private fun withCondition(condition: String) =
-    exampleNodes.map { specNode -> if (specNode.key == "L") specNode.copy(properties = mapOf("condition" to condition)) else specNode }
+  private fun withCondition(condition: String) = exampleNodes.map { specNode -> if (specNode.key == "L") specNode.copy(properties = mapOf("condition" to condition)) else specNode }
 
   @Test
   fun `each rejected condition is exactly one error on the loop's condition from both workflow tools`() {

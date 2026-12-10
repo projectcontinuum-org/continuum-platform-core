@@ -31,7 +31,7 @@ class NodeTreePostgresFixture(private val postgreSql: PostgreSQLContainer<*>) : 
       DataSource::class.java,
       Supplier<DataSource> {
         DriverManagerDataSource(postgreSql.jdbcUrl, postgreSql.username, postgreSql.password)
-      }
+      },
     )
     register(NodeTreeTestConfiguration::class.java)
     refresh()
@@ -61,7 +61,7 @@ class NodeTreePostgresFixture(private val postgreSql: PostgreSQLContainer<*>) : 
       INSERT INTO node_tree_entries (parent_id, type, name) VALUES (:parentId, 'CATEGORY', :name) RETURNING id
     """.trimIndent(),
     mapOf("parentId" to parentId, "name" to name),
-    Long::class.javaObjectType
+    Long::class.javaObjectType,
   )!!
 
   /**
@@ -72,7 +72,7 @@ class NodeTreePostgresFixture(private val postgreSql: PostgreSQLContainer<*>) : 
     nodeId: String,
     parentId: Long?,
     expiresAt: Instant?,
-    name: String = nodeId
+    name: String = nodeId,
   ): Long = jdbc.queryForObject(
     """
       INSERT INTO node_tree_entries (
@@ -90,16 +90,16 @@ class NodeTreePostgresFixture(private val postgreSql: PostgreSQLContainer<*>) : 
       "name" to name,
       "nodeId" to nodeId,
       "manifest" to """{"title":"$name","description":"A node"}""",
-      "expiresAt" to expiresAt?.let { Timestamp.from(it) }
+      "expiresAt" to expiresAt?.let { Timestamp.from(it) },
     ),
-    Long::class.javaObjectType
+    Long::class.javaObjectType,
   )!!
 
   /** Changes the expiry of one row, as a later announcement (or the passing of time) would. */
   fun setExpiry(entryId: Long, expiresAt: Instant?) {
     jdbc.update(
       "UPDATE node_tree_entries SET expires_at = :expiresAt WHERE id = :id",
-      mapOf("id" to entryId, "expiresAt" to expiresAt?.let { Timestamp.from(it) })
+      mapOf("id" to entryId, "expiresAt" to expiresAt?.let { Timestamp.from(it) }),
     )
   }
 
@@ -118,8 +118,7 @@ class NodeTreePostgresFixture(private val postgreSql: PostgreSQLContainer<*>) : 
 
     /** Named-parameter JDBC access used by the tests for set-up and read-back queries. */
     @Bean
-    fun namedParameterJdbcOperations(dataSource: DataSource): NamedParameterJdbcOperations =
-      NamedParameterJdbcTemplate(dataSource)
+    fun namedParameterJdbcOperations(dataSource: DataSource): NamedParameterJdbcOperations = NamedParameterJdbcTemplate(dataSource)
 
     /** A transaction manager, which Spring Data JDBC repositories require. */
     @Bean

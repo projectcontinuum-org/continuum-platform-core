@@ -1,34 +1,35 @@
 package org.projectcontinuum.core.commons.validation
 
-import org.junit.jupiter.api.Test
-import org.projectcontinuum.core.commons.model.ContinuumWorkflowModel
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.Test
+import org.projectcontinuum.core.commons.model.ContinuumWorkflowModel
 
 class WorkflowValidatorTest {
 
   private val table = ContinuumWorkflowModel.NodePort(name = "table", contentType = "application/x-parquet")
 
   private val step = ContinuumWorkflowModel.NodeData(
-    description = "", title = "Step", nodeModel = "org.test.Step",
-    inputs = mapOf("in" to table), outputs = mapOf("out" to table),
+    description = "",
+    title = "Step",
+    nodeModel = "org.test.Step",
+    inputs = mapOf("in" to table),
+    outputs = mapOf("out" to table),
     properties = mapOf("width" to 10),
     propertiesSchema = mapOf(
       "type" to "object",
       "properties" to mapOf("width" to mapOf("type" to "integer"), "name" to mapOf("type" to "string")),
-      "required" to listOf("name")
-    )
+      "required" to listOf("name"),
+    ),
   )
 
   private val validator = WorkflowValidator { if (it == "org.test.Step") step else null }
 
-  private fun node(key: String, properties: Map<String, Any?> = mapOf("name" to "n")) =
-    GraphNode(key = key, nodeId = "org.test.Step", properties = properties)
+  private fun node(key: String, properties: Map<String, Any?> = mapOf("name" to "n")) = GraphNode(key = key, nodeId = "org.test.Step", properties = properties)
   private fun edge(from: String, to: String) = GraphEdge(from = from, fromPort = "out", to = to, toPort = "in")
 
-  private fun errors(nodes: List<GraphNode>, edges: List<GraphEdge>, mode: ValidationMode) =
-    validator.validate(nodes = nodes, edges = edges, mode = mode).errors.joinToString("\n") { it.message }
+  private fun errors(nodes: List<GraphNode>, edges: List<GraphEdge>, mode: ValidationMode) = validator.validate(nodes = nodes, edges = edges, mode = mode).errors.joinToString("\n") { it.message }
 
   @Test
   fun `a chain is valid in both modes`() {
@@ -43,7 +44,7 @@ class WorkflowValidatorTest {
     val text = errors(
       nodes = listOf(node("a"), node("b")),
       edges = listOf(edge("a", "b"), edge("b", "a")),
-      mode = ValidationMode.RUN
+      mode = ValidationMode.RUN,
     )
 
     assertTrue(text.contains("cycle through nodes 'a', 'b'"), text)
@@ -55,7 +56,7 @@ class WorkflowValidatorTest {
     val text = errors(
       nodes = nodes,
       edges = listOf(edge("a", "b"), edge("a", "b"), edge("c", "b"), edge("b", "b")),
-      mode = ValidationMode.RUN
+      mode = ValidationMode.RUN,
     )
 
     assertTrue(text.contains("listed more than once"), text)
@@ -81,7 +82,7 @@ class WorkflowValidatorTest {
     val result = validator.validate(
       nodes = listOf(GraphNode(key = "a", nodeId = "org.test.Step", properties = mapOf("width" to "wide"), embedded = embedded)),
       edges = emptyList(),
-      mode = ValidationMode.RUN
+      mode = ValidationMode.RUN,
     )
 
     assertFalse(result.valid)
@@ -92,16 +93,16 @@ class WorkflowValidatorTest {
   @Test
   fun `an embedded schema whose numbers differ only in type is not a difference`() {
     val registered = step.copy(
-      propertiesSchema = mapOf("type" to "object", "properties" to mapOf("z" to mapOf("type" to "number", "default" to 2.0, "maximum" to listOf(5.0))))
+      propertiesSchema = mapOf("type" to "object", "properties" to mapOf("z" to mapOf("type" to "number", "default" to 2.0, "maximum" to listOf(5.0)))),
     )
     val roundTripped = registered.copy(
-      propertiesSchema = mapOf("type" to "object", "properties" to mapOf("z" to mapOf("type" to "number", "default" to 2, "maximum" to listOf(5))))
+      propertiesSchema = mapOf("type" to "object", "properties" to mapOf("z" to mapOf("type" to "number", "default" to 2, "maximum" to listOf(5)))),
     )
 
     val result = WorkflowValidator { if (it == "org.test.Step") registered else null }.validate(
       nodes = listOf(GraphNode(key = "a", nodeId = "org.test.Step", properties = emptyMap(), embedded = roundTripped)),
       edges = emptyList(),
-      mode = ValidationMode.RUN
+      mode = ValidationMode.RUN,
     )
 
     assertTrue(result.warnings.none { it.message.contains("differ") }, result.warnings.toString())
@@ -123,14 +124,14 @@ class WorkflowValidatorTest {
         val result = validator.validate(
           nodes = listOf(node(key = reservedKey), node(key = "b")),
           edges = listOf(edge(from = reservedKey, to = "b")),
-          mode = mode
+          mode = mode,
         )
 
         val reservedKeyErrors = result.errors.filter { it.node == reservedKey && it.message.contains("reserved for system keys") }
         assertEquals(1, reservedKeyErrors.size, "mode $mode, key $reservedKey: ${result.errors}")
         assertFalse(
           result.errors.any { it.message.contains("does not exist") },
-          "a reserved key must not also break its edges: ${result.errors}"
+          "a reserved key must not also break its edges: ${result.errors}",
         )
       }
     }
@@ -144,7 +145,7 @@ class WorkflowValidatorTest {
         val result = validator.validate(
           nodes = listOf(node(key = badKey), node(key = "b")),
           edges = listOf(edge(from = badKey, to = "b")),
-          mode = mode
+          mode = mode,
         )
 
         // Then exactly one error names that key, and its edge is not also reported as pointing at a missing node
@@ -152,7 +153,7 @@ class WorkflowValidatorTest {
         assertEquals(1, keyErrors.size, "mode $mode, key $badKey: ${result.errors}")
         assertFalse(
           result.errors.any { issue -> issue.message.contains(other = "does not exist") },
-          "a malformed key must not also break its edges: ${result.errors}"
+          "a malformed key must not also break its edges: ${result.errors}",
         )
       }
     }
@@ -174,9 +175,9 @@ class WorkflowValidatorTest {
       nodes = listOf(node(key = "a"), node(key = "b")),
       edges = listOf(
         GraphEdge(from = "a", fromPort = "\$variable", to = "b", toPort = "in"),
-        GraphEdge(from = "a", fromPort = "out", to = "b", toPort = "\$error")
+        GraphEdge(from = "a", fromPort = "out", to = "b", toPort = "\$error"),
       ),
-      mode = ValidationMode.RUN
+      mode = ValidationMode.RUN,
     )
     val text = result.errors.joinToString("\n") { it.message }
 
@@ -190,13 +191,13 @@ class WorkflowValidatorTest {
   fun `a submitted definition with reserved port ids is an error in run mode`() {
     val embedded = step.copy(
       inputs = mapOf("\$in" to table),
-      outputs = mapOf("\$variable" to table)
+      outputs = mapOf("\$variable" to table),
     )
 
     val result = validator.validate(
       nodes = listOf(GraphNode(key = "a", nodeId = "org.test.Step", properties = mapOf("name" to "n"), embedded = embedded)),
       edges = emptyList(),
-      mode = ValidationMode.RUN
+      mode = ValidationMode.RUN,
     )
     val text = result.errors.joinToString("\n") { it.message }
 
@@ -212,12 +213,12 @@ class WorkflowValidatorTest {
     val result = legacyValidator.validate(
       nodes = listOf(node(key = "a")),
       edges = emptyList(),
-      mode = ValidationMode.AUTHORING
+      mode = ValidationMode.AUTHORING,
     )
 
     assertTrue(
       result.errors.any { it.message.contains("registered node 'org.test.Step' declares output port '\$legacy'") },
-      result.errors.toString()
+      result.errors.toString(),
     )
   }
 }

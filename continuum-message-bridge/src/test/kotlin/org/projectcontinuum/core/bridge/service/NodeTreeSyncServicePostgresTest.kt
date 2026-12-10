@@ -32,7 +32,7 @@ class NodeTreeSyncServicePostgresTest {
 
     assertEquals(
       expected = listOf<Instant?>(expiresAt, expiresAt),
-      actual = fixture.expiresAtOf(nodeId = "node-1")
+      actual = fixture.expiresAtOf(nodeId = "node-1"),
     )
   }
 
@@ -115,27 +115,27 @@ class NodeTreeSyncServicePostgresTest {
       extensions = "{}",
       registeredAt = registeredAt,
       lastSeenAt = registeredAt,
-      expiresAt = expiresAt
+      expiresAt = expiresAt,
     )
   }
 
   private fun categoryIds(): List<Long> = fixture.jdbc.queryForList(
     "SELECT id FROM node_tree_entries WHERE type = 'CATEGORY' ORDER BY id",
     emptyMap<String, Any>(),
-    Long::class.javaObjectType
+    Long::class.javaObjectType,
   ).filterNotNull()
 
   private fun categoryNames(): List<String> = fixture.jdbc.queryForList(
     "SELECT name FROM node_tree_entries WHERE type = 'CATEGORY' ORDER BY name",
     emptyMap<String, Any>(),
-    String::class.java
+    String::class.java,
   ).filterNotNull()
 
   /** Draws one value from the id sequence, so a test can see whether anything used values in between. */
   private fun nextSequenceValue(): Long = fixture.jdbc.queryForObject(
     "SELECT nextval(pg_get_serial_sequence('node_tree_entries', 'id'))",
     emptyMap<String, Any>(),
-    Long::class.javaObjectType
+    Long::class.javaObjectType,
   )!!
 
   companion object {

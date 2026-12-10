@@ -4,17 +4,16 @@ import org.projectcontinuum.core.commons.model.ContinuumWorkflowModel.EdgeStatus
 import org.projectcontinuum.core.commons.model.PortData
 import org.projectcontinuum.core.commons.model.PortDataStatus
 import org.projectcontinuum.core.commons.workflow.fixtures.LoopWorkflowBuilder
+import org.projectcontinuum.core.commons.workflow.loop.LoopTopology
 import org.projectcontinuum.core.orchestration.workflow.fixtures.WorkflowFixtures
 import org.projectcontinuum.core.orchestration.workflow.loop.LoopReadinessGate
-import org.projectcontinuum.core.commons.workflow.loop.LoopTopology
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
 /** Readiness with loops (members wait for their loop, consumers wait for the loop to finish) through [LoopReadinessGate]. */
 class NodeReadinessLoopTest {
 
-  private fun portData(status: PortDataStatus) =
-    PortData(status = status, contentType = "text/plain", tableSpec = emptyList(), data = "x")
+  private fun portData(status: PortDataStatus) = PortData(status = status, contentType = "text/plain", tableSpec = emptyList(), data = "x")
 
   private val delivered = mapOf("out" to portData(status = PortDataStatus.SUCCESS))
   private val failed = mapOf("\$error" to portData(status = PortDataStatus.FAILED))
@@ -36,25 +35,22 @@ class NodeReadinessLoopTest {
   private fun gate(
     active: Set<String> = emptySet(),
     finished: Set<String> = emptySet(),
-    failedOrSkipped: Set<String> = emptySet()
+    failedOrSkipped: Set<String> = emptySet(),
   ) = LoopReadinessGate(
     topology = topology,
     activeLoopIds = active,
     finishedLoopIds = finished,
-    failedOrSkippedLoopIds = failedOrSkipped
+    failedOrSkippedLoopIds = failedOrSkipped,
   )
 
-  private fun readyIds(outputs: Map<String, Map<String, PortData>>, errors: Map<String, Map<String, PortData>> = emptyMap(), loopGate: LoopReadinessGate) =
-    NodeReadiness.getReadyNodes(continuumWorkflow = model, nodeOutputMap = outputs, nodeErrorsMap = errors, loopGate = loopGate)
-      .map { node -> node.id }
+  private fun readyIds(outputs: Map<String, Map<String, PortData>>, errors: Map<String, Map<String, PortData>> = emptyMap(), loopGate: LoopReadinessGate) = NodeReadiness.getReadyNodes(continuumWorkflow = model, nodeOutputMap = outputs, nodeErrorsMap = errors, loopGate = loopGate)
+    .map { node -> node.id }
 
-  private fun skippedIds(outputs: Map<String, Map<String, PortData>>, errors: Map<String, Map<String, PortData>> = emptyMap(), loopGate: LoopReadinessGate) =
-    NodeReadiness.getNodesToSkip(continuumWorkflow = model, nodeOutputMap = outputs, nodeErrorsMap = errors, loopGate = loopGate)
-      .map { node -> node.id }
+  private fun skippedIds(outputs: Map<String, Map<String, PortData>>, errors: Map<String, Map<String, PortData>> = emptyMap(), loopGate: LoopReadinessGate) = NodeReadiness.getNodesToSkip(continuumWorkflow = model, nodeOutputMap = outputs, nodeErrorsMap = errors, loopGate = loopGate)
+    .map { node -> node.id }
 
-  private fun edgeStatuses(outputs: Map<String, Map<String, PortData>>, loopGate: LoopReadinessGate) =
-    NodeReadiness.getEdgeStatuses(continuumWorkflow = model, nodeOutputMap = outputs, nodeErrorsMap = emptyMap(), loopGate = loopGate)
-      .associate { (edge, status) -> edge.id to status }
+  private fun edgeStatuses(outputs: Map<String, Map<String, PortData>>, loopGate: LoopReadinessGate) = NodeReadiness.getEdgeStatuses(continuumWorkflow = model, nodeOutputMap = outputs, nodeErrorsMap = emptyMap(), loopGate = loopGate)
+    .associate { (edge, status) -> edge.id to status }
 
   @Test
   fun `a member is not ready while its loop is not in an active iteration`() {

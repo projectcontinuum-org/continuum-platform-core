@@ -42,26 +42,29 @@ class WorkbenchInputValidationHttpTest {
     cpuRequest: String = "500m",
     memoryLimit: String = "1Gi",
     storageSize: String = "5Gi",
-    storageClassName: String? = null
+    storageClassName: String? = null,
   ): String = jacksonObjectMapper().writeValueAsString(
     mapOf(
-      "cpuRequest" to cpuRequest, "cpuLimit" to "2", "memoryRequest" to "512Mi",
-      "memoryLimit" to memoryLimit, "storageSize" to storageSize, "storageClassName" to storageClassName
-    )
+      "cpuRequest" to cpuRequest,
+      "cpuLimit" to "2",
+      "memoryRequest" to "512Mi",
+      "memoryLimit" to memoryLimit,
+      "storageSize" to storageSize,
+      "storageClassName" to storageClassName,
+    ),
   )
 
-  private fun postCreate(body: String) =
-    mockMvc.perform(
-      post("/api/v1/workbench")
-        .header("x-continuum-user-id", "user-1")
-        .contentType(MediaType.APPLICATION_JSON)
-        .content(body)
-    )
+  private fun postCreate(body: String) = mockMvc.perform(
+    post("/api/v1/workbench")
+      .header("x-continuum-user-id", "user-1")
+      .contentType(MediaType.APPLICATION_JSON)
+      .content(body),
+  )
 
   @Test
   fun `POST with Secret injected into memoryLimit returns 400`() {
     postCreate(
-      """{"instanceName":"wb","resources":${resources(memoryLimit = "1Gi\n---\napiVersion: v1\nkind: Secret\nmetadata:\n  name: x")}}"""
+      """{"instanceName":"wb","resources":${resources(memoryLimit = "1Gi\n---\napiVersion: v1\nkind: Secret\nmetadata:\n  name: x")}}""",
     )
       .andExpect(status().isBadRequest)
       .andExpect(jsonPath("$.error").value(org.hamcrest.Matchers.containsString("memoryLimit")))

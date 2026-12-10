@@ -30,7 +30,7 @@ import org.projectcontinuum.core.commons.validation.loop.LoopConditionVariables
 class CelLoopConditionEvaluator internal constructor(
   private val validator: CelLoopConditionValidator,
   private val environment: LoopCelEnvironment,
-  private val timeBudget: () -> CelEvaluationListener = { LoopConditionTimeBudget() }
+  private val timeBudget: () -> CelEvaluationListener = { LoopConditionTimeBudget() },
 ) : LoopConditionEvaluator {
 
   constructor() : this(validator = LoopConditionValidators.cel, environment = LoopCelEnvironment.shared)
@@ -39,17 +39,16 @@ class CelLoopConditionEvaluator internal constructor(
     const val WARM_UP_CONDITION = "vars[\"page\"] < 3 && vars[\"hasMore\"]"
   }
 
-  override fun compile(text: String): CompiledLoopCondition {
-    return when (val analysis = validator.analyze(text = text)) {
-      is CelLoopConditionValidator.Analysis.Rejected -> CompiledLoopCondition(
-        text = text,
-        resultType = null,
-        readVariables = emptySet(),
-        engineHandle = null,
-        invalid = analysis.issue
-      )
-      is CelLoopConditionValidator.Analysis.Accepted -> compileAccepted(text = text, analysis = analysis)
-    }
+  override fun compile(text: String): CompiledLoopCondition = when (val analysis = validator.analyze(text = text)) {
+    is CelLoopConditionValidator.Analysis.Rejected -> CompiledLoopCondition(
+      text = text,
+      resultType = null,
+      readVariables = emptySet(),
+      engineHandle = null,
+      invalid = analysis.issue,
+    )
+
+    is CelLoopConditionValidator.Analysis.Accepted -> compileAccepted(text = text, analysis = analysis)
   }
 
   override fun evaluate(compiled: CompiledLoopCondition, variables: Map<String, Any?>): LoopConditionOutcome {
@@ -57,7 +56,7 @@ class CelLoopConditionEvaluator internal constructor(
     val program = compiled.engineHandle as? CelRuntime.Program
       ?: return LoopConditionIssues.failed(
         code = LoopConditionIssueCode.EVALUATION_ERROR,
-        detail = "the condition was not compiled by the cel-java evaluator"
+        detail = "the condition was not compiled by the cel-java evaluator",
       )
     return try {
       val celVariables = FlowVariableCelValues.toCelVariables(variables = variables)
@@ -81,26 +80,25 @@ class CelLoopConditionEvaluator internal constructor(
   /** The names of every function and macro the evaluator offers (the same list as the validator's environment). */
   fun functionNames(): Set<String> = environment.functionNames()
 
-  private fun compileAccepted(text: String, analysis: CelLoopConditionValidator.Analysis.Accepted): CompiledLoopCondition =
-    try {
-      CompiledLoopCondition(
-        text = text,
-        resultType = analysis.resultType,
-        readVariables = analysis.readVariables,
-        engineHandle = environment.program(checkedAst = analysis.checkedAst)
-      )
-    } catch (programFailure: Exception) {
-      CompiledLoopCondition(
-        text = text,
-        resultType = analysis.resultType,
-        readVariables = analysis.readVariables,
-        engineHandle = null,
-        invalid = LoopConditionIssues.invalid(
-          code = LoopConditionIssueCode.SYNTAX,
-          detail = programFailure.message ?: programFailure.javaClass.simpleName
-        )
-      )
-    }
+  private fun compileAccepted(text: String, analysis: CelLoopConditionValidator.Analysis.Accepted): CompiledLoopCondition = try {
+    CompiledLoopCondition(
+      text = text,
+      resultType = analysis.resultType,
+      readVariables = analysis.readVariables,
+      engineHandle = environment.program(checkedAst = analysis.checkedAst),
+    )
+  } catch (programFailure: Exception) {
+    CompiledLoopCondition(
+      text = text,
+      resultType = analysis.resultType,
+      readVariables = analysis.readVariables,
+      engineHandle = null,
+      invalid = LoopConditionIssues.invalid(
+        code = LoopConditionIssueCode.SYNTAX,
+        detail = programFailure.message ?: programFailure.javaClass.simpleName,
+      ),
+    )
+  }
 
   private fun outcomeOf(result: Any?): LoopConditionOutcome = when (result) {
     true -> LoopConditionOutcome.True

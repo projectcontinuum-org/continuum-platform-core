@@ -15,7 +15,7 @@ import org.projectcontinuum.core.commons.workflow.partial.PartialRunRequestValid
  */
 internal data class PreparedPartialRun(
   val seededOutputs: Map<String, Map<String, PortData>>,
-  val executeNodeIds: Set<String>
+  val executeNodeIds: Set<String>,
 )
 
 /**
@@ -27,7 +27,7 @@ internal class PartialRunPreparer(
   private val planner: PartialRunPlanner = PartialRunPlanner(),
   // Built from the same planner by default, so the plan the validator judged is the plan the run executes
   private val validator: PartialRunRequestValidator = PartialRunRequestValidator(planner = planner),
-  private val marker: PartialRunMarker = PartialRunMarker()
+  private val marker: PartialRunMarker = PartialRunMarker(),
 ) {
 
   /**
@@ -42,7 +42,7 @@ internal class PartialRunPreparer(
   fun prepare(
     workflow: ContinuumWorkflowModel,
     cachedOutputs: Map<String, Map<String, PortData>>,
-    targetNodeId: String
+    targetNodeId: String,
   ): PreparedPartialRun {
     // Reject an invalid request before anything else happens
     val violations = validator.validate(workflow = workflow, nodeToOutputsMap = cachedOutputs, targetNodeId = targetNodeId)

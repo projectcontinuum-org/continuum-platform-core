@@ -4,13 +4,13 @@ import ch.qos.logback.classic.Level
 import ch.qos.logback.classic.Logger
 import ch.qos.logback.classic.spi.ILoggingEvent
 import ch.qos.logback.core.read.ListAppender
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.projectcontinuum.core.commons.registration.RegistrationTiming
 import org.slf4j.LoggerFactory
 import java.time.Duration
 import java.time.Instant
-import org.junit.jupiter.api.Assertions.assertEquals
-import org.junit.jupiter.api.Assertions.assertTrue
 
 /** The built-in Loop is announced again every interval, so it does not expire while the orchestration service runs. */
 class BuiltinNodeRegistrationHeartbeatTest {
@@ -25,7 +25,7 @@ class BuiltinNodeRegistrationHeartbeatTest {
       definition: BuiltinNodeDefinition,
       workerId: String,
       registeredAt: Instant,
-      ttlSeconds: Int
+      ttlSeconds: Int,
     ): RegistrationSendResult {
       val callNumber = workerIds.size + 1
       workerIds += workerId
@@ -54,7 +54,7 @@ class BuiltinNodeRegistrationHeartbeatTest {
     timing = timing,
     scheduler = scheduler,
     clock = scheduler.clock(start = start),
-    logger = logger
+    logger = logger,
   )
 
   private fun advanceSeconds(seconds: Long) {
@@ -89,7 +89,7 @@ class BuiltinNodeRegistrationHeartbeatTest {
     assertEquals(
       (1..10).map { beat -> start.plusSeconds(60L * beat) },
       sender.registeredAts,
-      "the announcement time is the time of each beat"
+      "the announcement time is the time of each beat",
     )
   }
 

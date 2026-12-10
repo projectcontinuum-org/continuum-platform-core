@@ -13,7 +13,7 @@ data class BuiltinNodeDefinition(
   val nodeId: String,
   val nodeData: ContinuumWorkflowModel.NodeData,
   val documentationMarkdown: String,
-  val categories: List<String>
+  val categories: List<String>,
 )
 
 /** The built-in nodes the orchestration service registers at start-up. Add a new built-in node here. */
@@ -30,7 +30,7 @@ object BuiltinNodes {
       nodeId = LoopNode.NODE_MODEL,
       nodeData = LoopNodeDescriptor.nodeData,
       documentationMarkdown = LoopNodeDescriptor.documentationMarkdown,
-      categories = LoopNodeDescriptor.categories
+      categories = LoopNodeDescriptor.categories,
     )
 
   val all: List<BuiltinNodeDefinition>

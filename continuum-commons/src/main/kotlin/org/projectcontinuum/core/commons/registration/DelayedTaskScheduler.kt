@@ -26,7 +26,7 @@ fun interface DelayedTaskScheduler {
  * silently dropped, so a heartbeat that is stopped during shutdown cannot fail on a rejected task.
  */
 class ExecutorDelayedTaskScheduler(
-  private val executor: ScheduledExecutorService
+  private val executor: ScheduledExecutorService,
 ) : DelayedTaskScheduler {
 
   /** Hands the task to the executor after [delay]; does nothing once the executor has been shut down. */

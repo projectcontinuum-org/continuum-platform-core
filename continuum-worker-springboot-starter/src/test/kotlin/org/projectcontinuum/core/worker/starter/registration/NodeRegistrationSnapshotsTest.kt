@@ -61,7 +61,7 @@ class NodeRegistrationSnapshotsTest {
 
     assertEquals(
       "org.projectcontinuum.core.worker.starter.registration.fixture.plain",
-      snapshots.capture().single().featureId
+      snapshots.capture().single().featureId,
     )
   }
 
@@ -70,7 +70,7 @@ class NodeRegistrationSnapshotsTest {
     // Given a provider with two nodes that counts its reads; when the nodes are captured once; then both nodes are
     // returned and the provider was read exactly once.
     val snapshots = NodeRegistrationSnapshots(
-      nodeModels = providerOf(DocumentedSampleNodeModel(), UndocumentedSampleNodeModel())
+      nodeModels = providerOf(DocumentedSampleNodeModel(), UndocumentedSampleNodeModel()),
     )
 
     val captured = snapshots.capture()
@@ -84,7 +84,7 @@ class NodeRegistrationSnapshotsTest {
     // Given a node whose metadata throws and a healthy node; when the nodes are captured; then only the healthy
     // node is in the result.
     val snapshots = NodeRegistrationSnapshots(
-      nodeModels = providerOf(BrokenNodeModel(), DocumentedSampleNodeModel())
+      nodeModels = providerOf(BrokenNodeModel(), DocumentedSampleNodeModel()),
     )
 
     val captured = snapshots.capture()

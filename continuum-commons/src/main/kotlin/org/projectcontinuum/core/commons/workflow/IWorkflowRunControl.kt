@@ -22,7 +22,7 @@ interface IWorkflowRunControl {
   /** Progress (and the SCHEDULED to BUSY move) of a node, reported by the worker that executes it. */
   @SignalMethod
   fun updateNodeProgressSignal(
-    continuumNodeActivitySignal: ContinuumNodeActivitySignal
+    continuumNodeActivitySignal: ContinuumNodeActivitySignal,
   )
 
   /** Sent just before a Temporal cancel so that no later status update can report a stale running state. */

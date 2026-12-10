@@ -30,8 +30,7 @@ import kotlin.test.assertTrue
  */
 class PartialWorkflowTest {
 
-  private fun data(value: String): PortData =
-    PortData(status = PortDataStatus.SUCCESS, contentType = "text/plain", tableSpec = emptyList(), data = value)
+  private fun data(value: String): PortData = PortData(status = PortDataStatus.SUCCESS, contentType = "text/plain", tableSpec = emptyList(), data = value)
 
   /** A cached output in the shape every test node produces: one `out` port. */
   private fun cached(value: String): Map<String, PortData> = mapOf("out" to data(value = value))
@@ -65,7 +64,7 @@ class PartialWorkflowTest {
   private fun PartialWorkflowEnv.run(
     model: ContinuumWorkflowModel,
     cachedOutputs: Map<String, Map<String, PortData>>,
-    target: String
+    target: String,
   ): Outcome {
     defaultOutputsFor(model = model)
     val started = startPartial(model = model, cachedOutputs = cachedOutputs, targetNodeId = target)
@@ -85,7 +84,7 @@ class PartialWorkflowTest {
     namedNodes.forEach { nodeId ->
       assertTrue(
         actual = failure.originalMessage.contains(other = nodeId),
-        message = "message names $nodeId: ${failure.originalMessage}"
+        message = "message names $nodeId: ${failure.originalMessage}",
       )
     }
     // Nothing was dispatched, resolved or published
@@ -116,7 +115,7 @@ class PartialWorkflowTest {
       val outcome = env.run(
         model = branching(),
         cachedOutputs = mapOf("A" to cached(value = "cached-A"), "B" to cachedB),
-        target = "C"
+        target = "C",
       )
 
       // Then only C was dispatched, with B's cached data and B's flow variable
@@ -151,7 +150,7 @@ class PartialWorkflowTest {
       val outcome = env.run(
         model = chain(),
         cachedOutputs = mapOf("A" to cached(value = "A"), "B" to cached(value = "B")),
-        target = "C"
+        target = "C",
       )
 
       // Then D is not requested, has no output and was never dispatched
@@ -193,9 +192,9 @@ class PartialWorkflowTest {
         cachedOutputs = mapOf(
           "A" to cached(value = "cached-A"),
           "B" to cached(value = "cached-B"),
-          "X" to cached(value = "cached-X")
+          "X" to cached(value = "cached-X"),
         ),
-        target = "C"
+        target = "C",
       )
 
       // Then X and Y are not requested, X was not dispatched and its output is still in the result
@@ -217,13 +216,12 @@ class PartialWorkflowTest {
   }
 
   /** Reads the `Continuum:ExecutionStatus` values the run upserted, in order. */
-  private fun PartialWorkflowEnv.executionStatusUpserts(workflowId: String): List<String> =
-    client.fetchHistory(workflowId).history.eventsList
-      .filter { event -> event.eventType == EventType.EVENT_TYPE_UPSERT_WORKFLOW_SEARCH_ATTRIBUTES }
-      .map { event ->
-        event.upsertWorkflowSearchAttributesEventAttributes.searchAttributes
-          .getIndexedFieldsOrThrow("Continuum:ExecutionStatus").data.toStringUtf8().trim()
-      }
+  private fun PartialWorkflowEnv.executionStatusUpserts(workflowId: String): List<String> = client.fetchHistory(workflowId).history.eventsList
+    .filter { event -> event.eventType == EventType.EVENT_TYPE_UPSERT_WORKFLOW_SEARCH_ATTRIBUTES }
+    .map { event ->
+      event.upsertWorkflowSearchAttributesEventAttributes.searchAttributes
+        .getIndexedFieldsOrThrow("Continuum:ExecutionStatus").data.toStringUtf8().trim()
+    }
 
   @Test
   fun `a rejected request marks the execution status attribute FAILED and nothing else`() {
@@ -232,14 +230,14 @@ class PartialWorkflowTest {
       val started = env.startPartial(
         model = chain().also { model -> env.defaultOutputsFor(model = model) },
         cachedOutputs = mapOf("A" to cached(value = "a"), "B" to cached(value = "b")),
-        targetNodeId = "B"
+        targetNodeId = "B",
       )
       assertFailsWith<ExecutionException>(block = { started.result.get(15, TimeUnit.SECONDS) })
 
       // Then the only upsert is FAILED, so a run list never shows the rejected run as UNKNOWN
       assertEquals(
         expected = listOf(ExecutionStatus.WORKFLOW_EXECUTION_FAILED.value.toString()),
-        actual = env.executionStatusUpserts(workflowId = started.workflowId)
+        actual = env.executionStatusUpserts(workflowId = started.workflowId),
       )
     }
   }
@@ -261,7 +259,7 @@ class PartialWorkflowTest {
       val outcome = env.run(
         model = chain(),
         cachedOutputs = mapOf("A" to cached(value = "a"), "B" to cached(value = "b")),
-        target = "D"
+        target = "D",
       )
 
       assertEquals(expected = null, actual = outcome.failure)
@@ -276,7 +274,7 @@ class PartialWorkflowTest {
       val outcome = env.run(
         model = chain(),
         cachedOutputs = mapOf("A" to mapOf("other" to data(value = "stale"))),
-        target = "B"
+        target = "B",
       )
 
       // Then A runs again and its fresh output reaches B
@@ -308,7 +306,7 @@ class PartialWorkflowTest {
       val outcome = env.run(
         model = model,
         cachedOutputs = mapOf("A" to cached(value = "a"), "m2" to cached(value = "m2"), "N" to cached(value = "n")),
-        target = "Z"
+        target = "Z",
       )
 
       // Then the run ends INVALID_PARTIAL_REQUEST naming N and the loop, and nothing is dispatched
@@ -331,13 +329,13 @@ class PartialWorkflowTest {
     PartialWorkflowEnv.create().use { env ->
       // Given B has a failed cached result
       val failedB = mapOf(
-        "\$error" to PortData(status = PortDataStatus.FAILED, contentType = "text/plain", tableSpec = emptyList(), data = "boom")
+        "\$error" to PortData(status = PortDataStatus.FAILED, contentType = "text/plain", tableSpec = emptyList(), data = "boom"),
       )
 
       val outcome = env.run(
         model = branching(),
         cachedOutputs = mapOf("A" to cached(value = "cached-A"), "B" to failedB),
-        target = "C"
+        target = "C",
       )
 
       assertRejected(env = env, outcome = outcome, namedNodes = arrayOf("B"))
@@ -360,7 +358,7 @@ class PartialWorkflowTest {
       val started = env.startPartial(
         model = chain().also { model -> env.defaultOutputsFor(model = model) },
         cachedOutputs = mapOf("A" to cached(value = "cached-A")),
-        targetNodeId = "B"
+        targetNodeId = "B",
       )
       started.result.get(15, TimeUnit.SECONDS)
 
@@ -376,9 +374,9 @@ class PartialWorkflowTest {
       assertEquals(
         expected = listOf(
           ExecutionStatus.WORKFLOW_EXECUTION_STARTED.value.toString(),
-          ExecutionStatus.WORKFLOW_EXECUTION_COMPLETED.value.toString()
+          ExecutionStatus.WORKFLOW_EXECUTION_COMPLETED.value.toString(),
         ),
-        actual = upserts
+        actual = upserts,
       )
     }
   }
@@ -420,7 +418,7 @@ class PartialWorkflowTest {
       val outcome = env.run(
         model = loopChain(),
         cachedOutputs = mapOf("A" to cached(value = "cached-A"), "m1" to cached(value = "stale-m1")),
-        target = "Z"
+        target = "Z",
       )
 
       // Then A is reused, the loop members and Z ran, and m1's output is the fresh one
@@ -458,9 +456,9 @@ class PartialWorkflowTest {
         cachedOutputs = mapOf(
           "A" to cached(value = "cached-A"),
           "m1" to cached(value = "cached-m1"),
-          "m2" to cached(value = "cached-m2")
+          "m2" to cached(value = "cached-m2"),
         ),
-        target = "Z"
+        target = "Z",
       )
 
       // Then only Z was dispatched, with the cached output of the last loop member
@@ -505,7 +503,7 @@ class PartialWorkflowTest {
       val outcome = env.run(
         model = loopChain(),
         cachedOutputs = mapOf("A" to cached(value = "cached-A"), "m1" to cached(value = "stale-m1")),
-        target = "Z"
+        target = "Z",
       )
 
       // Then the loop runs again with fresh outputs
@@ -525,9 +523,9 @@ class PartialWorkflowTest {
           "A" to mapOf("other" to data(value = "cached-A")),
           "L" to cached(value = "cached-L"),
           "m1" to cached(value = "stale-m1"),
-          "m2" to cached(value = "stale-m2")
+          "m2" to cached(value = "stale-m2"),
         ),
-        target = "Z"
+        target = "Z",
       )
 
       // Then the cached loop nodes read data that is no longer cached, so the request is rejected and nothing runs
@@ -540,7 +538,7 @@ class PartialWorkflowTest {
     progressPercentage = 100,
     message = message,
     stageStatus = mapOf("Download inputs" to StageStatus.COMPLETED, "Execute" to StageStatus.COMPLETED),
-    totalDurationMs = 4100
+    totalDurationMs = 4100,
   )
 
   @Test
@@ -556,9 +554,9 @@ class PartialWorkflowTest {
         cachedOutputs = mapOf(
           "A" to cached(value = "cached-A"),
           "B" to cached(value = "cached-B"),
-          "D" to cached(value = "cached-D")
+          "D" to cached(value = "cached-D"),
         ),
-        target = "C"
+        target = "C",
       )
 
       // Then the first and the last published state both show the stages and messages the nodes had
@@ -583,7 +581,7 @@ class PartialWorkflowTest {
       val outcome = env.run(
         model = model,
         cachedOutputs = mapOf("A" to cached(value = "cached-A"), "B" to cached(value = "cached-B")),
-        target = "C"
+        target = "C",
       )
 
       // Then the very first published state carries no progress for either, and D never gets one

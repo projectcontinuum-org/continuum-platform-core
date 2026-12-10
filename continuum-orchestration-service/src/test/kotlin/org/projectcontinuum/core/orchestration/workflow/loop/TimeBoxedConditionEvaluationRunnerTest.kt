@@ -34,7 +34,7 @@ class TimeBoxedConditionEvaluationRunnerTest {
     budgetMillis = budgetMillis,
     waitMillis = waitMillis,
     warn = { message -> warnings += message },
-    workflowContext = { "workflow 'w-1'" }
+    workflowContext = { "workflow 'w-1'" },
   )
 
   /** An evaluation stuck in one long call: it ignores interrupts until [release] opens. */
@@ -87,7 +87,7 @@ class TimeBoxedConditionEvaluationRunnerTest {
       val warning = warnings.single()
       assertTrue(
         actual = warning.contains("Loop 'L'") && warning.contains("in iteration 3") && warning.contains("workflow 'w-1'"),
-        message = warning
+        message = warning,
       )
       assertTrue(!warning.contains("secret-value-123"), warning)
     }
@@ -125,7 +125,7 @@ class TimeBoxedConditionEvaluationRunnerTest {
         assertTrue(queuedFailure.get() is ConditionEvaluationUnavailable, "the queued check must not get an outcome to record: ${queuedFailure.get()}")
         assertEquals(
           "no loop condition evaluation thread is free: all 2 are held by abandoned evaluations",
-          queuedFailure.get().message
+          queuedFailure.get().message,
         )
         assertEquals(0, runner.waitingChecks(), "a check that could not start in time leaves the queue")
         assertEquals(2, started.get(), "no more evaluations run than there are threads")

@@ -86,7 +86,7 @@ internal class NodeChecks(private val descriptors: NodeDescriptorSource, private
       nodeId = nodeId,
       descriptor = descriptor,
       properties = given,
-      propertyIssues = propertyIssues
+      propertyIssues = propertyIssues,
     )
   }
 
@@ -94,6 +94,7 @@ internal class NodeChecks(private val descriptors: NodeDescriptorSource, private
     ValidationMode.AUTHORING ->
       "Node '$key': no registered node with id '$nodeId'. Use the full node id exactly as returned by " +
         "searchContinuumNodes or listContinuumNodeCategories."
+
     ValidationMode.RUN ->
       "Node '$key': no registered node with id '$nodeId'. Its ports and properties cannot be checked, so the workflow " +
         "is not started. Check the id, or wait until the worker that provides this node has registered."
@@ -107,7 +108,7 @@ internal class NodeChecks(private val descriptors: NodeDescriptorSource, private
     key: String,
     nodeId: String,
     embedded: ContinuumWorkflowModel.NodeData,
-    registered: ContinuumWorkflowModel.NodeData
+    registered: ContinuumWorkflowModel.NodeData,
   ): WorkflowIssue? {
     val differences = buildList {
       if (!sameJson(embedded.propertiesSchema, registered.propertiesSchema)) add("propertiesSchema")
@@ -118,7 +119,7 @@ internal class NodeChecks(private val descriptors: NodeDescriptorSource, private
     return WorkflowIssue(
       message = "Node '$key': the submitted ${differences.joinToString(" and ")} differ from the registered node '$nodeId'. " +
         "The registered definition was used for validation; reopen the workflow to refresh the node.",
-      node = key
+      node = key,
     )
   }
 

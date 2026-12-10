@@ -7,7 +7,7 @@ data class WorkbenchUpdateRequest(
   @field:Schema(description = "New compute and storage values; only the given fields change.", requiredMode = Schema.RequiredMode.NOT_REQUIRED, nullable = true)
   val resources: ResourceUpdate? = null,
   @field:Schema(description = "New container image (must start with an allowed image prefix).", requiredMode = Schema.RequiredMode.NOT_REQUIRED, nullable = true, example = "projectcontinuum/continuum-workbench:0.0.15")
-  val image: String? = null
+  val image: String? = null,
 )
 
 /**
@@ -28,5 +28,5 @@ data class ResourceUpdate(
   @field:Schema(description = "New volume size. Kubernetes can usually only grow a volume, and only with an expandable storage class.", requiredMode = Schema.RequiredMode.NOT_REQUIRED, nullable = true, example = "20Gi")
   val storageSize: String? = null,
   @field:Schema(description = "New storage class (DNS-1123 subdomain).", requiredMode = Schema.RequiredMode.NOT_REQUIRED, nullable = true, example = "gp3")
-  val storageClassName: String? = null
+  val storageClassName: String? = null,
 )

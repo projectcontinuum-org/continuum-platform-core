@@ -3,7 +3,11 @@ package org.projectcontinuum.core.orchestration.workflow
 import com.fasterxml.jackson.module.kotlin.KotlinModule
 import io.temporal.api.enums.v1.EventType
 import io.temporal.api.enums.v1.IndexedValueType
-import io.temporal.client.*
+import io.temporal.client.WorkflowClient
+import io.temporal.client.WorkflowClientOptions
+import io.temporal.client.WorkflowFailedException
+import io.temporal.client.WorkflowOptions
+import io.temporal.client.WorkflowStub
 import io.temporal.common.converter.DefaultDataConverter
 import io.temporal.common.converter.JacksonJsonPayloadConverter
 import io.temporal.failure.ApplicationFailure
@@ -34,8 +38,12 @@ import org.springframework.cloud.stream.function.StreamBridge
 import org.springframework.messaging.Message
 import java.io.Closeable
 import java.time.Duration
-import java.util.*
-import java.util.concurrent.*
+import java.util.UUID
+import java.util.concurrent.CompletableFuture
+import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.ExecutionException
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -61,7 +69,7 @@ class ContinuumWorkflowTest {
   private class Env(
     val testEnv: TestWorkflowEnvironment,
     val client: WorkflowClient,
-    val fakeNodeActivity: FakeContinuumNodeActivity
+    val fakeNodeActivity: FakeContinuumNodeActivity,
   ) : Closeable {
     override fun close() = testEnv.close()
   }
@@ -77,7 +85,7 @@ class ContinuumWorkflowTest {
         .setWorkflowClientOptions(WorkflowClientOptions.newBuilder().setDataConverter(dataConverter).build())
         .registerSearchAttribute("Continuum:ExecutionStatus", IndexedValueType.INDEXED_VALUE_TYPE_INT)
         .registerSearchAttribute("Continuum:WorkflowFileName", IndexedValueType.INDEXED_VALUE_TYPE_KEYWORD)
-        .build()
+        .build(),
     )
 
     testEnv.newWorker(TaskQueues.WORKFLOW_TASK_QUEUE)
@@ -97,7 +105,7 @@ class ContinuumWorkflowTest {
     env: Env,
     model: ContinuumWorkflowModel,
     workflowId: String = "test-${UUID.randomUUID()}",
-    workflowTaskTimeout: Duration? = null
+    workflowTaskTimeout: Duration? = null,
   ): Pair<IContinuumWorkflow, CompletableFuture<Map<String, Map<String, PortData>>>> {
     val stub = env.client.newWorkflowStub(
       IContinuumWorkflow::class.java,
@@ -105,7 +113,7 @@ class ContinuumWorkflowTest {
         .setWorkflowId(workflowId)
         .setTaskQueue(TaskQueues.WORKFLOW_TASK_QUEUE)
         .apply { workflowTaskTimeout?.let { timeout -> setWorkflowTaskTimeout(timeout) } }
-        .build()
+        .build(),
     )
     val future = WorkflowClient.execute(stub::start, model)
     return stub to future
@@ -116,7 +124,7 @@ class ContinuumWorkflowTest {
     val nodeStatuses: Map<String, ContinuumWorkflowModel.NodeStatus?>,
     val edgeStatuses: Map<String, ContinuumWorkflowModel.EdgeStatus?>,
     val progressPercentage: Int,
-    val workflowStatus: String
+    val workflowStatus: String,
   )
 
   /** Routes published status events into a list, one entry per event. */
@@ -131,8 +139,8 @@ class ContinuumWorkflowTest {
           nodeStatuses = update.workflow.nodes.associate { it.id to it.data.status },
           edgeStatuses = update.workflow.edges.associate { it.id to it.data?.status },
           progressPercentage = update.progressPercentage,
-          workflowStatus = update.status
-        )
+          workflowStatus = update.status,
+        ),
       )
       true
     }
@@ -140,8 +148,7 @@ class ContinuumWorkflowTest {
     return events
   }
 
-  private fun samplePortData(value: String = "sample"): PortData =
-    PortData(status = PortDataStatus.SUCCESS, contentType = "text/plain", tableSpec = emptyList(), data = value)
+  private fun samplePortData(value: String = "sample"): PortData = PortData(status = PortDataStatus.SUCCESS, contentType = "text/plain", tableSpec = emptyList(), data = value)
 
   private fun awaitInvoked(fake: FakeContinuumNodeActivity, nodeId: String, timeoutMs: Long = 5000) {
     val deadline = System.currentTimeMillis() + timeoutMs
@@ -168,7 +175,7 @@ class ContinuumWorkflowTest {
       assertTrue(result.containsKey("3"))
       assertEquals(
         mapOf("reactflow__edge-2output-1-3input-1" to ContinuumWorkflowModel.EdgeStatus.DELIVERED),
-        events.last().edgeStatuses
+        events.last().edgeStatuses,
       )
     }
   }
@@ -267,16 +274,15 @@ class ContinuumWorkflowTest {
       // D's in-1 is fed by B, in-2 by C: B is the lower port
       assertEquals(
         mapOf("shared" to "root", "k" to "from-B", "same" to 5),
-        receivedFlowVariables(env.fakeNodeActivity, "D")
+        receivedFlowVariables(env.fakeNodeActivity, "D"),
       )
     }
   }
 
   /** The entries of [variables] named under [prefix] (`<prefix>.<variable>`), keyed by the bare variable name. */
-  private fun defaultsUnder(variables: Map<String, Any>?, prefix: String): Map<String, Any> =
-    variables.orEmpty()
-      .filterKeys { name -> name.startsWith("$prefix.") }
-      .mapKeys { (name, _) -> name.removePrefix("$prefix.") }
+  private fun defaultsUnder(variables: Map<String, Any>?, prefix: String): Map<String, Any> = variables.orEmpty()
+    .filterKeys { name -> name.startsWith("$prefix.") }
+    .mapKeys { (name, _) -> name.removePrefix("$prefix.") }
 
   /** Default-variable prefixes of the `test.node.NodeX` fixtures (node ids equal the letters). */
   private val prefixA = "nodeA_A"
@@ -334,8 +340,8 @@ class ContinuumWorkflowTest {
       assertTrue(
         FlowVariables.valuesEqual(
           first = FlowVariables.extract(result.getValue("A")),
-          second = receivedD.filterKeys { it.startsWith("$prefixA.") }
-        )
+          second = receivedD.filterKeys { it.startsWith("$prefixA.") },
+        ),
       )
       // Unique names per node: the two branches' defaults never collide
       assertEquals("SUCCESS", defaultsUnder(receivedD, prefixB)["executionStatus"])
@@ -358,12 +364,13 @@ class ContinuumWorkflowTest {
       val executionException = assertFailsWith<ExecutionException> { future.get(10, TimeUnit.SECONDS) }
 
       val appFailure = (executionException.cause as WorkflowFailedException).cause as ApplicationFailure
+
       @Suppress("UNCHECKED_CAST")
       val details = appFailure.details.get(0, Map::class.java) as Map<String, Map<String, Map<String, Map<String, Any>>>>
       val failedOutputs = details.getValue("nodeErrors").getValue("B")
       assertEquals(
         setOf(IContinuumNodeActivity.NodeOutputSystemPort.ERROR.key, variableKey),
-        failedOutputs.keys
+        failedOutputs.keys,
       )
       @Suppress("UNCHECKED_CAST")
       val storedB = failedOutputs.getValue(variableKey)["data"] as Map<String, Any>
@@ -513,8 +520,8 @@ class ContinuumWorkflowTest {
       stub.updateNodeProgressSignal(
         ContinuumNodeActivitySignal(
           nodeId = "3",
-          nodeProgress = NodeProgress(progressPercentage = 42, message = "halfway")
-        )
+          nodeProgress = NodeProgress(progressPercentage = 42, message = "halfway"),
+        ),
       )
 
       latch.countDown()
@@ -541,8 +548,8 @@ class ContinuumWorkflowTest {
       stub.updateNodeProgressSignal(
         ContinuumNodeActivitySignal(
           nodeId = "does-not-exist",
-          nodeProgress = NodeProgress(progressPercentage = 0)
-        )
+          nodeProgress = NodeProgress(progressPercentage = 0),
+        ),
       )
 
       // The internal NPE on an unknown node id fails the *workflow task*, not the workflow
@@ -603,7 +610,7 @@ class ContinuumWorkflowTest {
       val expected = listOf(
         ContinuumWorkflowModel.NodeStatus.SCHEDULED,
         ContinuumWorkflowModel.NodeStatus.BUSY,
-        ContinuumWorkflowModel.NodeStatus.SUCCESS
+        ContinuumWorkflowModel.NodeStatus.SUCCESS,
       )
       assertEquals(expected, distinctStatusesOfNode2.filterNotNull())
     }
@@ -677,7 +684,7 @@ class ContinuumWorkflowTest {
         if (attemptCount.incrementAndGet() <= 2) {
           throw ApplicationFailure.newFailure(
             "Transient network error",
-            "NetworkError"
+            "NetworkError",
           ) // retryable by default
         }
       }
@@ -707,7 +714,7 @@ class ContinuumWorkflowTest {
       println("Exception caught: ${executionException.cause}")
       println("Invoked nodes: ${env.fakeNodeActivity.invokedNodeIds}")
       println("Attempt count for node 3: ${env.fakeNodeActivity.attemptCount["3"]?.get()}")
-      
+
       val workflowFailed = executionException.cause as WorkflowFailedException
       assertTrue(workflowFailed.cause is ApplicationFailure)
       assertTrue(env.fakeNodeActivity.attemptCount["3"]!!.get() > 1, "Should have retried, got ${env.fakeNodeActivity.attemptCount["3"]!!.get()}")
@@ -760,8 +767,8 @@ class ContinuumWorkflowTest {
       val baseModel = WorkflowFixtures.loadWorkflow("/test-workflows/single-node.cwf.json")
       val overriddenNode = baseModel.nodes[0].copy(
         data = baseModel.nodes[0].data.copy(
-          retryOptions = ContinuumWorkflowModel.RetryOptionsConfig(maximumAttempts = 2)
-        )
+          retryOptions = ContinuumWorkflowModel.RetryOptionsConfig(maximumAttempts = 2),
+        ),
       )
       val model = baseModel.copy(nodes = listOf(overriddenNode))
 
@@ -773,8 +780,9 @@ class ContinuumWorkflowTest {
       val workflowFailed = executionException.cause as WorkflowFailedException
       assertTrue(workflowFailed.cause is ApplicationFailure)
       assertEquals(
-        2, env.fakeNodeActivity.attemptCount["1"]!!.get(),
-        "Override should cap attempts at 2, got ${env.fakeNodeActivity.attemptCount["1"]!!.get()}"
+        2,
+        env.fakeNodeActivity.attemptCount["1"]!!.get(),
+        "Override should cap attempts at 2, got ${env.fakeNodeActivity.attemptCount["1"]!!.get()}",
       )
     }
   }
@@ -790,14 +798,14 @@ class ContinuumWorkflowTest {
       val nodeOne = baseNode.copy(
         id = "1",
         data = baseNode.data.copy(
-          retryOptions = ContinuumWorkflowModel.RetryOptionsConfig(maximumAttempts = 2)
-        )
+          retryOptions = ContinuumWorkflowModel.RetryOptionsConfig(maximumAttempts = 2),
+        ),
       )
       val nodeTwo = baseNode.copy(
         id = "2",
         data = baseNode.data.copy(
-          retryOptions = ContinuumWorkflowModel.RetryOptionsConfig(maximumAttempts = 3)
-        )
+          retryOptions = ContinuumWorkflowModel.RetryOptionsConfig(maximumAttempts = 3),
+        ),
       )
       val model = baseModel.copy(nodes = listOf(nodeOne, nodeTwo), edges = emptyList())
 
@@ -807,12 +815,14 @@ class ContinuumWorkflowTest {
         future.get(30, TimeUnit.SECONDS)
       }
       assertEquals(
-        2, env.fakeNodeActivity.attemptCount["1"]!!.get(),
-        "Node 1's override should cap attempts at 2, got ${env.fakeNodeActivity.attemptCount["1"]!!.get()}"
+        2,
+        env.fakeNodeActivity.attemptCount["1"]!!.get(),
+        "Node 1's override should cap attempts at 2, got ${env.fakeNodeActivity.attemptCount["1"]!!.get()}",
       )
       assertEquals(
-        3, env.fakeNodeActivity.attemptCount["2"]!!.get(),
-        "Node 2's override should cap attempts at 3, got ${env.fakeNodeActivity.attemptCount["2"]!!.get()}"
+        3,
+        env.fakeNodeActivity.attemptCount["2"]!!.get(),
+        "Node 2's override should cap attempts at 3, got ${env.fakeNodeActivity.attemptCount["2"]!!.get()}",
       )
     }
   }
@@ -834,8 +844,8 @@ class ContinuumWorkflowTest {
       val overriddenNode = baseNode.copy(
         id = "1",
         data = baseNode.data.copy(
-          retryOptions = ContinuumWorkflowModel.RetryOptionsConfig(maximumAttempts = 2)
-        )
+          retryOptions = ContinuumWorkflowModel.RetryOptionsConfig(maximumAttempts = 2),
+        ),
       )
       val defaultNode = baseNode.copy(id = "2")
       val model = baseModel.copy(nodes = listOf(overriddenNode, defaultNode), edges = emptyList())
@@ -854,12 +864,13 @@ class ContinuumWorkflowTest {
       assertTrue(details.getValue("nodeToOutputsMap").containsKey("2"))
 
       assertEquals(
-        2, env.fakeNodeActivity.attemptCount["1"]!!.get(),
-        "Overridden node should stop retrying at 2 attempts"
+        2,
+        env.fakeNodeActivity.attemptCount["1"]!!.get(),
+        "Overridden node should stop retrying at 2 attempts",
       )
       assertTrue(
         env.fakeNodeActivity.attemptCount["2"]!!.get() >= 4,
-        "Default node should retry past the sibling's low cap, got ${env.fakeNodeActivity.attemptCount["2"]!!.get()}"
+        "Default node should retry past the sibling's low cap, got ${env.fakeNodeActivity.attemptCount["2"]!!.get()}",
       )
     }
   }
@@ -873,8 +884,8 @@ class ContinuumWorkflowTest {
       val baseModel = WorkflowFixtures.loadWorkflow("/test-workflows/single-node.cwf.json")
       val overriddenNode = baseModel.nodes[0].copy(
         data = baseModel.nodes[0].data.copy(
-          retryOptions = ContinuumWorkflowModel.RetryOptionsConfig(doNotRetry = listOf("SpecialErrorType"))
-        )
+          retryOptions = ContinuumWorkflowModel.RetryOptionsConfig(doNotRetry = listOf("SpecialErrorType")),
+        ),
       )
       val model = baseModel.copy(nodes = listOf(overriddenNode))
 
@@ -886,8 +897,9 @@ class ContinuumWorkflowTest {
       val workflowFailed = executionException.cause as WorkflowFailedException
       assertTrue(workflowFailed.cause is ApplicationFailure)
       assertEquals(
-        1, env.fakeNodeActivity.attemptCount["1"]!!.get(),
-        "doNotRetry override should stop retries after the first attempt, got ${env.fakeNodeActivity.attemptCount["1"]!!.get()}"
+        1,
+        env.fakeNodeActivity.attemptCount["1"]!!.get(),
+        "doNotRetry override should stop retries after the first attempt, got ${env.fakeNodeActivity.attemptCount["1"]!!.get()}",
       )
     }
   }
@@ -910,9 +922,9 @@ class ContinuumWorkflowTest {
             initialIntervalSeconds = 10,
             backoffCoefficient = 2.0,
             maximumIntervalSeconds = 100,
-            maximumAttempts = 5
-          )
-        )
+            maximumAttempts = 5,
+          ),
+        ),
       )
       val model = baseModel.copy(nodes = listOf(overriddenNode))
 
@@ -931,7 +943,7 @@ class ContinuumWorkflowTest {
       // StartToCloseTimeout), which would make an upper-bound assertion flaky.
       assertTrue(
         elapsedSimulatedMillis >= 30_000,
-        "Expected at least 30s of simulated backoff delay from the override, got ${elapsedSimulatedMillis}ms"
+        "Expected at least 30s of simulated backoff delay from the override, got ${elapsedSimulatedMillis}ms",
       )
     }
   }
@@ -942,7 +954,7 @@ class ContinuumWorkflowTest {
       env.fakeNodeActivity.throwOnInvoke["1"] = {
         throw ApplicationFailure.newNonRetryableFailure(
           "Invalid configuration",
-          "ConfigError"
+          "ConfigError",
         )
       }
       // Don't set successOutputs - we want this to throw immediately
@@ -1004,15 +1016,15 @@ class ContinuumWorkflowTest {
           "A" to ContinuumWorkflowModel.NodeStatus.FAILED,
           "B" to ContinuumWorkflowModel.NodeStatus.SKIPPED,
           "C" to ContinuumWorkflowModel.NodeStatus.SKIPPED,
-          "D" to ContinuumWorkflowModel.NodeStatus.SKIPPED
+          "D" to ContinuumWorkflowModel.NodeStatus.SKIPPED,
         ),
-        finalEvent.nodeStatuses
+        finalEvent.nodeStatuses,
       )
       // Every edge leads into a skipped node, so every wire is broken
       val broken = ContinuumWorkflowModel.EdgeStatus.BROKEN
       assertEquals(
         mapOf("edge-A-B" to broken, "edge-A-C" to broken, "edge-B-D" to broken, "edge-C-D" to broken),
-        finalEvent.edgeStatuses
+        finalEvent.edgeStatuses,
       )
       assertEquals(100, finalEvent.progressPercentage)
       // Skipped nodes are not errors
@@ -1057,9 +1069,9 @@ class ContinuumWorkflowTest {
           "edge-A-B" to delivered,
           "edge-A-C" to delivered,
           "edge-B-D" to delivered,
-          "edge-C-D" to ContinuumWorkflowModel.EdgeStatus.BROKEN
+          "edge-C-D" to ContinuumWorkflowModel.EdgeStatus.BROKEN,
         ),
-        finalEvent.edgeStatuses
+        finalEvent.edgeStatuses,
       )
     }
   }

@@ -4,9 +4,9 @@ import org.projectcontinuum.core.commons.model.ContinuumWorkflowModel
 import org.projectcontinuum.core.commons.model.PortData
 import org.projectcontinuum.core.commons.model.PortDataStatus
 import org.projectcontinuum.core.commons.workflow.fixtures.LoopWorkflowBuilder
+import org.projectcontinuum.core.commons.workflow.loop.LoopTopology
 import org.projectcontinuum.core.orchestration.workflow.fixtures.WorkflowFixtures
 import org.projectcontinuum.core.orchestration.workflow.loop.LoopReadinessGate
-import org.projectcontinuum.core.commons.workflow.loop.LoopTopology
 import org.projectcontinuum.core.orchestration.workflow.loop.NodeDispatchPayload
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -16,8 +16,7 @@ import kotlin.test.assertSame
 /** Pure plumbing pieces of loop runs: loop nodes in readiness, dispatch payload and progress. */
 class LoopPlumbingTest {
 
-  private fun portData(status: PortDataStatus) =
-    PortData(status = status, contentType = "text/plain", tableSpec = emptyList(), data = "x")
+  private fun portData(status: PortDataStatus) = PortData(status = status, contentType = "text/plain", tableSpec = emptyList(), data = "x")
 
   private val delivered = mapOf("out" to portData(status = PortDataStatus.SUCCESS))
   private val failed = mapOf("\$error" to portData(status = PortDataStatus.FAILED))
@@ -45,7 +44,7 @@ class LoopPlumbingTest {
       continuumWorkflow = model,
       nodeOutputMap = emptyMap(),
       nodeErrorsMap = emptyMap(),
-      loopGate = activeGate
+      loopGate = activeGate,
     )
     val readyAtTheEnd = NodeReadiness.getReadyNodes(continuumWorkflow = model, nodeOutputMap = everythingDone, nodeErrorsMap = emptyMap())
 
@@ -59,7 +58,7 @@ class LoopPlumbingTest {
     val skipped = NodeReadiness.getNodesToSkip(
       continuumWorkflow = model,
       nodeOutputMap = emptyMap(),
-      nodeErrorsMap = mapOf("seed" to failed)
+      nodeErrorsMap = mapOf("seed" to failed),
     )
 
     assertEquals(listOf("fetch", "parse", "write"), skipped.map { node -> node.id })
@@ -85,17 +84,17 @@ class LoopPlumbingTest {
     val halfDone = WorkflowProgress.percentage(
       nodes = model.nodes,
       nodeToOutputsMap = mapOf("seed" to delivered, "fetch" to delivered),
-      nodeErrorsMap = emptyMap()
+      nodeErrorsMap = emptyMap(),
     )
     val allDone = WorkflowProgress.percentage(
       nodes = model.nodes,
       nodeToOutputsMap = mapOf("seed" to delivered, "fetch" to delivered, "parse" to delivered),
-      nodeErrorsMap = mapOf("write" to failed)
+      nodeErrorsMap = mapOf("write" to failed),
     )
     val onlyLoops = WorkflowProgress.percentage(
       nodes = model.nodes.filter { node -> node.id == "L" || node.id == "E" },
       nodeToOutputsMap = emptyMap(),
-      nodeErrorsMap = emptyMap()
+      nodeErrorsMap = emptyMap(),
     )
 
     assertEquals(50, halfDone)
@@ -112,7 +111,7 @@ class LoopPlumbingTest {
     val percentage = WorkflowProgress.percentage(
       nodes = skippedWrite,
       nodeToOutputsMap = mapOf("seed" to delivered),
-      nodeErrorsMap = emptyMap()
+      nodeErrorsMap = emptyMap(),
     )
 
     assertEquals(50, percentage)

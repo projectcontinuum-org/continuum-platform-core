@@ -22,7 +22,7 @@ class CacheConfig {
     cacheManager.setCaffeine(
       Caffeine.newBuilder()
         .expireAfterWrite(10, TimeUnit.SECONDS)
-        .maximumSize(10_000)
+        .maximumSize(10_000),
     )
     return cacheManager
   }

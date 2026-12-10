@@ -24,5 +24,5 @@ data class PartialRunPlan(
   val notRequestedNodeIds: List<String>,
   val preservedOutputIds: List<String>,
   val droppedLoopSeedIds: List<String>,
-  val droppedStaleOutputIds: List<String>
+  val droppedStaleOutputIds: List<String>,
 )

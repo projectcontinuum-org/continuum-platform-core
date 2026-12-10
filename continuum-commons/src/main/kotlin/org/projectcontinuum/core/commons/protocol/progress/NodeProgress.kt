@@ -11,11 +11,11 @@ data class NodeProgress @JsonCreator constructor(
   @field:Schema(description = "Human-readable progress message.", requiredMode = Schema.RequiredMode.NOT_REQUIRED, nullable = true, example = "Uploading outputs")
   @param:JsonProperty("message") val message: String? = null,
   @field:Schema(description = "Status per stage: stage name → status.", requiredMode = Schema.RequiredMode.NOT_REQUIRED, nullable = true, example = "{\"Download inputs\": \"COMPLETED\", \"Execute\": \"IN_PROGRESS\"}")
-  @param:JsonProperty("stageStatus") val stageStatus: Map<String,StageStatus>? = null,
+  @param:JsonProperty("stageStatus") val stageStatus: Map<String, StageStatus>? = null,
   @field:Schema(description = "Duration of the current stage so far, in milliseconds.", requiredMode = Schema.RequiredMode.NOT_REQUIRED, nullable = true, example = "1250")
   @param:JsonProperty("stageDurationMs") val stageDurationMs: Long? = null,
   @field:Schema(description = "Time since the node started, in milliseconds.", requiredMode = Schema.RequiredMode.NOT_REQUIRED, nullable = true, example = "4100")
-  @param:JsonProperty("totalDurationMs") val totalDurationMs: Long? = null
+  @param:JsonProperty("totalDurationMs") val totalDurationMs: Long? = null,
 )
 
 @Schema(name = "NodeStageStatus", description = "Status of one stage of a running node.")
@@ -24,5 +24,5 @@ enum class StageStatus {
   IN_PROGRESS,
   COMPLETED,
   FAILED,
-  SKIPPED
+  SKIPPED,
 }

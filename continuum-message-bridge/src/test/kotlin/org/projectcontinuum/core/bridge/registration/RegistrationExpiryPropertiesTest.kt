@@ -1,12 +1,12 @@
 package org.projectcontinuum.core.bridge.registration
 
-import org.junit.jupiter.api.Test
-import org.springframework.boot.test.context.runner.ApplicationContextRunner
-import org.springframework.core.env.SystemEnvironmentPropertySource
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNotNull
 import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.Test
+import org.springframework.boot.test.context.runner.ApplicationContextRunner
+import org.springframework.core.env.SystemEnvironmentPropertySource
 
 class RegistrationExpiryPropertiesTest {
 
@@ -29,7 +29,7 @@ class RegistrationExpiryPropertiesTest {
     // Given both settings given as properties; when the bean is created; then the given values are used.
     runner.withPropertyValues(
       "continuum.core.bridge.registration.min-ttl-seconds=5",
-      "continuum.core.bridge.registration.max-ttl-seconds=600"
+      "continuum.core.bridge.registration.max-ttl-seconds=600",
     ).run { context ->
       val properties = context.getBean(RegistrationExpiryProperties::class.java)
 
@@ -47,8 +47,8 @@ class RegistrationExpiryPropertiesTest {
         "testEnvironmentVariables",
         mapOf(
           "CONTINUUM_CORE_BRIDGE_REGISTRATION_MIN_TTL_SECONDS" to "5",
-          "CONTINUUM_CORE_BRIDGE_REGISTRATION_MAX_TTL_SECONDS" to "900"
-        )
+          "CONTINUUM_CORE_BRIDGE_REGISTRATION_MAX_TTL_SECONDS" to "900",
+        ),
       )
       context.environment.propertySources.addFirst(environmentVariables)
     }.run { context ->
@@ -65,7 +65,7 @@ class RegistrationExpiryPropertiesTest {
     // names the maximum property.
     runner.withPropertyValues(
       "continuum.core.bridge.registration.min-ttl-seconds=100",
-      "continuum.core.bridge.registration.max-ttl-seconds=50"
+      "continuum.core.bridge.registration.max-ttl-seconds=50",
     ).run { context ->
       assertFailureNames(failure = context.startupFailure, propertyName = "continuum.core.bridge.registration.max-ttl-seconds")
     }
@@ -75,7 +75,7 @@ class RegistrationExpiryPropertiesTest {
   fun `a minimum below one second stops the bridge from starting`() {
     // Given a minimum of 0; when the context starts; then startup fails with a message that names the minimum property.
     runner.withPropertyValues(
-      "continuum.core.bridge.registration.min-ttl-seconds=0"
+      "continuum.core.bridge.registration.min-ttl-seconds=0",
     ).run { context ->
       assertFailureNames(failure = context.startupFailure, propertyName = "continuum.core.bridge.registration.min-ttl-seconds")
     }

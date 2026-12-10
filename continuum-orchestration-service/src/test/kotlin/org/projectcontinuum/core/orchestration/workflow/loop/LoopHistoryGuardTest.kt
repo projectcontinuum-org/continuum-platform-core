@@ -21,7 +21,7 @@ class LoopHistoryGuardTest {
     assertEquals(
       "Loop 'L' stopped before iteration 812: the run history has 40,012 events and would reach Temporal's limit. " +
         "Lower maxIterations or move work out of the loop.",
-      guard.stopMessage(loopId = "L", iteration = 812)
+      guard.stopMessage(loopId = "L", iteration = 812),
     )
   }
 

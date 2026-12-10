@@ -14,19 +14,14 @@ import java.net.URISyntaxException
 @Converter(autoApply = true)
 class UriAttributeConverter : AttributeConverter<URI, String> {
 
-    override fun convertToDatabaseColumn(attribute: URI?): String? {
-        return attribute?.toString()
-    }
+  override fun convertToDatabaseColumn(attribute: URI?): String? = attribute?.toString()
 
-    override fun convertToEntityAttribute(dbData: String?): URI? {
-        return dbData?.let { storedValue -> parseLeniently(storedValue) }
-    }
+  override fun convertToEntityAttribute(dbData: String?): URI? = dbData?.let { storedValue -> parseLeniently(storedValue) }
 
-    private fun parseLeniently(storedValue: String): URI =
-        try {
-            URI(storedValue)
-        } catch (e: URISyntaxException) {
-            // The multi-argument constructor quotes every character that is illegal in a path.
-            URI(null, null, storedValue, null)
-        }
+  private fun parseLeniently(storedValue: String): URI = try {
+    URI(storedValue)
+  } catch (e: URISyntaxException) {
+    // The multi-argument constructor quotes every character that is illegal in a path.
+    URI(null, null, storedValue, null)
+  }
 }

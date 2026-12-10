@@ -9,7 +9,7 @@ data class WorkbenchLivenessResponse(
   @field:Schema(
     description = "Stored workbench status.",
     allowableValues = ["PENDING", "RUNNING", "FAILED", "SUSPENDED", "UNKNOWN", "TERMINATING", "DELETED"],
-    example = "RUNNING"
+    example = "RUNNING",
   )
-  val status: String
+  val status: String,
 )

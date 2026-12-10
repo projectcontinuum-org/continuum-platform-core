@@ -1,8 +1,8 @@
 package org.projectcontinuum.core.commons.utils
 
+import com.fasterxml.jackson.databind.ObjectMapper
 import org.projectcontinuum.core.protocol.data.table.DataCell
 import org.projectcontinuum.core.protocol.data.table.DataRow
-import com.fasterxml.jackson.databind.ObjectMapper
 import org.w3c.dom.Document
 import org.xml.sax.InputSource
 import java.io.StringReader
@@ -24,7 +24,7 @@ class DataRowToMapConverter {
 
   fun toDataRow(
     rowNumber: Long,
-    data: Map<String, Any>
+    data: Map<String, Any>,
   ): DataRow {
     val dataCells = data.entries.map {
       createDataCell(it.key, it.value)
@@ -36,15 +36,13 @@ class DataRowToMapConverter {
   }
 
   fun toMap(
-    dataRow: DataRow
-  ): Map<String, Any> {
-    return dataRow.cells.associate { dataCell ->
-      createMapEntry(dataCell)
-    }
+    dataRow: DataRow,
+  ): Map<String, Any> = dataRow.cells.associate { dataCell ->
+    createMapEntry(dataCell)
   }
 
   private fun createMapEntry(
-    dataCell: DataCell
+    dataCell: DataCell,
   ): Pair<String, Any> {
     val name = dataCell.name
     val valueString = String(dataCell.value.array(), StandardCharsets.UTF_8)
@@ -64,7 +62,7 @@ class DataRowToMapConverter {
 
   private fun createDataCell(
     cellName: String,
-    cellValue: Any
+    cellValue: Any,
   ): DataCell {
     val mimeType = when {
       cellValue is Document && isSvgDocument(cellValue) -> MIME_SVG

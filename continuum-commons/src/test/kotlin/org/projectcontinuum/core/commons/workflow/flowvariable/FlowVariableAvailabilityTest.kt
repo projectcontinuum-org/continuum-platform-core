@@ -28,8 +28,7 @@ class FlowVariableAvailabilityTest {
     return mapOf("out" to dataPort, NodeOutputSystemPort.VARIABLE.key to FlowVariables.toPortData(variables = ownVariables))
   }
 
-  private fun scopesByName(variables: List<FlowVariableAvailability.AvailableVariable>) =
-    variables.associate { variable -> variable.name to variable.scope }
+  private fun scopesByName(variables: List<FlowVariableAvailability.AvailableVariable>) = variables.associate { variable -> variable.name to variable.scope }
 
   @Test
   fun `a grandparent's variable reaches a node through a parent that never produced outputs`() {
@@ -48,10 +47,10 @@ class FlowVariableAvailabilityTest {
           value = 1,
           sourceNodeId = "A",
           scope = FlowVariableAvailability.VariableScope.UPSTREAM,
-          origin = FlowVariableAvailability.VariableOrigin.INHERITED
-        )
+          origin = FlowVariableAvailability.VariableOrigin.INHERITED,
+        ),
       ),
-      result.variables
+      result.variables,
     )
     assertEquals(emptyList(), result.conflicts)
     assertFalse(result.onlyBuiltIn)
@@ -69,14 +68,14 @@ class FlowVariableAvailabilityTest {
         node(id = "A", inputPortIds = emptyList()),
         node(id = "B", inputPortIds = listOf("in")),
         node(id = "C", inputPortIds = listOf("in")),
-        node(id = "D", inputPortIds = listOf("first", "second"))
+        node(id = "D", inputPortIds = listOf("first", "second")),
       ),
       edges = listOf(
         edge(source = "A", target = "B"),
         edge(source = "A", target = "C"),
         edge(source = "B", target = "D", targetHandle = "first"),
-        edge(source = "C", target = "D", targetHandle = "second")
-      )
+        edge(source = "C", target = "D", targetHandle = "second"),
+      ),
     )
     val outputs = mapOf("A" to completed(), "B" to completed(mapOf("k" to "from-B")), "C" to completed(mapOf("k" to "from-C")))
 
@@ -91,16 +90,16 @@ class FlowVariableAvailabilityTest {
           value = "from-B",
           sourceNodeId = "B",
           scope = FlowVariableAvailability.VariableScope.UPSTREAM,
-          origin = FlowVariableAvailability.VariableOrigin.INHERITED
-        )
+          origin = FlowVariableAvailability.VariableOrigin.INHERITED,
+        ),
       ),
-      result.variables
+      result.variables,
     )
     // ... while the conflict itself is still surfaced, for a UI that wants to explain the choice (as the Node
     // Outputs tab does with an info banner).
     assertEquals(
       listOf(FlowVariableAvailability.VariableConflict(name = "k", keptFromNodeId = "B", ignoredFromNodeId = "C")),
-      result.conflicts
+      result.conflicts,
     )
     // Every ancestor of D (A, B, C) is cached, so nothing is missing.
     assertFalse(result.someAncestorNotRun)
@@ -128,7 +127,7 @@ class FlowVariableAvailabilityTest {
     // run) is always offered inside a loop.
     assertEquals(
       mapOf("total" to FlowVariableAvailability.VariableScope.UPSTREAM, "iteration" to FlowVariableAvailability.VariableScope.BUILTIN),
-      scopesByName(result.variables)
+      scopesByName(result.variables),
     )
     val iteration = result.variables.single { variable -> variable.name == "iteration" }
     assertEquals(1, iteration.value)
@@ -174,7 +173,7 @@ class FlowVariableAvailabilityTest {
       .build()
     val outputs = mapOf(
       "append" to completed(mapOf("total" to 9)), // what the last iteration's member set
-      "L" to completed(mapOf("total" to 42)) // the loop's own stored, ground-truth carried output
+      "L" to completed(mapOf("total" to 42)), // the loop's own stored, ground-truth carried output
     )
 
     // When: asking what "fetch" (the loop's entry member) can read.
@@ -227,7 +226,7 @@ class FlowVariableAvailabilityTest {
     val workflow = LoopWorkflowBuilder().source(id = "A").step(id = "B").edge(from = "A", to = "B").build()
     val outputs = mapOf(
       "A" to completed(mapOf("x" to 1, "keep" to "a")),
-      "B" to completed(mapOf("x" to 10, "mine" to true))
+      "B" to completed(mapOf("x" to 10, "mine" to true)),
     )
 
     // When: asking what B has (the Node Outputs tab's point of view: B has already run).
@@ -276,11 +275,11 @@ class FlowVariableAvailabilityTest {
       title = id,
       nodeModel = "test.node.$id",
       inputs = inputPortIds.associateWith { textPort }.ifEmpty { null },
-      outputs = mapOf("out" to textPort)
+      outputs = mapOf("out" to textPort),
     ),
     width = 1,
     height = 1,
-    selected = false
+    selected = false,
   )
 
   private fun edge(source: String, target: String, targetHandle: String = "in") = ContinuumWorkflowModel.Edge(
@@ -288,6 +287,6 @@ class FlowVariableAvailabilityTest {
     source = source,
     target = target,
     sourceHandle = "out",
-    targetHandle = targetHandle
+    targetHandle = targetHandle,
   )
 }

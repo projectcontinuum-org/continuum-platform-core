@@ -10,8 +10,8 @@ import org.projectcontinuum.core.commons.model.LoopNode
 import org.projectcontinuum.core.commons.model.WORKFLOW_SUPPORTED_VERSION_MAX
 import java.util.Optional
 import kotlin.test.assertEquals
-import kotlin.test.assertFalse
 import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -29,20 +29,19 @@ class DataConverterLoopFieldsTest {
     description = "d",
     title = "t",
     nodeModel = nodeModel,
-    collapsed = collapsed
+    collapsed = collapsed,
   )
 
-  private fun node(id: String, type: String, data: ContinuumWorkflowModel.NodeData, parentId: String? = null) =
-    ContinuumWorkflowModel.Node(
-      id = id,
-      type = type,
-      position = ContinuumWorkflowModel.Position(x = 40.0, y = 60.0),
-      data = data,
-      width = 224,
-      height = 100,
-      selected = false,
-      parentId = parentId
-    )
+  private fun node(id: String, type: String, data: ContinuumWorkflowModel.NodeData, parentId: String? = null) = ContinuumWorkflowModel.Node(
+    id = id,
+    type = type,
+    position = ContinuumWorkflowModel.Position(x = 40.0, y = 60.0),
+    data = data,
+    width = 224,
+    height = 100,
+    selected = false,
+    parentId = parentId,
+  )
 
   private fun payloadJson(value: Any): String {
     val payload: Optional<Payload> = dataConverter.toPayload(value)
@@ -51,7 +50,7 @@ class DataConverterLoopFieldsTest {
 
   private fun fromJson(json: String): ContinuumWorkflowModel {
     val template = dataConverter.toPayload(
-      ContinuumWorkflowModel(version = WORKFLOW_SUPPORTED_VERSION_MAX, name = "template")
+      ContinuumWorkflowModel(version = WORKFLOW_SUPPORTED_VERSION_MAX, name = "template"),
     ).get()
     val payload = template.toBuilder()
       .setData(ByteString.copyFromUtf8(json))
@@ -64,7 +63,7 @@ class DataConverterLoopFieldsTest {
     val loop = node(
       id = "loop-1",
       type = LoopNode.NODE_TYPE,
-      data = nodeData(nodeModel = LoopNode.NODE_MODEL, collapsed = true)
+      data = nodeData(nodeModel = LoopNode.NODE_MODEL, collapsed = true),
     )
     val member = node(id = "fetch", type = "BaseNode", data = nodeData(nodeModel = "org.test.Step"), parentId = "loop-1")
     val workflow = ContinuumWorkflowModel(version = WORKFLOW_SUPPORTED_VERSION_MAX, name = "loops.cwf", nodes = listOf(loop, member))
@@ -117,7 +116,7 @@ class DataConverterLoopFieldsTest {
     // And a payload with no version cannot be read, because the field is required and has no default
     val withoutVersion = """{"name": "versioned.cwf", "nodes": [], "edges": []}"""
     val failure = assertFailsWith<DataConverterException>(
-      block = { fromJson(json = withoutVersion) }
+      block = { fromJson(json = withoutVersion) },
     )
 
     // The failure is about the missing version, not some unrelated payload problem
@@ -126,7 +125,7 @@ class DataConverterLoopFieldsTest {
       .toList()
     assertTrue(
       actual = causeMessages.any { message -> message.contains(other = "version") },
-      message = causeMessages.toString()
+      message = causeMessages.toString(),
     )
   }
 }

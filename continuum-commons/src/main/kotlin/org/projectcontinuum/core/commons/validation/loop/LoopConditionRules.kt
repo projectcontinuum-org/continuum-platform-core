@@ -21,7 +21,7 @@ internal class LoopConditionRules(private val validator: LoopConditionValidator)
     val loopKey: String,
     val condition: Any?,
     val schemaRejected: Boolean,
-    val maxIterations: Int? = null
+    val maxIterations: Int? = null,
   )
 
   class Issues(val errors: List<WorkflowIssue>, val warnings: List<WorkflowIssue>)
@@ -35,14 +35,15 @@ internal class LoopConditionRules(private val validator: LoopConditionValidator)
         is LoopConditionCheckResult.Invalid -> errors += WorkflowIssue(
           message = "Loop '${loop.loopKey}': the condition ${result.message}.",
           node = loop.loopKey,
-          property = LoopNodeDescriptor.CONDITION_PROPERTY
+          property = LoopNodeDescriptor.CONDITION_PROPERTY,
         )
+
         is LoopConditionCheckResult.Valid -> if (result.readVariables.isEmpty()) {
           warnings += WorkflowIssue(
             message = "Loop '${loop.loopKey}': the condition reads no flow variable, so it never changes; the loop runs " +
               "until maxIterations and then follows onLimit.",
             node = loop.loopKey,
-            property = LoopNodeDescriptor.CONDITION_PROPERTY
+            property = LoopNodeDescriptor.CONDITION_PROPERTY,
           )
         }
       }

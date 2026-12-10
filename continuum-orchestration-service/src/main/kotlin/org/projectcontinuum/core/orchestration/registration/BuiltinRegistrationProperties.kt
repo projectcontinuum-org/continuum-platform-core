@@ -24,7 +24,7 @@ class BuiltinRegistrationProperties(
   @Value("\${$PROPERTY_PREFIX.ttl-seconds:${RegistrationTiming.DEFAULT_TTL_SECONDS}}")
   ttlSeconds: Int,
   @Value("\${$PROPERTY_PREFIX.jitter-percent:${RegistrationTiming.DEFAULT_JITTER_PERCENT}}")
-  jitterPercent: Int
+  jitterPercent: Int,
 ) {
 
   /** The validated timing; building it here makes an invalid configuration fail when the bean is created. */
@@ -32,7 +32,7 @@ class BuiltinRegistrationProperties(
     intervalSeconds = intervalSeconds,
     ttlSeconds = ttlSeconds,
     jitterPercent = jitterPercent,
-    propertyPrefix = PROPERTY_PREFIX
+    propertyPrefix = PROPERTY_PREFIX,
   )
 
   companion object {

@@ -24,7 +24,7 @@ object BuiltinNodeRegistrationRequests {
     definition: BuiltinNodeDefinition,
     workerId: String,
     registeredAt: Instant,
-    ttlSeconds: Int
+    ttlSeconds: Int,
   ): FeatureRegistrationRequest {
     // The manifest is the node's definition (ports, schemas, defaults) as JSON, the same form a worker announces.
     val nodeManifestJson = manifestMapper.writeValueAsString(definition.nodeData)

@@ -26,5 +26,5 @@ data class WorkflowScheduleResponse(
   @field:Schema(description = "When the schedule row was last changed (ISO-8601, UTC).", example = "2026-11-21T09:00:00Z")
   val updatedAt: Instant,
   @field:Schema(description = "The workflow each fire runs.")
-  val continuumWorkflowModel: ContinuumWorkflowModel
+  val continuumWorkflowModel: ContinuumWorkflowModel,
 )

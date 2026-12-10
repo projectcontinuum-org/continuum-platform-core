@@ -21,17 +21,15 @@ class S3Config {
     @Value("\${continuum.core.api-server.storage.bucket-name}")
     awsProfileName: String,
     @Value("\${continuum.core.api-server.storage.bucket-region}")
-    awsRegion: String
-  ): S3AsyncClient {
-    return S3CrtAsyncClient.builder()
-      .region(Region.of(awsRegion))
-      .credentialsProvider(
-        ProfileCredentialsProvider.builder()
-          .profileName(awsProfileName)
-          .build()
-      )
-      .build()
-  }
+    awsRegion: String,
+  ): S3AsyncClient = S3CrtAsyncClient.builder()
+    .region(Region.of(awsRegion))
+    .credentialsProvider(
+      ProfileCredentialsProvider.builder()
+        .profileName(awsProfileName)
+        .build(),
+    )
+    .build()
 
   @Bean
   @ConditionalOnProperty(name = ["continuum.core.api-server.storage.type"], havingValue = "minio")
@@ -45,7 +43,7 @@ class S3Config {
     @Value("\${continuum.core.api-server.storage.minio.secret-key}")
     minioSecretKey: String,
     @Value("\${continuum.core.api-server.storage.bucket-region}")
-    awsRegion: String
+    awsRegion: String,
   ): S3AsyncClient {
     require(storageType == "minio") { "Storage type must be 'minio' to configure MinIO client" }
     return S3AsyncClient.builder()
@@ -54,8 +52,8 @@ class S3Config {
       .forcePathStyle(true)
       .credentialsProvider(
         StaticCredentialsProvider.create(
-          AwsBasicCredentials.create(minioAccessKey, minioSecretKey)
-        )
+          AwsBasicCredentials.create(minioAccessKey, minioSecretKey),
+        ),
       )
       .forcePathStyle(true)
       .build()
@@ -63,11 +61,8 @@ class S3Config {
 
   @Bean
   fun s3TransferManager(
-    s3AsyncClient: S3AsyncClient
-  ): S3TransferManager {
-    return S3TransferManager.builder()
-      .s3Client(s3AsyncClient)
-      .build()
-  }
-
+    s3AsyncClient: S3AsyncClient,
+  ): S3TransferManager = S3TransferManager.builder()
+    .s3Client(s3AsyncClient)
+    .build()
 }

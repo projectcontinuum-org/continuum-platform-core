@@ -64,14 +64,14 @@ class NulCharacterRequestBodyPostgresTest {
   private fun storedCredentialCount(): Int = jdbc.queryForObject(
     "SELECT COUNT(*) FROM credentials WHERE user_id = ?",
     Int::class.java,
-    USER_ID
+    USER_ID,
   )!!
 
   /** Number of stored versions of the credential type [type]. */
   private fun storedTypeCount(type: String): Int = jdbc.queryForObject(
     "SELECT COUNT(*) FROM credential_types WHERE type = ?",
     Int::class.java,
-    type
+    type,
   )!!
 
   /** Sends [json] as a create-credential body for [USER_ID]. */
@@ -79,7 +79,7 @@ class NulCharacterRequestBodyPostgresTest {
     post("/api/v1/credentials")
       .header("x-continuum-user-id", USER_ID)
       .contentType(MediaType.APPLICATION_JSON)
-      .content(json)
+      .content(json),
   )
 
   @Test
@@ -129,7 +129,7 @@ class NulCharacterRequestBodyPostgresTest {
       put("/api/v1/credentials/to-update")
         .header("x-continuum-user-id", USER_ID)
         .contentType(MediaType.APPLICATION_JSON)
-        .content("""{"description":"line\u0000"}""")
+        .content("""{"description":"line\u0000"}"""),
     )
       .andExpect(status().isBadRequest)
       .andExpect(jsonPath("$.pointer").value("/description"))
@@ -139,7 +139,7 @@ class NulCharacterRequestBodyPostgresTest {
       "SELECT description FROM credentials WHERE user_id = ? AND name = ?",
       String::class.java,
       USER_ID,
-      "to-update"
+      "to-update",
     )
     assertEquals(null, description)
   }

@@ -1,9 +1,9 @@
 plugins {
-    kotlin("jvm")
-    kotlin("plugin.spring")
-    id("org.springframework.boot") version "4.0.6"
-    id("io.spring.dependency-management") version "1.1.6"
-    id("com.google.cloud.tools.jib") version "3.4.4"
+  kotlin("jvm")
+  kotlin("plugin.spring")
+  id("org.springframework.boot") version "4.0.6"
+  id("io.spring.dependency-management") version "1.1.6"
+  id("com.google.cloud.tools.jib") version "3.4.4"
 }
 
 group = "org.projectcontinuum.core"
@@ -11,96 +11,96 @@ description = "Continuum Orchestration Service — standalone workflow orchestra
 version = property("platformVersion").toString()
 
 java {
-    toolchain {
-        languageVersion = JavaLanguageVersion.of(21)
-    }
+  toolchain {
+    languageVersion = JavaLanguageVersion.of(21)
+  }
 }
 
 repositories {
-    mavenCentral()
-    maven("https://packages.confluent.io/maven/")
+  mavenCentral()
+  maven("https://packages.confluent.io/maven/")
 }
 
 dependencies {
-    // Spring Boot dependencies
-    implementation("org.springframework.boot:spring-boot-starter")
-    implementation("org.springframework.boot:spring-boot-starter-web")
-    implementation("org.springframework.boot:spring-boot-starter-actuator")
+  // Spring Boot dependencies
+  implementation("org.springframework.boot:spring-boot-starter")
+  implementation("org.springframework.boot:spring-boot-starter-web")
+  implementation("org.springframework.boot:spring-boot-starter-actuator")
 
-    // Kotlin dependencies
-    implementation("org.jetbrains.kotlin:kotlin-reflect")
+  // Kotlin dependencies
+  implementation("org.jetbrains.kotlin:kotlin-reflect")
 
-    // Spring Cloud Stream dependencies
-    implementation("io.confluent:kafka-avro-serializer:7.6.1")
-    implementation("io.confluent:kafka-schema-registry-client:7.6.1")
-    implementation("org.springframework.cloud:spring-cloud-starter-stream-kafka")
+  // Spring Cloud Stream dependencies
+  implementation("io.confluent:kafka-avro-serializer:7.6.1")
+  implementation("io.confluent:kafka-schema-registry-client:7.6.1")
+  implementation("org.springframework.cloud:spring-cloud-starter-stream-kafka")
 
-    // Project dependencies
-    implementation(project(":continuum-commons"))
-    implementation(project(":continuum-avro-schemas"))
+  // Project dependencies
+  implementation(project(":continuum-commons"))
+  implementation(project(":continuum-avro-schemas"))
 
-    // Jackson dependencies
-    implementation("org.springframework.boot:spring-boot-starter-json")
-    implementation("tools.jackson.module:jackson-module-kotlin")
-    implementation("com.fasterxml.jackson.module:jackson-module-kotlin")  // TODO: Remove once Temporal supports the latest version of jackson-module-kotlin
+  // Jackson dependencies
+  implementation("org.springframework.boot:spring-boot-starter-json")
+  implementation("tools.jackson.module:jackson-module-kotlin")
+  implementation("com.fasterxml.jackson.module:jackson-module-kotlin") // TODO: Remove once Temporal supports the latest version of jackson-module-kotlin
 
-    // Temporal dependencies
-    implementation("io.temporal:temporal-sdk")
-    implementation("io.temporal:temporal-kotlin")
-    implementation("io.temporal:temporal-spring-boot-starter")
+  // Temporal dependencies
+  implementation("io.temporal:temporal-sdk")
+  implementation("io.temporal:temporal-kotlin")
+  implementation("io.temporal:temporal-spring-boot-starter")
 
-    // Loop conditions: the cel-java validator and evaluator behind the continuum-commons interfaces. This
-    // module and continuum-api-server are the only ones that get cel-java (and with it protobuf-java 4.x, guava 33.x).
-    implementation(project(":continuum-loop-condition"))
-    constraints {
-        // cel-java (above) raises protobuf-java to 4.x; keep protobuf-java-util (declared 3.25.x by Temporal's
-        // serviceclient) on the same version. A constraint, not a force: a higher requested version still wins.
-        implementation(libs.protobuf.java.util) {
-            because("protobuf-java-util must match protobuf-java 4.x that cel-java brings")
-        }
+  // Loop conditions: the cel-java validator and evaluator behind the continuum-commons interfaces. This
+  // module and continuum-api-server are the only ones that get cel-java (and with it protobuf-java 4.x, guava 33.x).
+  implementation(project(":continuum-loop-condition"))
+  constraints {
+    // cel-java (above) raises protobuf-java to 4.x; keep protobuf-java-util (declared 3.25.x by Temporal's
+    // serviceclient) on the same version. A constraint, not a force: a higher requested version still wins.
+    implementation(libs.protobuf.java.util) {
+      because("protobuf-java-util must match protobuf-java 4.x that cel-java brings")
     }
+  }
 
-    // Test dependencies
-    // Shared test builders from continuum-commons' tests (LoopWorkflowBuilder)
-    testImplementation(project(path = ":continuum-commons", configuration = "testClassesElements"))
-    testImplementation("org.springframework.boot:spring-boot-starter-test")
-    testImplementation("org.jetbrains.kotlin:kotlin-test-junit5")
-    testRuntimeOnly("org.junit.platform:junit-platform-launcher")
-    testImplementation("io.temporal:temporal-testing")
-    testImplementation("org.mockito.kotlin:mockito-kotlin:5.3.1")
-    testImplementation("org.springframework.cloud:spring-cloud-stream-test-support")
-    testImplementation("org.springframework.cloud:spring-cloud-stream-test-binder")
-    // spike.CelInWorkflowSpikeTest calls cel-java directly (in-workflow evaluation + replay regression test)
-    testImplementation(libs.cel)
+  // Test dependencies
+  // Shared test builders from continuum-commons' tests (LoopWorkflowBuilder)
+  testImplementation(project(path = ":continuum-commons", configuration = "testClassesElements"))
+  testImplementation("org.springframework.boot:spring-boot-starter-test")
+  testImplementation("org.jetbrains.kotlin:kotlin-test-junit5")
+  testRuntimeOnly("org.junit.platform:junit-platform-launcher")
+  testImplementation("io.temporal:temporal-testing")
+  testImplementation("org.mockito.kotlin:mockito-kotlin:5.3.1")
+  testImplementation("org.springframework.cloud:spring-cloud-stream-test-support")
+  testImplementation("org.springframework.cloud:spring-cloud-stream-test-binder")
+  // spike.CelInWorkflowSpikeTest calls cel-java directly (in-workflow evaluation + replay regression test)
+  testImplementation(libs.cel)
 }
 
 dependencyManagement {
-    imports {
-        mavenBom("org.springframework.cloud:spring-cloud-dependencies:2025.1.1")
-        mavenBom("io.temporal:temporal-bom:1.35.0")
-    }
+  imports {
+    mavenBom("org.springframework.cloud:spring-cloud-dependencies:2025.1.1")
+    mavenBom("io.temporal:temporal-bom:1.35.0")
+  }
 }
 
 kotlin {
-    compilerOptions {
-        freeCompilerArgs.addAll("-Xjsr305=strict")
-    }
+  compilerOptions {
+    freeCompilerArgs.addAll("-Xjsr305=strict")
+  }
 }
 
 tasks.withType<Test> {
-    useJUnitPlatform()
+  useJUnitPlatform()
 }
 
 jib {
-    from {
-        image = "eclipse-temurin:21-jre"
-    }
+  from {
+    image = "eclipse-temurin:21-jre"
+  }
 
-    to {
-        image = "docker.io/projectcontinuum/${project.name.lowercase()}:${project.version}"
-        auth {
-            username = System.getenv("DOCKER_REPO_USERNAME") ?: ""
-            password = System.getenv("DOCKER_REPO_PASSWORD") ?: ""
-        }
+  to {
+    image = "docker.io/projectcontinuum/${project.name.lowercase()}:${project.version}"
+    auth {
+      username = System.getenv("DOCKER_REPO_USERNAME") ?: ""
+      password = System.getenv("DOCKER_REPO_PASSWORD") ?: ""
     }
+  }
 }

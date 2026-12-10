@@ -61,6 +61,5 @@ object LoopConditionLimits {
    * The detail of the LIMIT_EXCEEDED failure of a check that ran past [budgetMillis]. The evaluator's own budget and
    * the orchestrator's bounded wait both report it, so the message does not depend on which of them stopped the check.
    */
-  fun evaluationTimeExceededDetail(budgetMillis: Long = MAX_EVALUATION_MILLIS): String =
-    "the condition took longer than $budgetMillis ms to evaluate"
+  fun evaluationTimeExceededDetail(budgetMillis: Long = MAX_EVALUATION_MILLIS): String = "the condition took longer than $budgetMillis ms to evaluate"
 }

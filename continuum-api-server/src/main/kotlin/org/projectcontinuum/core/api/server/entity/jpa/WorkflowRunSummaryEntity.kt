@@ -18,32 +18,32 @@ import java.util.UUID
 @Immutable
 @Table(name = "workflow_runs")
 class WorkflowRunSummaryEntity(
-    @Id
-    @Column(name = "workflow_id")
-    val workflowId: String,
+  @Id
+  @Column(name = "workflow_id")
+  val workflowId: String,
 
-    @Column(name = "workflow_type", nullable = false)
-    val workflowType: String,
+  @Column(name = "workflow_type", nullable = false)
+  val workflowType: String,
 
-    @Column(name = "owned_by", nullable = false)
-    val ownedBy: String,
+  @Column(name = "owned_by", nullable = false)
+  val ownedBy: String,
 
-    @Column(name = "workflow_uri", nullable = false, columnDefinition = "VARCHAR(2048)")
-    @Convert(converter = UriAttributeConverter::class)
-    val workflowUri: URI,
+  @Column(name = "workflow_uri", nullable = false, columnDefinition = "VARCHAR(2048)")
+  @Convert(converter = UriAttributeConverter::class)
+  val workflowUri: URI,
 
-    @Column(name = "schedule_id")
-    val scheduleId: UUID? = null,
+  @Column(name = "schedule_id")
+  val scheduleId: UUID? = null,
 
-    @Column(name = "progress_percentage", nullable = false)
-    val progressPercentage: Int = 0,
+  @Column(name = "progress_percentage", nullable = false)
+  val progressPercentage: Int = 0,
 
-    @Column(name = "status", nullable = false)
-    val status: String = "PENDING",
+  @Column(name = "status", nullable = false)
+  val status: String = "PENDING",
 
-    @Column(name = "created_at", nullable = false)
-    val createdAt: Instant = Instant.now(),
+  @Column(name = "created_at", nullable = false)
+  val createdAt: Instant = Instant.now(),
 
-    @Column(name = "updated_at", nullable = false)
-    val updatedAt: Instant = Instant.now()
+  @Column(name = "updated_at", nullable = false)
+  val updatedAt: Instant = Instant.now(),
 )

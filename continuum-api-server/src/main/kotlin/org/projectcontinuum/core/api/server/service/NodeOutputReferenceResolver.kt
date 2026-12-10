@@ -47,7 +47,7 @@ object NodeOutputReferenceResolver {
     outputId: String,
     fileExtension: String,
     nodeToOutputMap: Map<String, Any>,
-    allowCrossRunReference: Boolean = false
+    allowCrossRunReference: Boolean = false,
   ): StoredOutputLocation? {
     // Read the stored reference: node -> port -> "data"; anything that is not a string (a `$variable` map, an
     // error object) is not a file reference

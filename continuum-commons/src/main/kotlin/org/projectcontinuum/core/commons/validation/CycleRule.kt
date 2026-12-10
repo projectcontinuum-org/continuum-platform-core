@@ -15,7 +15,7 @@ internal object CycleRule : WorkflowRule {
       return RuleIssues(errors = LoopEdgeRules.collapsedCycleIssues(scopes = graph.loopScopes, edges = graph.edges.validEdges))
     }
     val cycleIssue = WorkflowIssue(
-      message = "The edges contain a cycle through nodes ${cycle.joinToString(", ") { key -> "'$key'" }}. A workflow must be a directed acyclic graph."
+      message = "The edges contain a cycle through nodes ${cycle.joinToString(", ") { key -> "'$key'" }}. A workflow must be a directed acyclic graph.",
     )
     return RuleIssues(errors = listOf(cycleIssue))
   }

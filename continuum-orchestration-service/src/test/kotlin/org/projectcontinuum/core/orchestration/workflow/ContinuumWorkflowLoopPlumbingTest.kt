@@ -55,7 +55,7 @@ class ContinuumWorkflowLoopPlumbingTest {
     val testEnv: TestWorkflowEnvironment,
     val client: WorkflowClient,
     val fakeNodeActivity: FakeContinuumNodeActivity,
-    val fakeInitializeActivity: FakeInitializeActivity
+    val fakeInitializeActivity: FakeInitializeActivity,
   ) : Closeable {
     override fun close() = testEnv.close()
   }
@@ -63,7 +63,7 @@ class ContinuumWorkflowLoopPlumbingTest {
   private data class PublishedState(
     val loopStatus: ContinuumWorkflowModel.NodeStatus?,
     val progressPercentage: Int,
-    val workflowStatus: String
+    val workflowStatus: String,
   )
 
   @BeforeEach
@@ -85,7 +85,7 @@ class ContinuumWorkflowLoopPlumbingTest {
         .setWorkflowClientOptions(WorkflowClientOptions.newBuilder().setDataConverter(dataConverter).build())
         .registerSearchAttribute("Continuum:ExecutionStatus", IndexedValueType.INDEXED_VALUE_TYPE_INT)
         .registerSearchAttribute("Continuum:WorkflowFileName", IndexedValueType.INDEXED_VALUE_TYPE_KEYWORD)
-        .build()
+        .build(),
     )
     testEnv.newWorker(TaskQueues.WORKFLOW_TASK_QUEUE).registerWorkflowImplementationTypes(ContinuumWorkflow::class.java)
     val fakeNodeActivity = FakeContinuumNodeActivity()
@@ -97,7 +97,7 @@ class ContinuumWorkflowLoopPlumbingTest {
       testEnv = testEnv,
       client = testEnv.workflowClient,
       fakeNodeActivity = fakeNodeActivity,
-      fakeInitializeActivity = fakeInitializeActivity
+      fakeInitializeActivity = fakeInitializeActivity,
     )
   }
 
@@ -110,8 +110,8 @@ class ContinuumWorkflowLoopPlumbingTest {
         PublishedState(
           loopStatus = update.workflow.nodes.first { node -> node.id == "L" }.data.status,
           progressPercentage = update.progressPercentage,
-          workflowStatus = update.status
-        )
+          workflowStatus = update.status,
+        ),
       )
       true
     }
@@ -119,8 +119,7 @@ class ContinuumWorkflowLoopPlumbingTest {
     return events
   }
 
-  private fun samplePortData(value: String) =
-    PortData(status = PortDataStatus.SUCCESS, contentType = "text/plain", tableSpec = emptyList(), data = value)
+  private fun samplePortData(value: String) = PortData(status = PortDataStatus.SUCCESS, contentType = "text/plain", tableSpec = emptyList(), data = value)
 
   private fun runFixture(env: Env): Map<String, Map<String, PortData>> {
     listOf("seed", "fetch", "parse", "append", "write").forEach { nodeId ->
@@ -131,7 +130,7 @@ class ContinuumWorkflowLoopPlumbingTest {
       WorkflowOptions.newBuilder()
         .setWorkflowId("loop-plumbing-${UUID.randomUUID()}")
         .setTaskQueue(TaskQueues.WORKFLOW_TASK_QUEUE)
-        .build()
+        .build(),
     )
     val future = WorkflowClient.execute(stub::start, WorkflowFixtures.loadWorkflow(classpathResource = fixture))
     return future.get(10, TimeUnit.SECONDS)
@@ -159,9 +158,9 @@ class ContinuumWorkflowLoopPlumbingTest {
           "org.projectcontinuum.test.node.FetchPageNodeModel",
           "org.projectcontinuum.test.node.ParsePageNodeModel",
           "org.projectcontinuum.test.node.AppendRowsNodeModel",
-          "org.projectcontinuum.test.node.WriteTableNodeModel"
+          "org.projectcontinuum.test.node.WriteTableNodeModel",
         ),
-        requested
+        requested,
       )
       assertEquals(setOf("seed", "fetch", "parse", "append", "write"), result.keys)
       assertTrue("L" !in env.fakeNodeActivity.invokedNodeIds, "the loop has no activity")

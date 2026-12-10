@@ -30,9 +30,9 @@ class LoopStartCheckTest {
         maxIterations = 50,
         onLimit = LimitBehaviour.FAIL,
         onNonBooleanResult = NonBooleanResultStrategy.Fail,
-        check = ConditionCheckTiming.AFTER
+        check = ConditionCheckTiming.AFTER,
       ),
-      result.settings
+      result.settings,
     )
   }
 
@@ -77,7 +77,7 @@ class LoopStartCheckTest {
 
     assertTrue(alwaysInvalid.check(loopId = "L", properties = LoopNodeDescriptor.defaultProperties) is LoopStartCheck.Result.Rejected)
     assertTrue(
-      alwaysValid.check(loopId = "L", properties = LoopNodeDescriptor.defaultProperties + ("condition" to "whatever")) is LoopStartCheck.Result.Accepted
+      alwaysValid.check(loopId = "L", properties = LoopNodeDescriptor.defaultProperties + ("condition" to "whatever")) is LoopStartCheck.Result.Accepted,
     )
   }
 }

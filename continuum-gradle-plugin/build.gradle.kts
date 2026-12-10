@@ -1,8 +1,8 @@
 plugins {
-    `kotlin-dsl`
-    `java-gradle-plugin`
-    `maven-publish`
-    id("org.jreleaser")
+  `kotlin-dsl`
+  `java-gradle-plugin`
+  `maven-publish`
+  id("org.jreleaser")
 }
 
 group = "org.projectcontinuum.core"
@@ -10,63 +10,63 @@ description = "Continuum Gradle Plugin — convention plugins for Continuum feat
 version = property("platformVersion").toString()
 
 java {
-    toolchain {
-        languageVersion = JavaLanguageVersion.of(21)
-    }
-    withSourcesJar()
-    withJavadocJar()
+  toolchain {
+    languageVersion = JavaLanguageVersion.of(21)
+  }
+  withSourcesJar()
+  withJavadocJar()
 }
 
 repositories {
-    mavenCentral()
-    gradlePluginPortal()
+  mavenCentral()
+  gradlePluginPortal()
 }
 
 dependencies {
-    // Plugin APIs — these are the plugins our convention plugins apply programmatically
-    implementation("org.jetbrains.kotlin:kotlin-gradle-plugin:2.2.0")
-    implementation("org.jetbrains.kotlin:kotlin-allopen:2.2.0")
-    implementation("io.spring.gradle:dependency-management-plugin:1.1.7")
-    implementation("org.springframework.boot:spring-boot-gradle-plugin:4.0.6")
-    implementation("com.google.cloud.tools:jib-gradle-plugin:3.4.1")
-    implementation("org.jreleaser:jreleaser-gradle-plugin:1.23.0")
+  // Plugin APIs — these are the plugins our convention plugins apply programmatically
+  implementation("org.jetbrains.kotlin:kotlin-gradle-plugin:2.2.0")
+  implementation("org.jetbrains.kotlin:kotlin-allopen:2.2.0")
+  implementation("io.spring.gradle:dependency-management-plugin:1.1.7")
+  implementation("org.springframework.boot:spring-boot-gradle-plugin:4.0.6")
+  implementation("com.google.cloud.tools:jib-gradle-plugin:3.4.1")
+  implementation("org.jreleaser:jreleaser-gradle-plugin:1.23.0")
 
-    // Test dependencies
-    testImplementation("org.junit.jupiter:junit-jupiter:5.10.0")
-    testRuntimeOnly("org.junit.platform:junit-platform-launcher")
+  // Test dependencies
+  testImplementation("org.junit.jupiter:junit-jupiter:5.10.0")
+  testRuntimeOnly("org.junit.platform:junit-platform-launcher")
 }
 
 gradlePlugin {
-    plugins {
-        create("continuumFeature") {
-            id = "org.projectcontinuum.feature"
-            implementationClass = "org.projectcontinuum.gradle.ContinuumFeaturePlugin"
-            displayName = "Continuum Feature Plugin (Kotlin)"
-            description = "Convention plugin for Continuum Kotlin feature modules — applies Spring Boot, Kotlin, dependency management, and publishing"
-        }
-        create("continuumFeatureJava") {
-            id = "org.projectcontinuum.feature-java"
-            implementationClass = "org.projectcontinuum.gradle.ContinuumFeatureJavaPlugin"
-            displayName = "Continuum Feature Plugin (Java)"
-            description = "Convention plugin for Continuum Java feature modules — applies Spring Boot, java-library, dependency management, and publishing"
-        }
-        create("continuumWorker") {
-            id = "org.projectcontinuum.worker"
-            implementationClass = "org.projectcontinuum.gradle.ContinuumWorkerPlugin"
-            displayName = "Continuum Worker Plugin (Kotlin)"
-            description = "Convention plugin for Continuum Kotlin worker modules — extends feature plugin with Spring Boot app, Jib, and worker starter"
-        }
-        create("continuumWorkerJava") {
-            id = "org.projectcontinuum.worker-java"
-            implementationClass = "org.projectcontinuum.gradle.ContinuumWorkerJavaPlugin"
-            displayName = "Continuum Worker Plugin (Java)"
-            description = "Convention plugin for Continuum Java worker modules — extends Java feature plugin with Spring Boot app, Jib, and worker starter"
-        }
+  plugins {
+    create("continuumFeature") {
+      id = "org.projectcontinuum.feature"
+      implementationClass = "org.projectcontinuum.gradle.ContinuumFeaturePlugin"
+      displayName = "Continuum Feature Plugin (Kotlin)"
+      description = "Convention plugin for Continuum Kotlin feature modules — applies Spring Boot, Kotlin, dependency management, and publishing"
     }
+    create("continuumFeatureJava") {
+      id = "org.projectcontinuum.feature-java"
+      implementationClass = "org.projectcontinuum.gradle.ContinuumFeatureJavaPlugin"
+      displayName = "Continuum Feature Plugin (Java)"
+      description = "Convention plugin for Continuum Java feature modules — applies Spring Boot, java-library, dependency management, and publishing"
+    }
+    create("continuumWorker") {
+      id = "org.projectcontinuum.worker"
+      implementationClass = "org.projectcontinuum.gradle.ContinuumWorkerPlugin"
+      displayName = "Continuum Worker Plugin (Kotlin)"
+      description = "Convention plugin for Continuum Kotlin worker modules — extends feature plugin with Spring Boot app, Jib, and worker starter"
+    }
+    create("continuumWorkerJava") {
+      id = "org.projectcontinuum.worker-java"
+      implementationClass = "org.projectcontinuum.gradle.ContinuumWorkerJavaPlugin"
+      displayName = "Continuum Worker Plugin (Java)"
+      description = "Convention plugin for Continuum Java worker modules — extends Java feature plugin with Spring Boot app, Jib, and worker starter"
+    }
+  }
 }
 
 tasks.withType<Test> {
-    useJUnitPlatform()
+  useJUnitPlatform()
 }
 
 // Apply POM metadata to ALL publications generated by java-gradle-plugin:
@@ -75,72 +75,72 @@ tasks.withType<Test> {
 val repoName = System.getenv("GITHUB_REPOSITORY") ?: property("repoName").toString()
 
 publishing {
-    afterEvaluate {
-        publications.configureEach {
-            if (this is MavenPublication) {
-                pom {
-                    name.set(project.name)
-                    description.set(project.description)
-                    url.set("https://github.com/$repoName")
-                    licenses {
-                        license {
-                            name.set("The Apache License, Version 2.0")
-                            url.set("https://www.apache.org/licenses/LICENSE-2.0.txt")
-                        }
-                    }
-                    developers {
-                        developer {
-                            id.set("continuum-developer")
-                            name.set("Continuum Developer")
-                            email.set("projectdevcontinuum@gmail.com")
-                        }
-                    }
-                    scm {
-                        connection.set("scm:git:git://github.com/$repoName.git")
-                        developerConnection.set("scm:git:ssh://github.com/$repoName.git")
-                        url.set("https://github.com/$repoName")
-                    }
-                }
+  afterEvaluate {
+    publications.configureEach {
+      if (this is MavenPublication) {
+        pom {
+          name.set(project.name)
+          description.set(project.description)
+          url.set("https://github.com/$repoName")
+          licenses {
+            license {
+              name.set("The Apache License, Version 2.0")
+              url.set("https://www.apache.org/licenses/LICENSE-2.0.txt")
             }
-        }
-    }
-    repositories {
-        maven {
-            name = "localStaging"
-            url = uri(layout.buildDirectory.dir("staging-deploy"))
-        }
-        if (version.toString().endsWith("-SNAPSHOT")) {
-            maven {
-                name = "SonatypeSnapshots"
-                url = uri("https://central.sonatype.com/repository/maven-snapshots/")
-                credentials {
-                    username = System.getenv("MAVEN_REPO_USERNAME") ?: ""
-                    password = System.getenv("MAVEN_REPO_PASSWORD") ?: ""
-                }
+          }
+          developers {
+            developer {
+              id.set("continuum-developer")
+              name.set("Continuum Developer")
+              email.set("projectdevcontinuum@gmail.com")
             }
+          }
+          scm {
+            connection.set("scm:git:git://github.com/$repoName.git")
+            developerConnection.set("scm:git:ssh://github.com/$repoName.git")
+            url.set("https://github.com/$repoName")
+          }
         }
+      }
     }
+  }
+  repositories {
+    maven {
+      name = "localStaging"
+      url = uri(layout.buildDirectory.dir("staging-deploy"))
+    }
+    if (version.toString().endsWith("-SNAPSHOT")) {
+      maven {
+        name = "SonatypeSnapshots"
+        url = uri("https://central.sonatype.com/repository/maven-snapshots/")
+        credentials {
+          username = System.getenv("MAVEN_REPO_USERNAME") ?: ""
+          password = System.getenv("MAVEN_REPO_PASSWORD") ?: ""
+        }
+      }
+    }
+  }
 }
 
 jreleaser {
-    signing {
-        active.set(org.jreleaser.model.Active.ALWAYS)
-        pgp {
-            armored.set(true)
-        }
+  signing {
+    active.set(org.jreleaser.model.Active.ALWAYS)
+    pgp {
+      armored.set(true)
     }
-    deploy {
-        maven {
-            mavenCentral {
-                create("sonatype") {
-                    active.set(org.jreleaser.model.Active.ALWAYS)
-                    url.set("https://central.sonatype.com/api/v1/publisher")
-                    stagingRepository("build/staging-deploy")
-                    skipPublicationCheck.set(false)
-                    retryDelay.set(0)
-                    maxRetries.set(0)
-                }
-            }
+  }
+  deploy {
+    maven {
+      mavenCentral {
+        create("sonatype") {
+          active.set(org.jreleaser.model.Active.ALWAYS)
+          url.set("https://central.sonatype.com/api/v1/publisher")
+          stagingRepository("build/staging-deploy")
+          skipPublicationCheck.set(false)
+          retryDelay.set(0)
+          maxRetries.set(0)
         }
+      }
     }
+  }
 }

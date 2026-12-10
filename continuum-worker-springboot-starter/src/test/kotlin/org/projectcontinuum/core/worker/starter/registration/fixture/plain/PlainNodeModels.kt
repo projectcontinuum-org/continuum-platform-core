@@ -10,7 +10,7 @@ class PlainPackageNodeModel : ContinuumNodeModel {
   override val metadata: ContinuumWorkflowModel.NodeData = ContinuumWorkflowModel.NodeData(
     description = "Plain package",
     title = "Plain",
-    nodeModel = PlainPackageNodeModel::class.java.name
+    nodeModel = PlainPackageNodeModel::class.java.name,
   )
 }
 

@@ -39,6 +39,6 @@ object WorkflowFormatVersion {
   fun isSupported(
     version: Int,
     min: Int = WORKFLOW_SUPPORTED_VERSION_MIN,
-    max: Int = WORKFLOW_SUPPORTED_VERSION_MAX
+    max: Int = WORKFLOW_SUPPORTED_VERSION_MAX,
   ): Boolean = version >= 1 && version in min..max
 }

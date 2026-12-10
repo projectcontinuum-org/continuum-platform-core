@@ -16,7 +16,7 @@ import org.springframework.stereotype.Service
  */
 @Service
 class NodeAvailabilityService(
-  private val repository: NodeTreeEntryRepository
+  private val repository: NodeTreeEntryRepository,
 ) {
 
   companion object {

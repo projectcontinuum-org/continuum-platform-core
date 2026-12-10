@@ -25,7 +25,7 @@ import org.projectcontinuum.core.commons.validation.loop.LoopConditionValidator
  * Stateless; one instance is shared ([LoopConditionValidators.default]).
  */
 class CelLoopConditionValidator internal constructor(
-  private val environment: LoopCelEnvironment
+  private val environment: LoopCelEnvironment,
 ) : LoopConditionValidator {
 
   constructor() : this(environment = LoopCelEnvironment.shared)
@@ -35,7 +35,7 @@ class CelLoopConditionValidator internal constructor(
     class Accepted(
       val checkedAst: CelAbstractSyntaxTree,
       val resultType: LoopConditionResultType,
-      val readVariables: Set<String>
+      val readVariables: Set<String>,
     ) : Analysis
 
     class Rejected(val issue: LoopConditionCheckResult.Invalid) : Analysis
@@ -74,7 +74,7 @@ class CelLoopConditionValidator internal constructor(
     return Analysis.Accepted(
       checkedAst = checkedAst,
       resultType = resultType,
-      readVariables = ReadVariableNames.of(checkedAst = checkedAst)
+      readVariables = ReadVariableNames.of(checkedAst = checkedAst),
     )
   }
 
@@ -84,6 +84,5 @@ class CelLoopConditionValidator internal constructor(
     return rejected(code = code, detail = firstIssue.message, zeroBasedOffset = offset)
   }
 
-  private fun rejected(code: LoopConditionIssueCode, detail: String, zeroBasedOffset: Int? = null): Analysis.Rejected =
-    Analysis.Rejected(issue = LoopConditionIssues.invalid(code = code, detail = detail, zeroBasedOffset = zeroBasedOffset))
+  private fun rejected(code: LoopConditionIssueCode, detail: String, zeroBasedOffset: Int? = null): Analysis.Rejected = Analysis.Rejected(issue = LoopConditionIssues.invalid(code = code, detail = detail, zeroBasedOffset = zeroBasedOffset))
 }

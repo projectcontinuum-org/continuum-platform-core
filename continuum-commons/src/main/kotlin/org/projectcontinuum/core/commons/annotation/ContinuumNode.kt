@@ -4,7 +4,6 @@ import org.springframework.beans.factory.config.ConfigurableBeanFactory.SCOPE_PR
 import org.springframework.context.annotation.Scope
 import org.springframework.stereotype.Component
 
-
 @Scope(SCOPE_PROTOTYPE)
 @Component
 annotation class ContinuumNode

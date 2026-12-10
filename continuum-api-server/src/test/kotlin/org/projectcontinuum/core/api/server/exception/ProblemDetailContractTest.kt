@@ -81,7 +81,7 @@ class ProblemDetailContractTest {
   @Test
   fun `an unexpected failure is a 500 problem with a generic detail`() {
     whenever(
-      workflowRunService.findAll(ownedBy = any(), filter = anyOrNull(), page = any(), size = any(), sort = anyOrNull())
+      workflowRunService.findAll(ownedBy = any(), filter = anyOrNull(), page = any(), size = any(), sort = anyOrNull()),
     ).thenThrow(IllegalStateException("database password is wrong"))
 
     mockMvc.perform(get("/api/v1/workflow-runs"))

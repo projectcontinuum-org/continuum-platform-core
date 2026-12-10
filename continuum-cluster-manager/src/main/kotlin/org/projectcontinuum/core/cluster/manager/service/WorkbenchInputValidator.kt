@@ -111,7 +111,7 @@ class WorkbenchInputValidator(private val workbenchProperties: WorkbenchProperti
   fun validateUserId(value: String) {
     require(
       value.isNotEmpty() && value.length <= MAX_USER_ID_LENGTH &&
-        value.none { Character.isISOControl(it) || it == '"' || it == '\\' || it == '\u2028' || it == '\u2029' }
+        value.none { Character.isISOControl(it) || it == '"' || it == '\\' || it == '\u2028' || it == '\u2029' },
     ) {
       "Invalid user id: must be 1-$MAX_USER_ID_LENGTH characters without control characters, quotes or backslashes"
     }
@@ -123,7 +123,7 @@ class WorkbenchInputValidator(private val workbenchProperties: WorkbenchProperti
     memoryRequest: String,
     memoryLimit: String,
     storageSize: String,
-    storageClassName: String?
+    storageClassName: String?,
   ) {
     validateQuantity("cpuRequest", cpuRequest)
     validateQuantity("cpuLimit", cpuLimit)
@@ -157,10 +157,8 @@ class WorkbenchInputValidator(private val workbenchProperties: WorkbenchProperti
     }
   }
 
-  private fun isRegistryHost(component: String): Boolean =
-    component.contains('.') || component.contains(':') || component == "localhost"
+  private fun isRegistryHost(component: String): Boolean = component.contains('.') || component.contains(':') || component == "localhost"
 
   /** Error messages are returned to the caller; strip control characters and truncate. */
-  private fun sanitizeForMessage(value: String): String =
-    value.take(64).map { if (Character.isISOControl(it)) '?' else it }.joinToString("")
+  private fun sanitizeForMessage(value: String): String = value.take(64).map { if (Character.isISOControl(it)) '?' else it }.joinToString("")
 }

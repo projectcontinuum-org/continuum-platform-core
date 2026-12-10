@@ -44,14 +44,16 @@ class ContinuumNodeActivityCancellationTest {
     override val outputPorts = emptyMap<String, ContinuumWorkflowModel.NodePort>()
     override val categories = listOf("Test")
     override val metadata = ContinuumWorkflowModel.NodeData(
-      description = "test", title = "Stubborn", nodeModel = StubbornNode::class.java.name
+      description = "test",
+      title = "Stubborn",
+      nodeModel = StubbornNode::class.java.name,
     )
 
     override fun execute(
       properties: Map<String, Any>?,
       inputs: Map<String, NodeInputReader>,
       nodeOutputWriter: NodeOutputWriter,
-      nodeProgressCallback: NodeProgressCallback
+      nodeProgressCallback: NodeProgressCallback,
     ) {
       started.countDown()
       val until = System.currentTimeMillis() + RUN_FOR_MS
@@ -71,15 +73,14 @@ class ContinuumNodeActivityCancellationTest {
     val thrown = AtomicReference<Throwable?>()
     val activityThreadInterrupted = AtomicBoolean(false)
 
-    override fun run(node: ContinuumWorkflowModel.Node, inputs: Map<String, PortData>): IContinuumNodeActivity.NodeActivityOutput =
-      try {
-        delegate.run(node, inputs)
-      } catch (e: Throwable) {
-        thrown.set(e)
-        throw e
-      } finally {
-        activityThreadInterrupted.set(Thread.currentThread().isInterrupted)
-      }
+    override fun run(node: ContinuumWorkflowModel.Node, inputs: Map<String, PortData>): IContinuumNodeActivity.NodeActivityOutput = try {
+      delegate.run(node, inputs)
+    } catch (e: Throwable) {
+      thrown.set(e)
+      throw e
+    } finally {
+      activityThreadInterrupted.set(Thread.currentThread().isInterrupted)
+    }
   }
 
   companion object {
@@ -109,7 +110,7 @@ class ContinuumNodeActivityCancellationTest {
       cacheBucketBasePath = "base",
       cacheStoragePath = cacheDir,
       progressReportRateLimitMs = 5000,
-      heartbeatIntervalMs = 100
+      heartbeatIntervalMs = 100,
     ).apply { onInit() }
     recording = Recording(activity)
 
@@ -129,11 +130,16 @@ class ContinuumNodeActivityCancellationTest {
       ActivityOptions.newBuilder()
         .setStartToCloseTimeout(Duration.ofMinutes(1))
         .setHeartbeatTimeout(Duration.ofSeconds(5))
-        .build()
+        .build(),
     )
     val workflowNode = ContinuumWorkflowModel.Node(
-      id = "n1", type = "default", position = ContinuumWorkflowModel.Position(0.0, 0.0),
-      data = node.metadata, width = 1, height = 1, selected = false
+      id = "n1",
+      type = "default",
+      position = ContinuumWorkflowModel.Position(0.0, 0.0),
+      data = node.metadata,
+      width = 1,
+      height = 1,
+      selected = false,
     )
 
     Thread {

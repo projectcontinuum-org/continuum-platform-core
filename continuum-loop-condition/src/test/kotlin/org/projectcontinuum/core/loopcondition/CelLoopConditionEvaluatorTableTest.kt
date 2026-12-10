@@ -17,25 +17,27 @@ class CelLoopConditionEvaluatorTableTest {
   private val evaluator = CelLoopConditionEvaluator()
 
   @TestFactory
-  fun `every evaluation of the table gives its expected outcome`(): List<DynamicTest> =
-    CelConditionTable.rows.filter { row -> row.valid }.flatMap { row ->
-      val compiled = evaluator.compile(text = row.input)
-      row.evaluations.mapIndexed { index, evaluation ->
-        DynamicTest.dynamicTest("${row.id} #${index + 1} ${evaluation.variables}") {
-          val outcome = evaluator.evaluate(compiled = compiled, variables = evaluation.variables)
-          assertOutcome(expected = evaluation.expect, actual = outcome, label = row.id)
-          evaluation.messageContains?.let { expectedText ->
-            assertTrue(messageOf(outcome = outcome).contains(expectedText), "${row.id}: '$expectedText' not in ${messageOf(outcome = outcome)}")
-          }
+  fun `every evaluation of the table gives its expected outcome`(): List<DynamicTest> = CelConditionTable.rows.filter { row -> row.valid }.flatMap { row ->
+    val compiled = evaluator.compile(text = row.input)
+    row.evaluations.mapIndexed { index, evaluation ->
+      DynamicTest.dynamicTest("${row.id} #${index + 1} ${evaluation.variables}") {
+        val outcome = evaluator.evaluate(compiled = compiled, variables = evaluation.variables)
+        assertOutcome(expected = evaluation.expect, actual = outcome, label = row.id)
+        evaluation.messageContains?.let { expectedText ->
+          assertTrue(messageOf(outcome = outcome).contains(expectedText), "${row.id}: '$expectedText' not in ${messageOf(outcome = outcome)}")
         }
       }
     }
+  }
 
   private fun assertOutcome(expected: String, actual: LoopConditionOutcome, label: String) {
     when (expected) {
       "true" -> assertEquals(LoopConditionOutcome.True, actual, label)
+
       "false" -> assertEquals(LoopConditionOutcome.False, actual, label)
+
       "non-boolean" -> assertTrue(actual is LoopConditionOutcome.NonBoolean, "$label: $actual")
+
       else -> {
         assertTrue(actual is LoopConditionOutcome.Failed, "$label: expected $expected, got $actual")
         val failed = actual as LoopConditionOutcome.Failed

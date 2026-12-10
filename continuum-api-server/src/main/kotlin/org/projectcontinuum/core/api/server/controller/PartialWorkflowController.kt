@@ -29,7 +29,7 @@ import io.swagger.v3.oas.annotations.parameters.RequestBody as OpenApiRequestBod
 @Tag(name = ApiTags.WORKFLOWS)
 @SecurityRequirement(name = OpenApiConfig.USER_ID_SECURITY_SCHEME)
 class PartialWorkflowController(
-  val workflowService: WorkflowService
+  val workflowService: WorkflowService,
 ) {
 
   @PostMapping("/partial", consumes = ["application/json"])
@@ -68,29 +68,27 @@ The output preview (`GET /api/v1/data/{workflowId}/nodes/{nodeId}/outputs/{outpu
 output's stored producer reference after checking that the caller owns the producing run. The same applies to unrelated
 nodes that keep cached outputs.
 
-Not idempotent: every call starts a new run."""
+Not idempotent: every call starts a new run.""",
   )
   @OpenApiRequestBody(
     description = "The workflow, the target node and the cached outputs.",
     required = true,
-    content = [Content(mediaType = "application/json", schema = Schema(implementation = StartPartialWorkflowRequest::class), examples = [ExampleObject(name = "reuseCreate", summary = "Run Text Normalizer, reuse Create Table", value = ApiExamples.PARTIAL_START_REQUEST)])]
+    content = [Content(mediaType = "application/json", schema = Schema(implementation = StartPartialWorkflowRequest::class), examples = [ExampleObject(name = "reuseCreate", summary = "Run Text Normalizer, reuse Create Table", value = ApiExamples.PARTIAL_START_REQUEST)])],
   )
   @ApiResponse(
     responseCode = "200",
     description = "Run started. `warnings` lists findings of the workflow check that did not block it.",
-    content = [Content(mediaType = "application/json", schema = Schema(implementation = StartWorkflowResponse::class), examples = [ExampleObject(value = ApiExamples.START_RESPONSE)])]
+    content = [Content(mediaType = "application/json", schema = Schema(implementation = StartWorkflowResponse::class), examples = [ExampleObject(value = ApiExamples.START_RESPONSE)])],
   )
   @ApiResponse(
     responseCode = "400",
     description = "The workflow is invalid (as on start), or the partial rules are broken (unknown target or cached node, cached entry without a reusable result, the target or a node downstream of it has an output, a cached node whose own upstream node is not cached or runs again in the same request, loop rules), or a cached output is not acceptable (location of a run the caller does not own or that does not exist, malformed location, failed result); `errors` lists every problem of the first failing stage. Also: a NUL character in the body (title `Invalid request body`), an undecodable body, or a malformed body such as a missing `workflow` or `targetNodeId` (title `Bad Request`, detail `Failed to read request`).",
-    content = [Content(mediaType = OpenApiConfig.PROBLEM_JSON, schema = Schema(ref = OpenApiConfig.WORKFLOW_VALIDATION_PROBLEM_SCHEMA), examples = [ExampleObject(name = "partialRule", summary = "The target already has an output", value = ApiExamples.PARTIAL_RULE_PROBLEM), ExampleObject(name = "cachedLocation", summary = "A cached location is not one of the caller's runs", value = ApiExamples.PARTIAL_LOCATION_PROBLEM), ExampleObject(name = "invalidProperties", summary = "The workflow itself is invalid", value = ApiExamples.INVALID_WORKFLOW_PROBLEM), ExampleObject(name = "nulCharacter", summary = "A string or key in the body contains NUL", value = ApiExamples.NUL_IN_BODY_PROBLEM), ExampleObject(name = "undecodableBody", summary = "The body is not valid text in its declared charset", value = ApiExamples.UNDECODABLE_BODY_PROBLEM)])]
+    content = [Content(mediaType = OpenApiConfig.PROBLEM_JSON, schema = Schema(ref = OpenApiConfig.WORKFLOW_VALIDATION_PROBLEM_SCHEMA), examples = [ExampleObject(name = "partialRule", summary = "The target already has an output", value = ApiExamples.PARTIAL_RULE_PROBLEM), ExampleObject(name = "cachedLocation", summary = "A cached location is not one of the caller's runs", value = ApiExamples.PARTIAL_LOCATION_PROBLEM), ExampleObject(name = "invalidProperties", summary = "The workflow itself is invalid", value = ApiExamples.INVALID_WORKFLOW_PROBLEM), ExampleObject(name = "nulCharacter", summary = "A string or key in the body contains NUL", value = ApiExamples.NUL_IN_BODY_PROBLEM), ExampleObject(name = "undecodableBody", summary = "The body is not valid text in its declared charset", value = ApiExamples.UNDECODABLE_BODY_PROBLEM)])],
   )
   fun startPartialWorkflow(
     @Parameter(hidden = true)
     @RequestHeader("x-continuum-user-id", required = false, defaultValue = "anonymous") ownedBy: String,
     @RequestBody
-    request: StartPartialWorkflowRequest
-  ): StartWorkflowResponse {
-    return workflowService.startPartialWorkflow(request = request, ownedBy = ownedBy)
-  }
+    request: StartPartialWorkflowRequest,
+  ): StartWorkflowResponse = workflowService.startPartialWorkflow(request = request, ownedBy = ownedBy)
 }

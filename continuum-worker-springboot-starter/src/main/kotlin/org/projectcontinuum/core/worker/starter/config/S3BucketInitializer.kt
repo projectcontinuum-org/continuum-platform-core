@@ -40,11 +40,11 @@ class S3BucketInitializer(
   @param:Value("\${continuum.core.api-server.storage.bucket-name}")
   private val bucketName: String,
   @param:Value("\${continuum.core.api-server.storage.bucket-region}")
-  private val bucketRegion: String
+  private val bucketRegion: String,
 ) {
 
   companion object {
-    private val LOGGER = LoggerFactory.getLogger(S3BucketInitializer::class.java)
+    private val logger = LoggerFactory.getLogger(S3BucketInitializer::class.java)
   }
 
   /**
@@ -64,8 +64,8 @@ class S3BucketInitializer(
       .region(Region.of(bucketRegion))
       .credentialsProvider(
         StaticCredentialsProvider.create(
-          AwsBasicCredentials.create(minioAccessKey, minioSecretKey)
-        )
+          AwsBasicCredentials.create(minioAccessKey, minioSecretKey),
+        ),
       )
       .forcePathStyle(true)
       .build()
@@ -75,24 +75,23 @@ class S3BucketInitializer(
       s3Client.headBucket(
         HeadBucketRequest.builder()
           .bucket(bucketName)
-          .build()
+          .build(),
       )
-      LOGGER.info("Bucket '$bucketName' already exists in MinIO")
+      logger.info("Bucket '$bucketName' already exists in MinIO")
     } catch (e: NoSuchBucketException) {
       // Create the bucket if it doesn't exist
-      LOGGER.info("Bucket '$bucketName' does not exist. Creating it...")
+      logger.info("Bucket '$bucketName' does not exist. Creating it...")
       s3Client.createBucket(
         CreateBucketRequest.builder()
           .bucket(bucketName)
-          .build()
+          .build(),
       )
-      LOGGER.info("Bucket '$bucketName' created successfully in MinIO")
+      logger.info("Bucket '$bucketName' created successfully in MinIO")
     } catch (e: Exception) {
-      LOGGER.error("Error checking/creating bucket '$bucketName': ${e.message}", e)
+      logger.error("Error checking/creating bucket '$bucketName': ${e.message}", e)
       throw e
     } finally {
       s3Client.close()
     }
   }
 }
-

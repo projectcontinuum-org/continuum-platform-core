@@ -31,7 +31,7 @@ import org.projectcontinuum.core.commons.model.PortDataStatus
  */
 class PartialRunRequestValidator(
   private val planner: PartialRunPlanner = PartialRunPlanner(),
-  private val closureChecker: CachedUpstreamClosureChecker = CachedUpstreamClosureChecker()
+  private val closureChecker: CachedUpstreamClosureChecker = CachedUpstreamClosureChecker(),
 ) {
 
   /**
@@ -45,7 +45,7 @@ class PartialRunRequestValidator(
   fun validate(
     workflow: ContinuumWorkflowModel,
     nodeToOutputsMap: Map<String, Map<String, PortData>>,
-    targetNodeId: String
+    targetNodeId: String,
   ): List<String> {
     val graph = PartialRunGraph(workflow = workflow)
     val cachedNodeIds = nodeToOutputsMap.keys
@@ -103,15 +103,14 @@ class PartialRunRequestValidator(
       graph = graph,
       cachedOutputs = nodeToOutputsMap,
       plan = planner.plan(workflow = workflow, cachedOutputs = nodeToOutputsMap, targetNodeId = targetNodeId),
-      excludedNodeIds = (graph.membersOf(unitId = targetUnitId) + graph.nodeIdsOf(unitIds = downstreamUnitIds)).toSet()
+      excludedNodeIds = (graph.membersOf(unitId = targetUnitId) + graph.nodeIdsOf(unitIds = downstreamUnitIds)).toSet(),
     )
 
     return violations
   }
 
   /** A failed or error port is not a reusable result. */
-  private fun PortData.isReusableResult(): Boolean =
-    status != PortDataStatus.FAILED
+  private fun PortData.isReusableResult(): Boolean = status != PortDataStatus.FAILED
 
   private companion object {
     const val ERROR_PORT = "\$error"

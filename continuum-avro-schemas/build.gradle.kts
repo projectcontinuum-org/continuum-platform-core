@@ -1,8 +1,8 @@
 plugins {
-    id("java-library")
-    id("com.github.davidmc24.gradle.plugin.avro") version "1.9.1"
-    `maven-publish`
-    id("org.jreleaser")
+  id("java-library")
+  id("com.github.davidmc24.gradle.plugin.avro") version "1.9.1"
+  `maven-publish`
+  id("org.jreleaser")
 }
 
 group = "org.projectcontinuum.core"
@@ -10,93 +10,92 @@ description = "Continuum Avro Schemas — shared Kafka message schemas for workf
 version = property("platformVersion").toString()
 
 java {
-    withJavadocJar()
-    withSourcesJar()
-    toolchain {
-        languageVersion = JavaLanguageVersion.of(21)
-    }
+  withJavadocJar()
+  withSourcesJar()
+  toolchain {
+    languageVersion = JavaLanguageVersion.of(21)
+  }
 }
 
 repositories {
-    mavenLocal()
-    mavenCentral()
+  mavenLocal()
+  mavenCentral()
 }
 
 dependencies {
-    api("org.apache.avro:avro:1.12.1")
+  api("org.apache.avro:avro:1.12.1")
 }
 
 publishing {
-    val repoName = System.getenv("GITHUB_REPOSITORY") ?: property("repoName").toString()
-    publications {
-        create<MavenPublication>("mavenJava") {
-            from(components["java"])
-            group = project.group
-            description = project.description
-            version = project.version.toString()
-            pom {
-                name.set(project.name)
-                description.set(project.description)
-                url.set("https://github.com/$repoName")
-                licenses {
-                    license {
-                        name.set("The Apache License, Version 2.0")
-                        url.set("https://www.apache.org/licenses/LICENSE-2.0.txt")
-                    }
-                }
-                developers {
-                    developer {
-                        id.set("continuum-developer")
-                        name.set("Continuum Developer")
-                        email.set("projectdevcontinuum@gmail.com")
-                    }
-                }
-                scm {
-                    connection.set("scm:git:git://github.com/$repoName.git")
-                    developerConnection.set("scm:git:ssh://github.com/$repoName.git")
-                    url.set("https://github.com/$repoName")
-                }
-            }
+  val repoName = System.getenv("GITHUB_REPOSITORY") ?: property("repoName").toString()
+  publications {
+    create<MavenPublication>("mavenJava") {
+      from(components["java"])
+      group = project.group
+      description = project.description
+      version = project.version.toString()
+      pom {
+        name.set(project.name)
+        description.set(project.description)
+        url.set("https://github.com/$repoName")
+        licenses {
+          license {
+            name.set("The Apache License, Version 2.0")
+            url.set("https://www.apache.org/licenses/LICENSE-2.0.txt")
+          }
         }
+        developers {
+          developer {
+            id.set("continuum-developer")
+            name.set("Continuum Developer")
+            email.set("projectdevcontinuum@gmail.com")
+          }
+        }
+        scm {
+          connection.set("scm:git:git://github.com/$repoName.git")
+          developerConnection.set("scm:git:ssh://github.com/$repoName.git")
+          url.set("https://github.com/$repoName")
+        }
+      }
     }
-    repositories {
-        maven {
-            name = "localStaging"
-            url = uri(layout.buildDirectory.dir("staging-deploy"))
-        }
-        if (version.toString().endsWith("-SNAPSHOT")) {
-            maven {
-                name = "SonatypeSnapshots"
-                url = uri("https://central.sonatype.com/repository/maven-snapshots/")
-                credentials {
-                    username = System.getenv("MAVEN_REPO_USERNAME") ?: ""
-                    password = System.getenv("MAVEN_REPO_PASSWORD") ?: ""
-                }
-            }
-        }
+  }
+  repositories {
+    maven {
+      name = "localStaging"
+      url = uri(layout.buildDirectory.dir("staging-deploy"))
     }
+    if (version.toString().endsWith("-SNAPSHOT")) {
+      maven {
+        name = "SonatypeSnapshots"
+        url = uri("https://central.sonatype.com/repository/maven-snapshots/")
+        credentials {
+          username = System.getenv("MAVEN_REPO_USERNAME") ?: ""
+          password = System.getenv("MAVEN_REPO_PASSWORD") ?: ""
+        }
+      }
+    }
+  }
 }
 
 jreleaser {
-    signing {
-        active.set(org.jreleaser.model.Active.ALWAYS)
-        pgp {
-            armored.set(true)
-        }
+  signing {
+    active.set(org.jreleaser.model.Active.ALWAYS)
+    pgp {
+      armored.set(true)
     }
-    deploy {
-        maven {
-            mavenCentral {
-                create("sonatype") {
-                    active.set(org.jreleaser.model.Active.ALWAYS)
-                    url.set("https://central.sonatype.com/api/v1/publisher")
-                    stagingRepository("build/staging-deploy")
-                    skipPublicationCheck.set(false)
-                    retryDelay.set(0)
-                    maxRetries.set(0)
-                }
-            }
+  }
+  deploy {
+    maven {
+      mavenCentral {
+        create("sonatype") {
+          active.set(org.jreleaser.model.Active.ALWAYS)
+          url.set("https://central.sonatype.com/api/v1/publisher")
+          stagingRepository("build/staging-deploy")
+          skipPublicationCheck.set(false)
+          retryDelay.set(0)
+          maxRetries.set(0)
         }
+      }
     }
+  }
 }
-

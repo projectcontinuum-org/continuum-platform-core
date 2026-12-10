@@ -51,7 +51,7 @@ class NodeTreeSyncServiceTest {
       extensions = any(),
       registeredAt = any(),
       lastSeenAt = any(),
-      expiresAt = expiries.capture()
+      expiresAt = expiries.capture(),
     )
     assertEquals(expected = listOf<Instant?>(expiresAt, expiresAt), actual = expiries.allValues as List<Instant?>)
   }
@@ -75,7 +75,7 @@ class NodeTreeSyncServiceTest {
       extensions = any(),
       registeredAt = any(),
       lastSeenAt = any(),
-      expiresAt = expiries.capture()
+      expiresAt = expiries.capture(),
     )
     assertEquals(expected = listOf<Instant?>(null), actual = expiries.allValues as List<Instant?>)
   }
@@ -112,7 +112,7 @@ class NodeTreeSyncServiceTest {
       extensions = any(),
       registeredAt = any(),
       lastSeenAt = any(),
-      expiresAt = anyOrNull()
+      expiresAt = anyOrNull(),
     )
   }
 
@@ -130,7 +130,7 @@ class NodeTreeSyncServiceTest {
       extensions = "{}",
       registeredAt = registeredAt,
       lastSeenAt = registeredAt,
-      expiresAt = expiresAt
+      expiresAt = expiresAt,
     )
   }
 }

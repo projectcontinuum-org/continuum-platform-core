@@ -41,7 +41,7 @@ class PartialRunPlanner {
   fun plan(
     workflow: ContinuumWorkflowModel,
     cachedOutputs: Map<String, Map<String, PortData>>,
-    targetNodeId: String
+    targetNodeId: String,
   ): PartialRunPlan {
     // Collapse the loops and walk back from the target
     val graph = PartialRunGraph(workflow = workflow)
@@ -58,7 +58,7 @@ class PartialRunPlanner {
       graph = graph,
       requiredNodeIdSet = requiredNodeIdSet,
       cachedOutputs = cachedOutputs,
-      targetUnitId = graph.unitIdOf(nodeId = targetNodeId)
+      targetUnitId = graph.unitIdOf(nodeId = targetNodeId),
     )
     val unusableNodeIds = running.rerunNodeIds
     val cachedRequiredNodeIds = requiredNodeIds.filter { nodeId -> nodeId !in running.nodeIds }
@@ -80,7 +80,7 @@ class PartialRunPlanner {
       notRequestedNodeIds = notRequestedNodeIds,
       preservedOutputIds = preservedOutputIds,
       droppedLoopSeedIds = droppedLoopSeedIds,
-      droppedStaleOutputIds = requiredNodeIds.filter { nodeId -> nodeId in unusableNodeIds }
+      droppedStaleOutputIds = requiredNodeIds.filter { nodeId -> nodeId in unusableNodeIds },
     )
   }
 
@@ -97,7 +97,7 @@ class PartialRunPlanner {
     graph: PartialRunGraph,
     requiredNodeIdSet: Set<String>,
     cachedOutputs: Map<String, Map<String, PortData>>,
-    targetUnitId: String
+    targetUnitId: String,
   ): RunningNodes {
     // Nodes that run for sure: required and uncached (a loop node is left out: its entry is optional and the loop is
     // decided as a unit), and every loop that is not fully cached or holds the target
@@ -159,7 +159,7 @@ class PartialRunPlanner {
   private fun providerStaysCached(
     edge: ContinuumWorkflowModel.Edge,
     running: Set<String>,
-    cachedOutputs: Map<String, Map<String, PortData>>
+    cachedOutputs: Map<String, Map<String, PortData>>,
   ): Boolean {
     if (edge.source in running) return false
     val port = cachedOutputs[edge.source]?.get(key = edge.sourceHandle)

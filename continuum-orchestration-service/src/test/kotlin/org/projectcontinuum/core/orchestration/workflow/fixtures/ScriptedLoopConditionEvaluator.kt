@@ -13,7 +13,7 @@ import java.util.Collections
  */
 class ScriptedLoopConditionEvaluator(
   private val scriptedOutcomes: List<LoopConditionOutcome> = emptyList(),
-  private val decide: ((variables: Map<String, Any?>, callIndex: Int) -> LoopConditionOutcome)? = null
+  private val decide: ((variables: Map<String, Any?>, callIndex: Int) -> LoopConditionOutcome)? = null,
 ) : LoopConditionEvaluator {
 
   /** The variables of every evaluation, in call order. */

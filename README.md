@@ -262,6 +262,17 @@ without Docker they are skipped:
 ./gradlew :continuum-api-server:test
 ```
 
+### Code formatting
+
+Kotlin sources and Gradle scripts are formatted with **Spotless** + **ktlint** (versions in `gradle/libs.versions.toml`,
+rules in the root `build.gradle.kts`). `spotlessCheck` runs as part of `./gradlew check`/`build` and the Unit Tests CI
+workflow, so a build or PR fails on any unformatted file.
+
+```bash
+./gradlew spotlessApply   # reformat every module's .kt and .gradle.kts files
+./gradlew spotlessCheck   # verify; part of check/build, and run in CI
+```
+
 ### Node registration (heartbeat and expiry)
 
 Every feature worker announces its nodes to the node registry when it is ready and **again every interval**, and each

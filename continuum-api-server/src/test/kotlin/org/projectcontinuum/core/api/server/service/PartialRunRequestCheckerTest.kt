@@ -19,11 +19,15 @@ class PartialRunRequestCheckerTest {
     width = 1,
     height = 1,
     selected = false,
-    data = ContinuumWorkflowModel.NodeData(description = "", title = id, nodeModel = "org.test.Step")
+    data = ContinuumWorkflowModel.NodeData(description = "", title = id, nodeModel = "org.test.Step"),
   )
 
   private fun edge(source: String, target: String) = ContinuumWorkflowModel.Edge(
-    id = "$source-$target", source = source, target = target, sourceHandle = "out", targetHandle = "in"
+    id = "$source-$target",
+    source = source,
+    target = target,
+    sourceHandle = "out",
+    targetHandle = "in",
   )
 
   /** A -> B -> C */
@@ -31,23 +35,22 @@ class PartialRunRequestCheckerTest {
     version = WORKFLOW_SUPPORTED_VERSION_MAX,
     name = "wf.cwf",
     nodes = listOf(node(id = "A"), node(id = "B"), node(id = "C")),
-    edges = listOf(edge(source = "A", target = "B"), edge(source = "B", target = "C"))
+    edges = listOf(edge(source = "A", target = "B"), edge(source = "B", target = "C")),
   )
 
   private val checker = PartialRunRequestChecker()
 
   /** Successful cached outputs for the given nodes on the connected `out` port. */
-  private fun cachedOutputs(vararg nodeIds: String): Map<String, Map<String, PortData>> =
-    nodeIds.associateWith { nodeId ->
-      mapOf(
-        "out" to PortData(
-          status = PortDataStatus.SUCCESS,
-          contentType = "application/parquet",
-          tableSpec = emptyList(),
-          data = "{remote}source/$nodeId/folder/output.out.parquet"
-        )
-      )
-    }
+  private fun cachedOutputs(vararg nodeIds: String): Map<String, Map<String, PortData>> = nodeIds.associateWith { nodeId ->
+    mapOf(
+      "out" to PortData(
+        status = PortDataStatus.SUCCESS,
+        contentType = "application/parquet",
+        tableSpec = emptyList(),
+        data = "{remote}source/$nodeId/folder/output.out.parquet",
+      ),
+    )
+  }
 
   @Test
   fun `a valid request has no issues`() {
@@ -77,7 +80,7 @@ class PartialRunRequestCheckerTest {
     val rejected = checker.check(workflow = chain, nodeToOutputsMap = cachedOutputs("B"), targetNodeId = "C")
     assertEquals(
       expected = listOf("Cached output of node 'B' cannot be reused: its upstream node(s) [A] have no reusable cached result"),
-      actual = rejected.map { issue -> issue.message }
+      actual = rejected.map { issue -> issue.message },
     )
 
     // And with nothing cached no node is reused, so the request is valid
@@ -95,8 +98,8 @@ class PartialRunRequestCheckerTest {
         edge(source = "A", target = "B"),
         ContinuumWorkflowModel.Edge(id = "A-C", source = "A", target = "C", sourceHandle = "other", targetHandle = "in"),
         edge(source = "B", target = "D"),
-        edge(source = "C", target = "D")
-      )
+        edge(source = "C", target = "D"),
+      ),
     )
 
     // When A and B are cached (A only has `out`), C must run and needs A.other, so A runs again
@@ -106,9 +109,9 @@ class PartialRunRequestCheckerTest {
     assertEquals(
       expected = listOf(
         "Cached output of node 'B' cannot be reused: its upstream node(s) [A] run again, " +
-          "because a node that has to run reads a source port of them that is not cached"
+          "because a node that has to run reads a source port of them that is not cached",
       ),
-      actual = issues.map { issue -> issue.message }
+      actual = issues.map { issue -> issue.message },
     )
   }
 
@@ -118,7 +121,7 @@ class PartialRunRequestCheckerTest {
 
     assertEquals(
       expected = listOf("Target 'nope' is not a node of the workflow"),
-      actual = issues.map { issue -> issue.message }
+      actual = issues.map { issue -> issue.message },
     )
   }
 }

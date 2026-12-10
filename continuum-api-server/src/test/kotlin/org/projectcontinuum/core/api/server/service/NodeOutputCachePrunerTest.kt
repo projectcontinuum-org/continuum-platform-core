@@ -19,8 +19,7 @@ class NodeOutputCachePrunerTest {
 
   private val now: Instant = Instant.parse("2026-12-02T12:00:00Z")
 
-  private fun pruner(maxAge: Duration = Duration.ofHours(24)) =
-    NodeOutputCachePruner(cacheDirectoryBasePath = cacheDir.toString(), maxAge = maxAge)
+  private fun pruner(maxAge: Duration = Duration.ofHours(24)) = NodeOutputCachePruner(cacheDirectoryBasePath = cacheDir.toString(), maxAge = maxAge)
 
   /** Writes [relativePath] under the cache directory with its modified time set [age] before [now]. */
   private fun cachedFile(relativePath: String, age: Duration): Path {

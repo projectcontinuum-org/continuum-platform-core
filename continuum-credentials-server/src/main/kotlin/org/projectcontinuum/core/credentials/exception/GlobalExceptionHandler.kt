@@ -46,25 +46,20 @@ class GlobalExceptionHandler : ResponseEntityExceptionHandler() {
     /** Title of the problem for a request body that cannot be stored as sent (a NUL character in it). */
     const val INVALID_REQUEST_BODY_TITLE = "Invalid request body"
 
-    fun problem(status: HttpStatus, detail: String): ProblemDetail =
-      ProblemDetail.forStatusAndDetail(status, detail).also { it.setProperty(LEGACY_ERROR_PROPERTY, detail) }
+    fun problem(status: HttpStatus, detail: String): ProblemDetail = ProblemDetail.forStatusAndDetail(status, detail).also { it.setProperty(LEGACY_ERROR_PROPERTY, detail) }
   }
 
   @ExceptionHandler(CredentialNotFoundException::class)
-  fun handleNotFound(ex: CredentialNotFoundException): ResponseEntity<ProblemDetail> =
-    respond(problem(status = HttpStatus.NOT_FOUND, detail = ex.message ?: "Not found"))
+  fun handleNotFound(ex: CredentialNotFoundException): ResponseEntity<ProblemDetail> = respond(problem(status = HttpStatus.NOT_FOUND, detail = ex.message ?: "Not found"))
 
   @ExceptionHandler(CredentialTypeNotFoundException::class)
-  fun handleTypeNotFound(ex: CredentialTypeNotFoundException): ResponseEntity<ProblemDetail> =
-    respond(problem(status = HttpStatus.NOT_FOUND, detail = ex.message ?: "Credential type not found"))
+  fun handleTypeNotFound(ex: CredentialTypeNotFoundException): ResponseEntity<ProblemDetail> = respond(problem(status = HttpStatus.NOT_FOUND, detail = ex.message ?: "Credential type not found"))
 
   @ExceptionHandler(CredentialAlreadyExistsException::class)
-  fun handleConflict(ex: CredentialAlreadyExistsException): ResponseEntity<ProblemDetail> =
-    respond(problem(status = HttpStatus.CONFLICT, detail = ex.message ?: "Credential already exists"))
+  fun handleConflict(ex: CredentialAlreadyExistsException): ResponseEntity<ProblemDetail> = respond(problem(status = HttpStatus.CONFLICT, detail = ex.message ?: "Credential already exists"))
 
   @ExceptionHandler(CredentialDataValidationException::class)
-  fun handleDataValidation(ex: CredentialDataValidationException): ResponseEntity<ProblemDetail> =
-    respond(problem(status = HttpStatus.BAD_REQUEST, detail = ex.message ?: "Credential data validation failed"))
+  fun handleDataValidation(ex: CredentialDataValidationException): ResponseEntity<ProblemDetail> = respond(problem(status = HttpStatus.BAD_REQUEST, detail = ex.message ?: "Credential data validation failed"))
 
   /**
    * A NUL character somewhere in a JSON request body: 400 titled "Invalid request body". `detail` (and the legacy
@@ -72,21 +67,19 @@ class GlobalExceptionHandler : ResponseEntityExceptionHandler() {
    * in, since that value may be a secret.
    */
   @ExceptionHandler(NulCharacterInBodyException::class)
-  fun handleNulInBody(ex: NulCharacterInBodyException): ResponseEntity<ProblemDetail> =
-    respond(
-      problem = invalidRequestBody(
-        detail = ex.message ?: "The request body contains a NUL character",
-        pointer = ex.location
-      )
-    )
+  fun handleNulInBody(ex: NulCharacterInBodyException): ResponseEntity<ProblemDetail> = respond(
+    problem = invalidRequestBody(
+      detail = ex.message ?: "The request body contains a NUL character",
+      pointer = ex.location,
+    ),
+  )
 
   /**
    * A JSON body that its declared charset cannot decode, so the NUL check cannot read it: the same 400 "Invalid
    * request body" as a NUL, without `pointer` and without any part of the body (which may hold a secret).
    */
   @ExceptionHandler(UndecodableRequestBodyException::class)
-  fun handleUndecodableBody(ex: UndecodableRequestBodyException): ResponseEntity<ProblemDetail> =
-    respond(problem = invalidRequestBody(detail = ex.message ?: "The request body cannot be decoded", pointer = null))
+  fun handleUndecodableBody(ex: UndecodableRequestBodyException): ResponseEntity<ProblemDetail> = respond(problem = invalidRequestBody(detail = ex.message ?: "The request body cannot be decoded", pointer = null))
 
   @ExceptionHandler(EncryptionException::class)
   fun handleEncryptionError(ex: EncryptionException): ResponseEntity<ProblemDetail> {
@@ -95,12 +88,10 @@ class GlobalExceptionHandler : ResponseEntityExceptionHandler() {
   }
 
   @ExceptionHandler(IllegalArgumentException::class)
-  fun handleBadRequest(ex: IllegalArgumentException): ResponseEntity<ProblemDetail> =
-    respond(problem(status = HttpStatus.BAD_REQUEST, detail = ex.message ?: "Bad request"))
+  fun handleBadRequest(ex: IllegalArgumentException): ResponseEntity<ProblemDetail> = respond(problem(status = HttpStatus.BAD_REQUEST, detail = ex.message ?: "Bad request"))
 
   @ExceptionHandler(OptimisticLockingFailureException::class)
-  fun handleOptimisticLock(ex: OptimisticLockingFailureException): ResponseEntity<ProblemDetail> =
-    respond(problem(status = HttpStatus.CONFLICT, detail = "Resource was modified concurrently, please retry"))
+  fun handleOptimisticLock(ex: OptimisticLockingFailureException): ResponseEntity<ProblemDetail> = respond(problem(status = HttpStatus.CONFLICT, detail = "Resource was modified concurrently, please retry"))
 
   @ExceptionHandler(Exception::class)
   fun handleGenericError(ex: Exception): ResponseEntity<ProblemDetail> {
@@ -116,7 +107,7 @@ class GlobalExceptionHandler : ResponseEntityExceptionHandler() {
     ex: MethodArgumentNotValidException,
     headers: HttpHeaders,
     status: HttpStatusCode,
-    request: WebRequest
+    request: WebRequest,
   ): ResponseEntity<Any>? {
     val fieldErrors = ex.bindingResult.fieldErrors.map { fieldError ->
       mapOf("field" to fieldError.field, "message" to (fieldError.defaultMessage ?: "is invalid"))
@@ -134,7 +125,7 @@ class GlobalExceptionHandler : ResponseEntityExceptionHandler() {
     ex: ServletRequestBindingException,
     headers: HttpHeaders,
     status: HttpStatusCode,
-    request: WebRequest
+    request: WebRequest,
   ): ResponseEntity<Any>? {
     val detail = if (ex is MissingRequestHeaderException) ex.message else ex.body.detail ?: "Bad request"
     return ResponseEntity.status(status).headers(headers).body(problem(status = HttpStatus.valueOf(status.value()), detail = detail))
@@ -151,7 +142,7 @@ class GlobalExceptionHandler : ResponseEntityExceptionHandler() {
     ex: HttpMediaTypeNotSupportedException,
     headers: HttpHeaders,
     status: HttpStatusCode,
-    request: WebRequest
+    request: WebRequest,
   ): ResponseEntity<Any>? {
     // Only an unusable charset on a JSON type turns the 415 into a 400; the client's charset name is not echoed
     val contentType = request.getHeader(HttpHeaders.CONTENT_TYPE)
@@ -169,20 +160,19 @@ class GlobalExceptionHandler : ResponseEntityExceptionHandler() {
    * @param detail the message; it names at most the place in the body, never its content
    * @param pointer the printable JSON pointer of the offending string or key, or null when there is no single place
    */
-  private fun invalidRequestBody(detail: String, pointer: String?): ProblemDetail =
-    problem(status = HttpStatus.BAD_REQUEST, detail = detail).also {
-      it.title = INVALID_REQUEST_BODY_TITLE
-      if (pointer != null) {
-        it.setProperty(POINTER_PROPERTY, pointer)
-      }
+  private fun invalidRequestBody(detail: String, pointer: String?): ProblemDetail = problem(status = HttpStatus.BAD_REQUEST, detail = detail).also {
+    it.title = INVALID_REQUEST_BODY_TITLE
+    if (pointer != null) {
+      it.setProperty(POINTER_PROPERTY, pointer)
     }
+  }
 
   /** Spring MVC's own errors (malformed body, bad parameter type, 405, 415, ...) also get the legacy `error` property. */
   override fun createResponseEntity(
     body: Any?,
     headers: HttpHeaders,
     statusCode: HttpStatusCode,
-    request: WebRequest
+    request: WebRequest,
   ): ResponseEntity<Any> {
     if (body is ProblemDetail && body.properties?.containsKey(LEGACY_ERROR_PROPERTY) != true) {
       body.setProperty(LEGACY_ERROR_PROPERTY, body.detail ?: body.title ?: "Bad request")
@@ -190,6 +180,5 @@ class GlobalExceptionHandler : ResponseEntityExceptionHandler() {
     return super.createResponseEntity(body, headers, statusCode, request)
   }
 
-  private fun respond(problem: ProblemDetail): ResponseEntity<ProblemDetail> =
-    ResponseEntity.status(problem.status).body(problem)
+  private fun respond(problem: ProblemDetail): ResponseEntity<ProblemDetail> = ResponseEntity.status(problem.status).body(problem)
 }

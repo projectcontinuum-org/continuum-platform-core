@@ -5,7 +5,7 @@ import io.swagger.v3.oas.annotations.media.Schema
 @Schema(
   name = "WorkbenchResources",
   description = "Compute and storage of a workbench. Values are Kubernetes quantities (`500m`, `2`, `512Mi`, `5Gi`; at most " +
-    "32 characters). In a create request, omitted fields take their defaults; in an update, they keep their value."
+    "32 characters). In a create request, omitted fields take their defaults; in an update, they keep their value.",
 )
 data class ResourceSpec(
   @field:Schema(description = "CPU request (Kubernetes quantity, cores or millicores).", requiredMode = Schema.RequiredMode.NOT_REQUIRED, defaultValue = "500m", example = "500m")
@@ -19,5 +19,5 @@ data class ResourceSpec(
   @field:Schema(description = "Size of the persistent volume holding the user's home and workspace (Kubernetes quantity).", requiredMode = Schema.RequiredMode.NOT_REQUIRED, defaultValue = "5Gi", example = "10Gi")
   val storageSize: String = "5Gi",
   @field:Schema(description = "Storage class of the volume (DNS-1123 subdomain); null for the cluster default.", requiredMode = Schema.RequiredMode.NOT_REQUIRED, nullable = true, example = "gp3")
-  val storageClassName: String? = null
+  val storageClassName: String? = null,
 )

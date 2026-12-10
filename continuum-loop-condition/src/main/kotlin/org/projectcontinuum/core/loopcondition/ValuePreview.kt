@@ -15,8 +15,7 @@ import java.util.Optional
  */
 internal object ValuePreview {
 
-  fun nonBoolean(value: Any?): LoopConditionOutcome.NonBoolean =
-    LoopConditionOutcome.NonBoolean(typeName = typeNameOf(value = value), preview = previewOf(value = value))
+  fun nonBoolean(value: Any?): LoopConditionOutcome.NonBoolean = LoopConditionOutcome.NonBoolean(typeName = typeNameOf(value = value), preview = previewOf(value = value))
 
   fun typeNameOf(value: Any?): String = when (value) {
     null, is NullValue -> "null"

@@ -19,13 +19,12 @@ import org.springframework.core.io.support.PropertySourceFactory
  */
 class YamlPropertySourceFactory : PropertySourceFactory {
 
-    override fun createPropertySource(name: String?, resource: EncodedResource): PropertySource<*> {
-        val factory = YamlPropertiesFactoryBean()
-        factory.setResources(resource.resource)
-        val properties = factory.getObject()
-            ?: throw IllegalStateException("Could not load YAML properties from ${resource.resource.description}")
-        val sourceName = name ?: resource.resource.filename ?: "yamlPropertySource"
-        return PropertiesPropertySource(sourceName, properties)
-    }
+  override fun createPropertySource(name: String?, resource: EncodedResource): PropertySource<*> {
+    val factory = YamlPropertiesFactoryBean()
+    factory.setResources(resource.resource)
+    val properties = factory.getObject()
+      ?: throw IllegalStateException("Could not load YAML properties from ${resource.resource.description}")
+    val sourceName = name ?: resource.resource.filename ?: "yamlPropertySource"
+    return PropertiesPropertySource(sourceName, properties)
+  }
 }
-

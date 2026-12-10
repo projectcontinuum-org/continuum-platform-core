@@ -14,7 +14,7 @@ import java.time.Instant
 @Service
 class DockerHubService(
   private val restClient: RestClient,
-  private val workbenchProperties: WorkbenchProperties
+  private val workbenchProperties: WorkbenchProperties,
 ) {
 
   private val logger = LoggerFactory.getLogger(DockerHubService::class.java)
@@ -63,7 +63,7 @@ class DockerHubService(
         DockerHubTag(
           name = result.name,
           lastUpdated = result.lastUpdated,
-          fullSize = result.fullSize
+          fullSize = result.fullSize,
         )
       }
 
@@ -85,19 +85,19 @@ class DockerHubService(
     val count: Int,
     val next: String?,
     val previous: String?,
-    val results: List<DockerHubTagResult>
+    val results: List<DockerHubTagResult>,
   )
 
   @JsonIgnoreProperties(ignoreUnknown = true)
   private data class DockerHubTagResult(
     val name: String,
     @param:JsonProperty("last_updated") val lastUpdated: String?,
-    @param:JsonProperty("full_size") val fullSize: Long?
+    @param:JsonProperty("full_size") val fullSize: Long?,
   )
 
   private data class CachedResult(
     val tags: List<DockerHubTag>,
-    val fetchedAt: Instant
+    val fetchedAt: Instant,
   )
 }
 
@@ -108,5 +108,5 @@ data class DockerHubTag(
   @field:Schema(description = "When Docker Hub last updated the tag (ISO-8601, as Docker Hub returns it).", nullable = true, example = "2026-11-18T10:12:44.123456Z")
   val lastUpdated: String?,
   @field:Schema(description = "Compressed image size, in bytes.", nullable = true, example = "812345678")
-  val fullSize: Long?
+  val fullSize: Long?,
 )

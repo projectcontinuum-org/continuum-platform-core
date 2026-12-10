@@ -24,7 +24,7 @@ data class RegistrationTiming(
   val intervalSeconds: Int,
   val ttlSeconds: Int,
   val jitterPercent: Int,
-  val propertyPrefix: String = DEFAULT_PROPERTY_PREFIX
+  val propertyPrefix: String = DEFAULT_PROPERTY_PREFIX,
 ) {
 
   init {

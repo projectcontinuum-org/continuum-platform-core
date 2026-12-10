@@ -1,6 +1,5 @@
 package org.projectcontinuum.core.api.server.service
 
-import tools.jackson.databind.ObjectMapper
 import org.projectcontinuum.core.api.server.entity.NodeTreeEntryEntity
 import org.projectcontinuum.core.api.server.entity.NodeTreeEntryType
 import org.projectcontinuum.core.api.server.model.NodeExplorerItemType
@@ -9,6 +8,7 @@ import org.projectcontinuum.core.api.server.repository.jdbc.NodeTreeEntryReposit
 import org.projectcontinuum.core.commons.model.ContinuumWorkflowModel
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Service
+import tools.jackson.databind.ObjectMapper
 
 /**
  * Serves the node palette: the category tree, search, and exact-id lookups of node data.
@@ -20,7 +20,7 @@ import org.springframework.stereotype.Service
 @Service
 class NodeExplorerService(
   private val repository: NodeTreeEntryRepository,
-  private val objectMapper: ObjectMapper
+  private val objectMapper: ObjectMapper,
 ) {
 
   private val log = LoggerFactory.getLogger(NodeExplorerService::class.java)
@@ -50,7 +50,7 @@ class NodeExplorerService(
   fun search(query: String): List<NodeExplorerTreeItem> {
     // A blank query would match everything; return nothing instead.
     if (query.isBlank()) return emptyList()
-    val pattern = "%${query}%"
+    val pattern = "%$query%"
     // Only live nodes are matched, and every ancestor of a live node is shown, so no empty category can appear here.
     val matches = repository.searchNodes(pattern)
 
@@ -67,7 +67,7 @@ class NodeExplorerService(
             name = ancestor.entity.name,
             hasChildren = true,
             type = NodeExplorerItemType.CATEGORY,
-            children = mutableListOf()
+            children = mutableListOf(),
           ).also { insertionList.add(it) }
         }
         insertionList = category.children!!
@@ -144,15 +144,16 @@ class NodeExplorerService(
       name = row.name,
       hasChildren = true,
       type = NodeExplorerItemType.CATEGORY,
-      children = null
+      children = null,
     )
+
     NodeTreeEntryType.CONTINUUM_NODE -> NodeExplorerTreeItem(
       id = row.nodeId!!,
       name = row.name,
       nodeInfo = objectMapper.readValue(row.nodeManifest!!, ContinuumWorkflowModel.NodeData::class.java),
       hasChildren = false,
       type = NodeExplorerItemType.NODE,
-      children = null
+      children = null,
     )
   }
 }

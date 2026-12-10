@@ -31,7 +31,14 @@ object JsonBodyCharsets {
    * Spring's: the Java names of Jackson's encodings, plus `US-ASCII`, `UTF-16` and `UTF-32`.
    */
   private val BYTE_DETECTED_CHARSET_NAMES = setOf(
-    "UTF-8", "UTF-16BE", "UTF-16LE", "UTF-32BE", "UTF-32LE", "US-ASCII", "UTF-16", "UTF-32"
+    "UTF-8",
+    "UTF-16BE",
+    "UTF-16LE",
+    "UTF-32BE",
+    "UTF-32LE",
+    "US-ASCII",
+    "UTF-16",
+    "UTF-32",
   )
 
   /**

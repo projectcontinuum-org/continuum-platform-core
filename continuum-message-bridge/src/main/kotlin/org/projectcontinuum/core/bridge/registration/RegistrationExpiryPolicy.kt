@@ -38,7 +38,7 @@ sealed interface ExpiryDecision {
  */
 @Component
 class RegistrationExpiryPolicy(
-  private val properties: RegistrationExpiryProperties
+  private val properties: RegistrationExpiryProperties,
 ) {
 
   /**
@@ -56,7 +56,7 @@ class RegistrationExpiryPolicy(
     // Keep the time to live inside the configured range, so a bad value cannot flicker or pin a node.
     val clampedTtlSeconds = ttlSeconds.coerceIn(
       minimumValue = properties.minTtlSeconds,
-      maximumValue = properties.maxTtlSeconds
+      maximumValue = properties.maxTtlSeconds,
     )
     // Count from the record time but never from the future: a producer clock that runs ahead must not extend the
     // listing. A missing record time counts from now.

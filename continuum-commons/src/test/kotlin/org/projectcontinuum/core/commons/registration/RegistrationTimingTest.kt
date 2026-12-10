@@ -17,7 +17,7 @@ class RegistrationTimingTest {
     val timing = RegistrationTiming(
       intervalSeconds = RegistrationTiming.DEFAULT_INTERVAL_SECONDS,
       ttlSeconds = RegistrationTiming.DEFAULT_TTL_SECONDS,
-      jitterPercent = RegistrationTiming.DEFAULT_JITTER_PERCENT
+      jitterPercent = RegistrationTiming.DEFAULT_JITTER_PERCENT,
     )
 
     assertEquals(60, timing.intervalSeconds)

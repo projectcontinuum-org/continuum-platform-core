@@ -12,7 +12,7 @@ import org.springframework.stereotype.Component
  */
 @Component
 class BuiltInCredentialTypeInitializer(
-  private val credentialTypeService: CredentialTypeService
+  private val credentialTypeService: CredentialTypeService,
 ) : ApplicationRunner {
 
   private val logger = LoggerFactory.getLogger(BuiltInCredentialTypeInitializer::class.java)
@@ -26,12 +26,12 @@ class BuiltInCredentialTypeInitializer(
           "title" to "Generic Credentials",
           "description" to "A generic set of key-value string pairs",
           "additionalProperties" to mapOf(
-            "type" to "string"
-          )
+            "type" to "string",
+          ),
         ),
         uiSchema = emptyMap(),
-        version = "1.0.0"
-      )
+        version = "1.0.0",
+      ),
     )
   }
 
@@ -43,10 +43,10 @@ class BuiltInCredentialTypeInitializer(
       } catch (e: Exception) {
         logger.debug(
           "Built-in credential type '{}' v{} already exists, skipping",
-          request.type, request.version
+          request.type,
+          request.version,
         )
       }
     }
   }
 }
-

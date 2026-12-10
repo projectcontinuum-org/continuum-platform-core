@@ -33,7 +33,7 @@ class CelLoopConditionEvaluatorRobustnessTest {
     "sets contains over two 60,000-element lists" to "sets.contains(lists.range(60000), lists.range(60000))",
     "29 nested cel bind doublings" to nestedBindDoublings,
     "a 100 x 100 x 100 nested map" to "lists.range(100).map(a, lists.range(100).map(b, lists.range(100).map(c, c))).size() > 0",
-    "a string built from a variable" to "vars[\"s\"].replace(\"a\", vars[\"s\"]).size() > 0"
+    "a string built from a variable" to "vars[\"s\"].replace(\"a\", vars[\"s\"]).size() > 0",
   )
 
   @Test
@@ -70,7 +70,7 @@ class CelLoopConditionEvaluatorRobustnessTest {
     assertEquals(LoopConditionIssueCode.LIMIT_EXCEEDED, failed.code, failed.message)
     assertTrue(
       failed.message.contains("the condition took longer than ${LoopConditionLimits.MAX_EVALUATION_MILLIS} ms to evaluate"),
-      failed.message
+      failed.message,
     )
     assertTrue(elapsedMillis < 800, "the check must end well before Temporal's one-second deadlock detector, took $elapsedMillis ms")
   }
@@ -82,7 +82,7 @@ class CelLoopConditionEvaluatorRobustnessTest {
     val fakeClockEvaluator = CelLoopConditionEvaluator(
       validator = LoopConditionValidators.cel,
       environment = LoopCelEnvironment.shared,
-      timeBudget = { LoopConditionTimeBudget(budgetMillis = budgetMillis, nanoClock = { nowNanos }) }
+      timeBudget = { LoopConditionTimeBudget(budgetMillis = budgetMillis, nanoClock = { nowNanos }) },
     )
     val compiled = fakeClockEvaluator.compile(text = "vars[\"page\"] < 3")
 
@@ -101,7 +101,7 @@ class CelLoopConditionEvaluatorRobustnessTest {
           nowNanos += TimeUnit.MILLISECONDS.toNanos(budgetMillis)
           budget.callback(expression, value)
         }
-      }
+      },
     )
     val failed = slowEvaluator.evaluate(compiled = slowCompiled, variables = slowVariables) as LoopConditionOutcome.Failed
 
@@ -130,7 +130,7 @@ class CelLoopConditionEvaluatorRobustnessTest {
     val countingEvaluator = CelLoopConditionEvaluator(
       validator = LoopConditionValidators.cel,
       environment = LoopCelEnvironment.shared,
-      timeBudget = { dev.cel.runtime.CelEvaluationListener { _, _ -> callbacksAfterInterrupt += 1 } }
+      timeBudget = { dev.cel.runtime.CelEvaluationListener { _, _ -> callbacksAfterInterrupt += 1 } },
     )
 
     Thread.currentThread().interrupt()

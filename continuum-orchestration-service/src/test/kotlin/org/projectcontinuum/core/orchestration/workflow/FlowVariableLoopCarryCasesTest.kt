@@ -5,16 +5,16 @@ import org.junit.jupiter.api.DynamicTest
 import org.junit.jupiter.api.TestFactory
 import org.projectcontinuum.core.commons.activity.IContinuumNodeActivity.NodeOutputSystemPort
 import org.projectcontinuum.core.commons.model.ContinuumWorkflowModel
-import org.projectcontinuum.core.commons.model.WORKFLOW_SUPPORTED_VERSION_MAX
 import org.projectcontinuum.core.commons.model.LoopNode
 import org.projectcontinuum.core.commons.model.PortData
 import org.projectcontinuum.core.commons.model.PortDataStatus
+import org.projectcontinuum.core.commons.model.WORKFLOW_SUPPORTED_VERSION_MAX
 import org.projectcontinuum.core.commons.node.builtin.LoopNodeDescriptor
 import org.projectcontinuum.core.commons.utils.FlowVariables
-import org.projectcontinuum.core.orchestration.workflow.fixtures.WorkflowFixtures
 import org.projectcontinuum.core.commons.workflow.flowvariable.FlowVariableMerger
 import org.projectcontinuum.core.commons.workflow.flowvariable.LoopCarriedVariables
 import org.projectcontinuum.core.commons.workflow.loop.LoopTopology
+import org.projectcontinuum.core.orchestration.workflow.fixtures.WorkflowFixtures
 import java.security.MessageDigest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -83,7 +83,7 @@ class FlowVariableLoopCarryCasesTest {
     carried: Map<String, Map<String, Any>>,
     outputs: Map<String, Map<String, PortData>>,
     step: JsonNode,
-    label: String
+    label: String,
   ) {
     variablesByKey(node = step.get("expectInherited")).forEach { (nodeId, expected) ->
       val actual = FlowVariableMerger.collectInputVariables(
@@ -91,7 +91,7 @@ class FlowVariableLoopCarryCasesTest {
         node = workflow.nodes.single { node -> node.id == nodeId },
         nodeToOutputsMap = outputs,
         loopTopology = topology,
-        carriedByLoopId = carried
+        carriedByLoopId = carried,
       ).variables
       assertSameVariables(expected = expected, actual = actual, label = "$label: inherited by $nodeId")
     }
@@ -102,14 +102,14 @@ class FlowVariableLoopCarryCasesTest {
     carried: Map<String, Map<String, Any>>,
     outputs: Map<String, Map<String, PortData>>,
     step: JsonNode,
-    label: String
+    label: String,
   ) {
     variablesByKey(node = step.get("expectCarriedAfter")).forEach { (loopId, expected) ->
       val actual = LoopCarriedVariables.afterIteration(
         loopId = loopId,
         loopTopology = topology,
         previouslyCarried = carried[loopId].orEmpty(),
-        nodeToOutputsMap = outputs
+        nodeToOutputsMap = outputs,
       )
       assertSameVariables(expected = expected, actual = actual, label = "$label: carried by $loopId")
     }
@@ -121,7 +121,7 @@ class FlowVariableLoopCarryCasesTest {
     carried: Map<String, Map<String, Any>>,
     outputs: Map<String, Map<String, PortData>>,
     step: JsonNode,
-    label: String
+    label: String,
   ) {
     variablesByKey(node = step.get("expectConditionVariablesBefore")).forEach { (loopId, expected) ->
       val actual = FlowVariableMerger.endOfIterationVariables(
@@ -129,7 +129,7 @@ class FlowVariableLoopCarryCasesTest {
         loopId = loopId,
         nodeToOutputsMap = outputs,
         loopTopology = topology,
-        carriedByLoopId = carried
+        carriedByLoopId = carried,
       ).variables
       assertSameVariables(expected = expected, actual = actual, label = "$label: condition of $loopId before")
     }
@@ -138,14 +138,14 @@ class FlowVariableLoopCarryCasesTest {
         loopId = loopId,
         loopTopology = topology,
         previouslyCarried = carried[loopId].orEmpty(),
-        nodeToOutputsMap = outputs
+        nodeToOutputsMap = outputs,
       )
       val actual = FlowVariableMerger.endOfIterationVariables(
         continuumWorkflow = workflow,
         loopId = loopId,
         nodeToOutputsMap = outputs,
         loopTopology = topology,
-        carriedByLoopId = carried + (loopId to carriedAfter)
+        carriedByLoopId = carried + (loopId to carriedAfter),
       ).variables
       assertSameVariables(expected = expected, actual = actual, label = "$label: condition of $loopId after")
     }
@@ -166,7 +166,7 @@ class FlowVariableLoopCarryCasesTest {
         source = caseEdge.get("source").asText(),
         target = caseEdge.get("target").asText(),
         sourceHandle = "out",
-        targetHandle = caseEdge.get("targetHandle").asText()
+        targetHandle = caseEdge.get("targetHandle").asText(),
       )
     }
     return ContinuumWorkflowModel(version = WORKFLOW_SUPPORTED_VERSION_MAX, name = "loop-carry-case", nodes = nodes, edges = edges)
@@ -185,7 +185,7 @@ class FlowVariableLoopCarryCasesTest {
         title = id,
         nodeModel = "test.node.$id",
         inputs = inputPortIds?.associateWith { port },
-        outputs = mapOf("out" to port)
+        outputs = mapOf("out" to port),
       )
     }
     return ContinuumWorkflowModel.Node(
@@ -196,23 +196,22 @@ class FlowVariableLoopCarryCasesTest {
       width = 1,
       height = 1,
       selected = false,
-      parentId = parent
+      parentId = parent,
     )
   }
 
   /** Every non-loop node has completed, with its own variables of this step (none when [own] has no entry). */
-  private fun outputsOf(workflow: ContinuumWorkflowModel, own: Map<String, Map<String, Any>>): Map<String, Map<String, PortData>> =
-    workflow.nodes
-      .filterNot { node -> LoopNode.isLoop(node = node) }
-      .associate { node ->
-        val ownVariables = own[node.id].orEmpty()
-        val outputs = if (ownVariables.isEmpty()) {
-          mapOf("out" to dataPort)
-        } else {
-          mapOf("out" to dataPort, NodeOutputSystemPort.VARIABLE.key to FlowVariables.toPortData(ownVariables))
-        }
-        node.id to outputs
+  private fun outputsOf(workflow: ContinuumWorkflowModel, own: Map<String, Map<String, Any>>): Map<String, Map<String, PortData>> = workflow.nodes
+    .filterNot { node -> LoopNode.isLoop(node = node) }
+    .associate { node ->
+      val ownVariables = own[node.id].orEmpty()
+      val outputs = if (ownVariables.isEmpty()) {
+        mapOf("out" to dataPort)
+      } else {
+        mapOf("out" to dataPort, NodeOutputSystemPort.VARIABLE.key to FlowVariables.toPortData(ownVariables))
       }
+      node.id to outputs
+    }
 
   private fun variablesByKey(node: JsonNode?): Map<String, Map<String, Any>> {
     if (node == null) return emptyMap()

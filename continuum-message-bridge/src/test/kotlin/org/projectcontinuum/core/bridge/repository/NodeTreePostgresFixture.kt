@@ -1,5 +1,6 @@
 package org.projectcontinuum.core.bridge.repository
 
+import org.projectcontinuum.core.bridge.service.NodeTreeSyncService
 import org.springframework.context.annotation.AnnotationConfigApplicationContext
 import org.springframework.context.annotation.Bean
 import org.springframework.core.io.ClassPathResource
@@ -12,7 +13,6 @@ import org.springframework.jdbc.datasource.init.ScriptUtils
 import org.springframework.jdbc.support.JdbcTransactionManager
 import org.springframework.transaction.PlatformTransactionManager
 import org.springframework.transaction.annotation.EnableTransactionManagement
-import org.projectcontinuum.core.bridge.service.NodeTreeSyncService
 import org.testcontainers.containers.PostgreSQLContainer
 import java.sql.Timestamp
 import java.time.Instant
@@ -31,7 +31,7 @@ class NodeTreePostgresFixture(private val postgreSql: PostgreSQLContainer<*>) : 
       DataSource::class.java,
       Supplier<DataSource> {
         DriverManagerDataSource(postgreSql.jdbcUrl, postgreSql.username, postgreSql.password)
-      }
+      },
     )
     register(NodeTreeTestConfiguration::class.java)
     refresh()
@@ -59,7 +59,7 @@ class NodeTreePostgresFixture(private val postgreSql: PostgreSQLContainer<*>) : 
   fun expiresAtOf(nodeId: String): List<Instant?> = jdbc.queryForList(
     "SELECT expires_at FROM node_tree_entries WHERE type = 'CONTINUUM_NODE' AND node_id = :nodeId ORDER BY id",
     mapOf("nodeId" to nodeId),
-    Timestamp::class.java
+    Timestamp::class.java,
   ).map { it?.toInstant() }
 
   /** Closes the Spring context (and its connections) at the end of the test class. */
@@ -69,15 +69,17 @@ class NodeTreePostgresFixture(private val postgreSql: PostgreSQLContainer<*>) : 
 
   // Deliberately not annotated with @Configuration: it is registered by hand above, and a full Spring Boot test in the
   // same package tree would otherwise pick it up through component scanning.
+
+  /**
+   * The Spring beans the fixture needs: JDBC access, a transaction manager and the sync service under test.
+   */
   @EnableTransactionManagement
   @EnableJdbcRepositories(basePackageClasses = [NodeTreeEntryRepository::class])
-  /** The Spring beans the fixture needs: JDBC access, a transaction manager and the sync service under test. */
   class NodeTreeTestConfiguration : AbstractJdbcConfiguration() {
 
     /** Named-parameter JDBC access used by the tests for set-up and read-back queries. */
     @Bean
-    fun namedParameterJdbcOperations(dataSource: DataSource): NamedParameterJdbcOperations =
-      NamedParameterJdbcTemplate(dataSource)
+    fun namedParameterJdbcOperations(dataSource: DataSource): NamedParameterJdbcOperations = NamedParameterJdbcTemplate(dataSource)
 
     /** The transaction manager that makes the service's `@Transactional` sync run in one transaction. */
     @Bean
@@ -85,7 +87,6 @@ class NodeTreePostgresFixture(private val postgreSql: PostgreSQLContainer<*>) : 
 
     /** The real sync service over the real repository. */
     @Bean
-    fun nodeTreeSyncService(repository: NodeTreeEntryRepository): NodeTreeSyncService =
-      NodeTreeSyncService(repository = repository)
+    fun nodeTreeSyncService(repository: NodeTreeEntryRepository): NodeTreeSyncService = NodeTreeSyncService(repository = repository)
   }
 }

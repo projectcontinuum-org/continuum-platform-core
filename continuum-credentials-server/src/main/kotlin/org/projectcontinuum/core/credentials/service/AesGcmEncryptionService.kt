@@ -11,7 +11,7 @@ import javax.crypto.spec.SecretKeySpec
 
 @Service
 class AesGcmEncryptionService(
-  private val encryptionProperties: EncryptionProperties
+  private val encryptionProperties: EncryptionProperties,
 ) : EncryptionService {
 
   companion object {

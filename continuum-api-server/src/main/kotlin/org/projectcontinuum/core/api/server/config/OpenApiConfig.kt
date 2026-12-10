@@ -40,7 +40,7 @@ import org.springframework.http.HttpStatus
 @ConditionalOnBooleanProperty(name = ["springdoc.api-docs.enabled"], matchIfMissing = true)
 class OpenApiConfig(
   @param:Value("\${continuum.core.api-docs.server-url:}")
-  private val fixedServerUrl: String
+  private val fixedServerUrl: String,
 ) {
 
   companion object {
@@ -89,25 +89,25 @@ class OpenApiConfig(
             **Errors** are RFC 9457 problem details (`application/problem+json`).
 
             The same server also exposes the node registry to AI agents as an MCP server at `/mcp` (not described here).
-            """.trimIndent()
+            """.trimIndent(),
           )
           .license(License().name("Apache 2.0").url("https://www.apache.org/licenses/LICENSE-2.0"))
-          .contact(Contact().name("Project Continuum").url("https://github.com/projectcontinuum-org/continuum-platform-core"))
+          .contact(Contact().name("Project Continuum").url("https://github.com/projectcontinuum-org/continuum-platform-core")),
       )
       .externalDocs(ExternalDocumentation().description("Continuum documentation").url("https://docs.projectcontinuum.org"))
       .tags(
         listOf(
           Tag().name(ApiTags.WORKFLOWS).description("Start, validate, stop and query workflow runs through Temporal."),
           Tag().name(ApiTags.WORKFLOW_RUNS).description(
-            "Run history from the database: one row per run, kept up to date by the message bridge from the run's events."
+            "Run history from the database: one row per run, kept up to date by the message bridge from the run's events.",
           ),
           Tag().name(ApiTags.WORKFLOW_SCHEDULES).description("Cron schedules (Temporal schedules) that start a workflow repeatedly."),
           Tag().name(ApiTags.NODE_OUTPUTS).description("Paged reads of node output tables (Parquet in S3/MinIO)."),
           Tag().name(ApiTags.NODE_EXPLORER).description(
-            "The node registry: nodes that feature workers registered, their documentation and task queues. Not user-scoped."
-          )
+            "The node registry: nodes that feature workers registered, their documentation and task queues. Not user-scoped.",
+          ),
           // The Administration tag is only added to the internal group: the public spec must not hint that it exists.
-        )
+        ),
       )
       .components(
         Components()
@@ -121,12 +121,12 @@ class OpenApiConfig(
                 "Caller identity (owner of runs and schedules). Continuum has no built-in authentication: this header " +
                   "is set by the trusted reverse proxy in front of the service from the authenticated user, and the " +
                   "proxy must strip any value sent by the client. Without it the caller is `anonymous` " +
-                  "(local development only)."
-              )
+                  "(local development only).",
+              ),
           )
           .addSchemas(PROBLEM_DETAIL_SCHEMA, problemDetailSchema())
           .addSchemas(WORKFLOW_ISSUE_SCHEMA, workflowIssueSchema())
-          .addSchemas(WORKFLOW_VALIDATION_PROBLEM_SCHEMA, workflowValidationProblemSchema())
+          .addSchemas(WORKFLOW_VALIDATION_PROBLEM_SCHEMA, workflowValidationProblemSchema()),
       )
   }
 
@@ -154,13 +154,13 @@ class OpenApiConfig(
           .name("x-continuum-user-groups")
           .description(
             "Comma-separated groups of the caller, set by the trusted reverse proxy (which must strip client-sent " +
-              "values). Only the administration endpoints read it: one group must be in `CONTINUUM_ADMIN_GROUPS`."
-          )
+              "values). Only the administration endpoints read it: one group must be in `CONTINUUM_ADMIN_GROUPS`.",
+          ),
       )
       openApi.tags = listOf(
         Tag().name(ApiTags.ADMINISTRATION).description(
-          "Operator endpoints across all tenants. Undiscoverable (404) unless the caller is in an admin group."
-        )
+          "Operator endpoints across all tenants. Undiscoverable (404) unless the caller is in an admin group.",
+        ),
       )
     }
     .build()
@@ -202,8 +202,8 @@ class OpenApiConfig(
         problemResponse(
           status = 400,
           description = "Malformed request: a missing or unparsable parameter, or a body that is not valid JSON for this operation.",
-          exampleDetail = "Required request parameter 'baseDir' for method parameter type String is not present"
-        )
+          exampleDetail = "Required request parameter 'baseDir' for method parameter type String is not present",
+        ),
       )
     }
     if (!responses.containsKey("406")) {
@@ -212,8 +212,8 @@ class OpenApiConfig(
         problemResponse(
           status = 406,
           description = "The `Accept` header asks for a media type this operation does not produce.",
-          exampleDetail = "Acceptable representations: [application/json]."
-        )
+          exampleDetail = "Acceptable representations: [application/json].",
+        ),
       )
     }
     if (!responses.containsKey("500")) {
@@ -222,8 +222,8 @@ class OpenApiConfig(
         problemResponse(
           status = 500,
           description = "Unexpected server error, or a dependency (PostgreSQL, Temporal, S3) failed.",
-          exampleDetail = "Internal server error"
-        )
+          exampleDetail = "Internal server error",
+        ),
       )
     }
     operation
@@ -231,8 +231,7 @@ class OpenApiConfig(
 
   private fun isInternalPath(path: String): Boolean = path.startsWith("/api/v1/admin/") || path == "/api/v1/admin"
 
-  private fun takesInput(operation: Operation): Boolean =
-    !operation.parameters.isNullOrEmpty() || operation.requestBody != null
+  private fun takesInput(operation: Operation): Boolean = !operation.parameters.isNullOrEmpty() || operation.requestBody != null
 
   private fun problemResponse(status: Int, description: String, exampleDetail: String): ApiResponse {
     val example = mapOf(
@@ -240,7 +239,7 @@ class OpenApiConfig(
       "title" to HttpStatus.valueOf(status).reasonPhrase,
       "status" to status,
       "detail" to exampleDetail,
-      "instance" to "/api/v1/workflow-runs"
+      "instance" to "/api/v1/workflow-runs",
     )
     return ApiResponse()
       .description(description)
@@ -249,8 +248,8 @@ class OpenApiConfig(
           PROBLEM_JSON,
           MediaType()
             .schema(Schema<Any>().`$ref`(COMPONENT_SCHEMAS_PREFIX + PROBLEM_DETAIL_SCHEMA))
-            .addExamples("error", Example().value(example))
-        )
+            .addExamples("error", Example().value(example)),
+        ),
       )
   }
 
@@ -259,7 +258,7 @@ class OpenApiConfig(
     .addProperty(
       "type",
       StringSchema().format("uri-reference").example("about:blank")
-        .description("URI identifying the problem type; `about:blank` when only the status code matters.")
+        .description("URI identifying the problem type; `about:blank` when only the status code matters."),
     )
     .addProperty("title", StringSchema().example("Not Found").description("Short summary of the problem type (the HTTP reason phrase by default)."))
     .addProperty("status", IntegerSchema().format("int32").example(404).description("HTTP status code of this response."))
@@ -267,7 +266,7 @@ class OpenApiConfig(
     .addProperty(
       "instance",
       StringSchema().format("uri-reference").example("/api/v1/workflow-runs/3f2c...")
-        .description("Path of the request that produced the problem.")
+        .description("Path of the request that produced the problem."),
     )
     .addProperty(POINTER_PROPERTY, pointerSchema())
     .required(listOf("type", "title", "status"))
@@ -281,7 +280,7 @@ class OpenApiConfig(
     .description(
       "Only on 400 `Invalid request body` for a JSON body with a NUL character (`\\u0000`): JSON pointer (RFC 6901) " +
         "of the first string value or object key holding it; the empty string is the whole document. Control " +
-        "characters in it are written as `\\uXXXX`, and it is cut after 200 characters. Absent for every other problem."
+        "characters in it are written as `\\uXXXX`, and it is cut after 200 characters. Absent for every other problem.",
     )
 
   private fun workflowIssueSchema(): Schema<*> = ObjectSchema()
@@ -289,7 +288,7 @@ class OpenApiConfig(
     .addProperty(
       "message",
       StringSchema().example("Node 'normalize' (org.projectcontinuum.feature.base.analytics.node.TextNormalizerNodeModel): property 'inputCol' is required.")
-        .description("Human-readable description of the issue.")
+        .description("Human-readable description of the issue."),
     )
     .addProperty("node", StringSchema().example("normalize").description("Id of the node concerned (`nodes[].id`). Absent when not node-specific."))
     .addProperty("edge", StringSchema().example("e1").description("Id of the edge concerned (`edges[].id`). Absent when not edge-specific."))
@@ -306,18 +305,18 @@ class OpenApiConfig(
         "is `Failed to read request`, except when the workflow `version` is not a JSON integer (a decimal, a string, a " +
         "boolean, `null`, an array, an object or a number too large), where `detail` says the `version` must be a " +
         "JSON integer. For both of these titles `errors` has one entry with the same text as `detail`, " +
-        "and `warnings` is empty."
+        "and `warnings` is empty.",
     )
     .allOf(listOf(Schema<Any>().`$ref`(COMPONENT_SCHEMAS_PREFIX + PROBLEM_DETAIL_SCHEMA)))
     .addProperty(
       "errors",
       ArraySchema().items(Schema<Any>().`$ref`(COMPONENT_SCHEMAS_PREFIX + WORKFLOW_ISSUE_SCHEMA))
-        .description("Every error found. Any error rejects the workflow.")
+        .description("Every error found. Any error rejects the workflow."),
     )
     .addProperty(
       "warnings",
       ArraySchema().items(Schema<Any>().`$ref`(COMPONENT_SCHEMAS_PREFIX + WORKFLOW_ISSUE_SCHEMA))
-        .description("Findings that would not block a start, e.g. an input port with no incoming edge.")
+        .description("Findings that would not block a start, e.g. an input port with no incoming edge."),
     )
     .addProperty(POINTER_PROPERTY, pointerSchema())
     .required(listOf("errors", "warnings"))

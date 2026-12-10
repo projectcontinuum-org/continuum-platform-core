@@ -21,7 +21,7 @@ import org.springframework.stereotype.Component
 class LoopConditionEngineConfig {
 
   private companion object {
-    private val LOGGER = LoggerFactory.getLogger(LoopConditionEngineConfig::class.java)
+    private val logger = LoggerFactory.getLogger(LoopConditionEngineConfig::class.java)
   }
 
   private var evaluationRunner: TimeBoxedConditionEvaluationRunner? = null
@@ -34,10 +34,10 @@ class LoopConditionEngineConfig {
     val runner = TimeBoxedConditionEvaluationRunner()
     evaluationRunner = runner
     LoopConditionEvaluators.install(evaluator = evaluator, runner = runner)
-    LOGGER.info(
+    logger.info(
       "Loop condition evaluator installed and warmed up in {} ms, with {} evaluation threads",
       (System.nanoTime() - startNanos) / 1_000_000,
-      TimeBoxedConditionEvaluationRunner.EVALUATION_THREADS
+      TimeBoxedConditionEvaluationRunner.EVALUATION_THREADS,
     )
   }
 

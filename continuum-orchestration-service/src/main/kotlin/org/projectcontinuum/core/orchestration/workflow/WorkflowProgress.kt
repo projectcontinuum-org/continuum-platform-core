@@ -17,7 +17,7 @@ internal object WorkflowProgress {
   fun percentage(
     nodes: List<ContinuumWorkflowModel.Node>,
     nodeToOutputsMap: Map<String, Map<String, PortData>>,
-    nodeErrorsMap: Map<String, Map<String, PortData>>
+    nodeErrorsMap: Map<String, Map<String, PortData>>,
   ): Int {
     val countedNodes = nodes.filterNot { node -> LoopNode.isLoop(node = node) }
     if (countedNodes.isEmpty()) return 100
@@ -30,9 +30,8 @@ internal object WorkflowProgress {
   }
 
   /** True for a node that will never run in this run, so it is as good as done: skipped or not requested. */
-  private fun isSettledWithoutRunning(node: ContinuumWorkflowModel.Node): Boolean =
-    node.data.status == ContinuumWorkflowModel.NodeStatus.SKIPPED ||
-      node.data.status == ContinuumWorkflowModel.NodeStatus.NOT_REQUESTED
+  private fun isSettledWithoutRunning(node: ContinuumWorkflowModel.Node): Boolean = node.data.status == ContinuumWorkflowModel.NodeStatus.SKIPPED ||
+    node.data.status == ContinuumWorkflowModel.NodeStatus.NOT_REQUESTED
 }
 
 /**

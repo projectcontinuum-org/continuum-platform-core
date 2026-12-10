@@ -2,9 +2,9 @@ package org.projectcontinuum.core.commons.protocol.progress
 
 interface NodeProgressCallback {
   fun report(
-    nodeProgress: NodeProgress
+    nodeProgress: NodeProgress,
   )
   fun report(
-    progressPercentage: Int
+    progressPercentage: Int,
   )
 }

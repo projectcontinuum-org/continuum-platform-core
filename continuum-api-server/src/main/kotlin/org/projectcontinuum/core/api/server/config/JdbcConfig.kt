@@ -12,13 +12,9 @@ import org.springframework.data.jdbc.repository.config.EnableJdbcRepositories
 class JdbcConfig {
 
   @Bean
-  fun jdbcCustomConversions(): JdbcCustomConversions {
-    return JdbcCustomConversions(listOf(PGobjectToStringConverter()))
-  }
+  fun jdbcCustomConversions(): JdbcCustomConversions = JdbcCustomConversions(listOf(PGobjectToStringConverter()))
 
   class PGobjectToStringConverter : Converter<PGobject, String> {
-    override fun convert(source: PGobject): String {
-      return source.value ?: ""
-    }
+    override fun convert(source: PGobject): String = source.value ?: ""
   }
 }

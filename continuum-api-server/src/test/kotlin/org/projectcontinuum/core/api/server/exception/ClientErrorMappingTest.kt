@@ -42,7 +42,7 @@ class ClientErrorMappingTest {
 
   private fun stubRunFilterFailure(failure: RuntimeException) {
     whenever(
-      workflowRunService.findAll(ownedBy = eq("anonymous"), filter = anyOrNull(), page = any(), size = any(), sort = anyOrNull())
+      workflowRunService.findAll(ownedBy = eq("anonymous"), filter = anyOrNull(), page = any(), size = any(), sort = anyOrNull()),
     ).thenThrow(failure)
   }
 

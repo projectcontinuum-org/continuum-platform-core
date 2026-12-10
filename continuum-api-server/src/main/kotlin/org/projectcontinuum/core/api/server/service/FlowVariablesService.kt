@@ -36,7 +36,7 @@ class FlowVariablesService {
     val result = FlowVariableAvailability.of(
       workflow = request.workflow,
       targetNodeId = request.targetNodeId,
-      nodeToOutputsMap = request.nodeToOutputsMap
+      nodeToOutputsMap = request.nodeToOutputsMap,
     )
     return FlowVariablesResponse(
       variables = result.variables.map { variable -> variable.toFlowVariableInfo() },
@@ -44,7 +44,7 @@ class FlowVariablesService {
         FlowVariableConflictInfo(name = conflict.name, keptFromNodeId = conflict.keptFromNodeId, ignoredFromNodeId = conflict.ignoredFromNodeId)
       },
       onlyBuiltIn = result.onlyBuiltIn,
-      someAncestorNotRun = result.someAncestorNotRun
+      someAncestorNotRun = result.someAncestorNotRun,
     )
   }
 
@@ -53,7 +53,7 @@ class FlowVariablesService {
     if (!isKnownNode) {
       throw WorkflowValidationException(
         errors = listOf(WorkflowIssue(message = "Target '$targetNodeId' is not a node of the workflow")),
-        warnings = emptyList()
+        warnings = emptyList(),
       )
     }
   }
@@ -75,7 +75,7 @@ class FlowVariablesService {
       FlowVariableAvailability.VariableOrigin.INHERITED -> "inherited"
       FlowVariableAvailability.VariableOrigin.OVERRIDDEN -> "overridden"
     },
-    inheritedValue = inheritedValue
+    inheritedValue = inheritedValue,
   )
 
   /** The JSON Schema type name of a decoded JSON value, for the response's `type` field. */

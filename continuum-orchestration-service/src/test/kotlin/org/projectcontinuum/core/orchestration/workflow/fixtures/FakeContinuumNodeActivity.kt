@@ -1,19 +1,19 @@
 package org.projectcontinuum.core.orchestration.workflow.fixtures
 
+import io.temporal.activity.Activity
+import io.temporal.api.enums.v1.EventType
+import io.temporal.client.WorkflowClient
 import org.projectcontinuum.core.commons.activity.IContinuumNodeActivity
 import org.projectcontinuum.core.commons.activity.IContinuumNodeActivity.NodeActivityOutput
 import org.projectcontinuum.core.commons.exception.PropertiesValidationException
 import org.projectcontinuum.core.commons.model.ContinuumWorkflowModel
 import org.projectcontinuum.core.commons.model.PortData
 import org.projectcontinuum.core.commons.model.PortDataStatus
+import org.projectcontinuum.core.commons.protocol.progress.ContinuumNodeActivitySignal
+import org.projectcontinuum.core.commons.protocol.progress.NodeProgress
 import org.projectcontinuum.core.commons.utils.DefaultFlowVariables
 import org.projectcontinuum.core.commons.utils.FlowVariables
 import org.projectcontinuum.core.commons.utils.ValidationHelper
-import io.temporal.activity.Activity
-import io.temporal.api.enums.v1.EventType
-import io.temporal.client.WorkflowClient
-import org.projectcontinuum.core.commons.protocol.progress.ContinuumNodeActivitySignal
-import org.projectcontinuum.core.commons.protocol.progress.NodeProgress
 import org.projectcontinuum.core.commons.workflow.IContinuumWorkflow
 import java.util.Collections
 import java.util.concurrent.ConcurrentHashMap
@@ -121,7 +121,7 @@ class FakeContinuumNodeActivity : IContinuumNodeActivity {
 
   override fun run(
     node: ContinuumWorkflowModel.Node,
-    inputs: Map<String, PortData>
+    inputs: Map<String, PortData>,
   ): NodeActivityOutput {
     val startTimestamp = System.currentTimeMillis()
     val output = runWithoutDefaults(node = node, inputs = inputs)
@@ -137,7 +137,7 @@ class FakeContinuumNodeActivity : IContinuumNodeActivity {
     node: ContinuumWorkflowModel.Node,
     inputs: Map<String, PortData>,
     output: NodeActivityOutput,
-    startTimestamp: Long
+    startTimestamp: Long,
   ): NodeActivityOutput {
     val errorPort = output.outputs[IContinuumNodeActivity.NodeOutputSystemPort.ERROR.key]
     val failed = errorPort != null
@@ -151,18 +151,18 @@ class FakeContinuumNodeActivity : IContinuumNodeActivity {
       startTimestamp = startTimestamp,
       endTimestamp = System.currentTimeMillis(),
       inputRowCounts = if (node.data.inputs.isNullOrEmpty()) null else dataInputPortIds.associateWith { 0L },
-      outputRowCounts = if (failed) null else dataOutputPortIds.associateWith { portId -> configuredOutputRows[portId] ?: 0L }
+      outputRowCounts = if (failed) null else dataOutputPortIds.associateWith { portId -> configuredOutputRows[portId] ?: 0L },
     )
     val ownVariables = if (failed) emptyMap() else FlowVariables.extract(output.outputs)
     return NodeActivityOutput(
       output.nodeId,
-      output.outputs + (IContinuumNodeActivity.NodeOutputSystemPort.VARIABLE.key to FlowVariables.toPortData(ownVariables + defaults))
+      output.outputs + (IContinuumNodeActivity.NodeOutputSystemPort.VARIABLE.key to FlowVariables.toPortData(ownVariables + defaults)),
     )
   }
 
   private fun runWithoutDefaults(
     node: ContinuumWorkflowModel.Node,
-    inputs: Map<String, PortData>
+    inputs: Map<String, PortData>,
   ): NodeActivityOutput {
     invokedNodeIds.add(node.id)
     val invocation = invocationCount.computeIfAbsent(node.id) { AtomicInteger(0) }.incrementAndGet()
@@ -178,8 +178,8 @@ class FakeContinuumNodeActivity : IContinuumNodeActivity {
         ContinuumNodeActivitySignal(
           nodeId = node.id,
           nodeProgress = NodeProgress(progressPercentage = 0),
-          nodeStatus = ContinuumWorkflowModel.NodeStatus.BUSY
-        )
+          nodeStatus = ContinuumWorkflowModel.NodeStatus.BUSY,
+        ),
       )
     if (awaitProgressSignalProcessed) {
       awaitLastSignalProcessed(workflowClient = workflowClient, workflowId = workflowId)
@@ -197,29 +197,29 @@ class FakeContinuumNodeActivity : IContinuumNodeActivity {
               contentType = "text/plain",
               tableSpec = emptyList(),
               data = "Invalid properties for node '${node.id}' (${node.data.nodeModel}): " +
-                PropertiesValidationException.describe(violations)
-            )
-          )
+                PropertiesValidationException.describe(violations),
+            ),
+          ),
         )
       }
     }
 
     // Check for immediate exception
-    throwOnInvoke[node.id]?.also { 
+    throwOnInvoke[node.id]?.also {
       println("FakeContinuumNodeActivity: Throwing via throwOnInvoke for node ${node.id}")
-      it.invoke() 
+      it.invoke()
     }
 
     // Check for always-throw
-    alwaysThrow[node.id]?.also { 
+    alwaysThrow[node.id]?.also {
       println("FakeContinuumNodeActivity: Throwing via alwaysThrow for node ${node.id}: $it")
-      throw it 
+      throw it
     }
 
     // Check for conditional throw
-    throwOnAttempt[node.id]?.also { 
+    throwOnAttempt[node.id]?.also {
       println("FakeContinuumNodeActivity: Calling throwOnAttempt for node ${node.id}")
-      it.invoke() 
+      it.invoke()
     }
 
     blockUntil[node.id]?.await(5, TimeUnit.SECONDS)
@@ -233,9 +233,9 @@ class FakeContinuumNodeActivity : IContinuumNodeActivity {
             status = PortDataStatus.FAILED,
             contentType = "text/plain",
             tableSpec = emptyList(),
-            data = "Scripted failure of '${node.id}' in run $invocation"
-          )
-        )
+            data = "Scripted failure of '${node.id}' in run $invocation",
+          ),
+        ),
       )
     }
     val dataOutputs = successOutputs[node.id] ?: emptyMap()
@@ -250,7 +250,7 @@ class FakeContinuumNodeActivity : IContinuumNodeActivity {
     }
     return NodeActivityOutput(
       node.id,
-      dataOutputs + (IContinuumNodeActivity.NodeOutputSystemPort.VARIABLE.key to FlowVariables.toPortData(ownFlowVariables))
+      dataOutputs + (IContinuumNodeActivity.NodeOutputSystemPort.VARIABLE.key to FlowVariables.toPortData(ownFlowVariables)),
     )
   }
 }

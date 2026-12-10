@@ -82,7 +82,7 @@ object DefaultFlowVariables {
     startTimestamp: Long,
     endTimestamp: Long,
     inputRowCounts: Map<String, Long>?,
-    outputRowCounts: Map<String, Long>?
+    outputRowCounts: Map<String, Long>?,
   ): Map<String, Any> {
     val variables = LinkedHashMap<String, Any>()
     variables[name(prefix, EXECUTION_STATUS)] = if (failed) STATUS_FAILED else STATUS_SUCCESS

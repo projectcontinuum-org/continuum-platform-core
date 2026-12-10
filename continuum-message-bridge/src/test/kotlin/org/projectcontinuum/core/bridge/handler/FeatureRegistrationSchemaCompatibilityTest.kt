@@ -33,7 +33,7 @@ class FeatureRegistrationSchemaCompatibilityTest {
     val decoded = roundTrip(
       record = previousRecord,
       writerSchema = previousSchema,
-      readerSchema = currentSchema
+      readerSchema = currentSchema,
     )
 
     assertNull(actual = decoded.get("ttlSeconds"))
@@ -46,7 +46,7 @@ class FeatureRegistrationSchemaCompatibilityTest {
     assertEquals(expected = 1_700_000_000_000L, actual = decoded.get("registeredAtTimestampUtc"))
     assertEquals(
       expected = listOf("analytics/data"),
-      actual = (decoded.get("categories") as Collection<*>).map { it.toString() }
+      actual = (decoded.get("categories") as Collection<*>).map { it.toString() },
     )
   }
 
@@ -60,7 +60,7 @@ class FeatureRegistrationSchemaCompatibilityTest {
     val decoded = roundTrip(
       record = currentRecord,
       writerSchema = currentSchema,
-      readerSchema = previousSchema
+      readerSchema = previousSchema,
     )
 
     assertEquals(expected = "node-1", actual = decoded.get("nodeId").toString())
@@ -77,7 +77,7 @@ class FeatureRegistrationSchemaCompatibilityTest {
     val decoded = roundTrip(
       record = currentRecord,
       writerSchema = currentSchema,
-      readerSchema = currentSchema
+      readerSchema = currentSchema,
     )
 
     assertEquals(expected = 180, actual = decoded.get("ttlSeconds"))
@@ -142,7 +142,7 @@ class FeatureRegistrationSchemaCompatibilityTest {
   private fun roundTrip(
     record: GenericRecord,
     writerSchema: Schema,
-    readerSchema: Schema
+    readerSchema: Schema,
   ): GenericRecord {
     val output = ByteArrayOutputStream()
     val encoder = EncoderFactory.get().binaryEncoder(output, null)

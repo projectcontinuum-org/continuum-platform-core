@@ -26,7 +26,7 @@ class RetryingRegistration(
   private val sender: RegistrationSender,
   private val scheduler: RetryScheduler,
   private val policy: RegistrationRetryPolicy = RegistrationRetryPolicy(),
-  private val logger: Logger = LoggerFactory.getLogger(RetryingRegistration::class.java)
+  private val logger: Logger = LoggerFactory.getLogger(RetryingRegistration::class.java),
 ) {
 
   /** Schedules the first attempt and returns at once. */
@@ -46,7 +46,7 @@ class RetryingRegistration(
       definition = definition,
       workerId = workerId,
       registeredAt = registeredAt,
-      ttlSeconds = ttlSeconds
+      ttlSeconds = ttlSeconds,
     )
     // Success: nothing more to do, no further attempt is scheduled.
     if (result == RegistrationSendResult.Sent) {
@@ -64,7 +64,7 @@ class RetryingRegistration(
         definition.nodeId,
         attemptNumber,
         reason,
-        failure
+        failure,
       )
       return
     }
@@ -76,7 +76,7 @@ class RetryingRegistration(
       attemptNumber,
       policy.maxAttempts,
       reason,
-      nextDelay.toSeconds()
+      nextDelay.toSeconds(),
     )
     scheduleAttempt(attemptNumber = attemptNumber + 1)
   }

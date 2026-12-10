@@ -29,27 +29,27 @@ class NodeOutputCachePruner(
   @param:Value("\${continuum.core.api-server.cache-directory-base-path}")
   private val cacheDirectoryBasePath: String,
   @param:Value("\${continuum.core.api-server.cache-max-age:PT24H}")
-  private val maxAge: Duration
+  private val maxAge: Duration,
 ) {
 
   companion object {
-    private val LOGGER = LoggerFactory.getLogger(NodeOutputCachePruner::class.java)
+    private val logger = LoggerFactory.getLogger(NodeOutputCachePruner::class.java)
   }
 
   /** Runs [prune] on the configured interval (default hourly), first one interval after start. */
   @Scheduled(
     fixedDelayString = "\${continuum.core.api-server.cache-prune-interval:PT1H}",
-    initialDelayString = "\${continuum.core.api-server.cache-prune-interval:PT1H}"
+    initialDelayString = "\${continuum.core.api-server.cache-prune-interval:PT1H}",
   )
   fun scheduledPrune() {
     try {
       val deleted = prune()
       if (deleted > 0) {
-        LOGGER.info("Pruned {} node output cache file(s) older than {}", deleted, maxAge)
+        logger.info("Pruned {} node output cache file(s) older than {}", deleted, maxAge)
       }
     } catch (e: Exception) {
       // A failed round must not stop the next one
-      LOGGER.warn("Pruning the node output cache failed", e)
+      logger.warn("Pruning the node output cache failed", e)
     }
   }
 
@@ -70,7 +70,7 @@ class NodeOutputCachePruner(
           try {
             if (Files.deleteIfExists(file)) deleted++
           } catch (e: IOException) {
-            LOGGER.debug("Could not prune '{}'", file, e)
+            logger.debug("Could not prune '{}'", file, e)
           }
         }
     }

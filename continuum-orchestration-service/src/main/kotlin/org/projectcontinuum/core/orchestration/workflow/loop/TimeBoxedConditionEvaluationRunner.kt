@@ -61,12 +61,13 @@ class TimeBoxedConditionEvaluationRunner(
   private val queueCapacity: Int = QUEUE_CAPACITY,
   private val budgetMillis: Long = LoopConditionLimits.MAX_EVALUATION_MILLIS,
   private val waitMillis: Long = budgetMillis + WAIT_MARGIN_MILLIS,
-  private val warn: (String) -> Unit = { message -> LOGGER.warn(message) },
-  private val workflowContext: () -> String = { currentWorkflowContext() }
-) : ConditionEvaluationRunner, AutoCloseable {
+  private val warn: (String) -> Unit = { message -> logger.warn(message) },
+  private val workflowContext: () -> String = { currentWorkflowContext() },
+) : ConditionEvaluationRunner,
+  AutoCloseable {
 
   companion object {
-    private val LOGGER = LoggerFactory.getLogger(TimeBoxedConditionEvaluationRunner::class.java)
+    private val logger = LoggerFactory.getLogger(TimeBoxedConditionEvaluationRunner::class.java)
 
     /** Default number of evaluation threads (see the class documentation). */
     const val EVALUATION_THREADS = 4
@@ -99,7 +100,7 @@ class TimeBoxedConditionEvaluationRunner(
     TimeUnit.MILLISECONDS,
     ArrayBlockingQueue(queueCapacity),
     EvaluationThreadFactory(),
-    ThreadPoolExecutor.AbortPolicy()
+    ThreadPoolExecutor.AbortPolicy(),
   ).apply { prestartAllCoreThreads() }
 
   override fun run(check: ConditionCheckLabel, evaluation: () -> LoopConditionOutcome): LoopConditionOutcome {
@@ -112,7 +113,7 @@ class TimeBoxedConditionEvaluationRunner(
       noFreeThread(
         check = check,
         why = "could not be queued: all $threads evaluation threads are busy and $queueCapacity checks are waiting",
-        reason = "no loop condition evaluation thread is free: all $threads are busy and the queue is full"
+        reason = "no loop condition evaluation thread is free: all $threads are busy and the queue is full",
       )
     }
     return awaitOutcome(task = task, ticket = ticket, check = check)
@@ -139,7 +140,7 @@ class TimeBoxedConditionEvaluationRunner(
   private fun awaitOutcome(
     task: FutureTask<LoopConditionOutcome?>,
     ticket: EvaluationTicket,
-    check: ConditionCheckLabel
+    check: ConditionCheckLabel,
   ): LoopConditionOutcome {
     val outcome = try {
       task.get(waitMillis, TimeUnit.MILLISECONDS)
@@ -161,7 +162,7 @@ class TimeBoxedConditionEvaluationRunner(
     task: FutureTask<LoopConditionOutcome?>,
     ticket: EvaluationTicket,
     check: ConditionCheckLabel,
-    cause: TimeoutException
+    cause: TimeoutException,
   ): LoopConditionOutcome {
     val runningMillis = ticket.runningMillis()
     val withdrawn = withdrawOrAbandon(task = task, ticket = ticket)
@@ -174,7 +175,7 @@ class TimeBoxedConditionEvaluationRunner(
       noFreeThread(
         check = check,
         why = "did not get an evaluation thread within $waitMillis ms: all $threads are busy",
-        reason = "no loop condition evaluation thread is free: all $threads are held by abandoned evaluations"
+        reason = "no loop condition evaluation thread is free: all $threads are held by abandoned evaluations",
       )
     }
     noFreeThread(
@@ -182,7 +183,7 @@ class TimeBoxedConditionEvaluationRunner(
       why = "got an evaluation thread only $runningMillis ms before its $waitMillis ms wait ended: " +
         "the threads were busy",
       reason = "the loop condition evaluation started only $runningMillis ms before the wait ended, " +
-        "too late to use its $budgetMillis ms budget: the evaluation threads were busy"
+        "too late to use its $budgetMillis ms budget: the evaluation threads were busy",
     )
   }
 
@@ -215,20 +216,17 @@ class TimeBoxedConditionEvaluationRunner(
     }
   }
 
-  private fun describe(check: ConditionCheckLabel, what: String): String =
-    "Loop '${check.loopId}': the condition check ${check.checkPoint.phrase} of ${workflowContext()} $what"
+  private fun describe(check: ConditionCheckLabel, what: String): String = "Loop '${check.loopId}': the condition check ${check.checkPoint.phrase} of ${workflowContext()} $what"
 
-  private fun limitExceeded(detail: String): LoopConditionOutcome.Failed =
-    LoopConditionOutcome.Failed(
-      code = LoopConditionIssueCode.LIMIT_EXCEEDED,
-      message = "${LoopConditionIssueCode.LIMIT_EXCEEDED.reasonText}: $detail"
-    )
+  private fun limitExceeded(detail: String): LoopConditionOutcome.Failed = LoopConditionOutcome.Failed(
+    code = LoopConditionIssueCode.LIMIT_EXCEEDED,
+    message = "${LoopConditionIssueCode.LIMIT_EXCEEDED.reasonText}: $detail",
+  )
 
   /** Named daemon threads, so a stuck evaluation never keeps the JVM alive. */
   private class EvaluationThreadFactory : ThreadFactory {
     private val nextNumber = AtomicInteger(1)
 
-    override fun newThread(runnable: Runnable): Thread =
-      Thread(runnable, "$THREAD_NAME_PREFIX${nextNumber.getAndIncrement()}").apply { isDaemon = true }
+    override fun newThread(runnable: Runnable): Thread = Thread(runnable, "$THREAD_NAME_PREFIX${nextNumber.getAndIncrement()}").apply { isDaemon = true }
   }
 }

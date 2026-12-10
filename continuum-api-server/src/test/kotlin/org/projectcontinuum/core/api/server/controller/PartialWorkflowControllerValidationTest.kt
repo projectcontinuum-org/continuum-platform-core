@@ -62,9 +62,12 @@ class PartialWorkflowControllerValidationTest {
   fun registerNode() {
     whenever(methodCall = nodeExplorerService.getNodeMetadata(nodeId = "org.test.Step")).thenReturn(
       ContinuumWorkflowModel.NodeData(
-        description = "", title = "Step", nodeModel = "org.test.Step",
-        inputs = mapOf("in" to port), outputs = mapOf("out" to port)
-      )
+        description = "",
+        title = "Step",
+        nodeModel = "org.test.Step",
+        inputs = mapOf("in" to port),
+        outputs = mapOf("out" to port),
+      ),
     )
   }
 
@@ -89,11 +92,9 @@ class PartialWorkflowControllerValidationTest {
       "data": "{remote}$workflowId/$nodeId/$folder/output.out.parquet"}}
   """.trimIndent()
 
-  private fun body(target: String = "\"C\"", cached: String = "") =
-    """{"workflow": $chainJson, "targetNodeId": $target, "nodeToOutputsMap": {$cached}}"""
+  private fun body(target: String = "\"C\"", cached: String = "") = """{"workflow": $chainJson, "targetNodeId": $target, "nodeToOutputsMap": {$cached}}"""
 
-  private fun postPartial(content: String) =
-    mockMvc.perform(post("/api/v1/workflow/partial").contentType(MediaType.APPLICATION_JSON).content(content))
+  private fun postPartial(content: String) = mockMvc.perform(post("/api/v1/workflow/partial").contentType(MediaType.APPLICATION_JSON).content(content))
 
   private fun assertNothingStoredOrStarted() {
     verifyNoInteractions(workflowClient)
@@ -111,7 +112,9 @@ class PartialWorkflowControllerValidationTest {
       static.`when`<WorkflowExecution> {
         WorkflowClient.start(
           any<Functions.Func3<ContinuumWorkflowModel, Map<String, Map<String, PortData>>, String, Map<String, Map<String, PortData>>>>(),
-          any(), any(), any()
+          any(),
+          any(),
+          any(),
         )
       }.thenReturn(WorkflowExecution.newBuilder().setWorkflowId("wf-1").build())
 
@@ -121,9 +124,9 @@ class PartialWorkflowControllerValidationTest {
           .contentType(MediaType.APPLICATION_JSON).content(
             body(
               cached = cachedJson(nodeId = "A", workflowId = "run-1") + "," +
-                cachedJson(nodeId = "B", workflowId = "run-1")
-            )
-          )
+                cachedJson(nodeId = "B", workflowId = "run-1"),
+            ),
+          ),
       )
         .andExpect(status().isOk)
         .andExpect(jsonPath("$.workflowId").value("wf-1"))
@@ -139,14 +142,16 @@ class PartialWorkflowControllerValidationTest {
       static.`when`<WorkflowExecution> {
         WorkflowClient.start(
           any<Functions.Func3<ContinuumWorkflowModel, Map<String, Map<String, PortData>>, String, Map<String, Map<String, PortData>>>>(),
-          any(), any(), any()
+          any(),
+          any(),
+          any(),
         )
       }.thenReturn(WorkflowExecution.newBuilder().setWorkflowId("wf-2").build())
 
       // When no cached output is sent, then the ancestors run in the same run and the request is valid
       mockMvc.perform(
         post("/api/v1/workflow/partial").header("x-continuum-user-id", "alice")
-          .contentType(MediaType.APPLICATION_JSON).content(body())
+          .contentType(MediaType.APPLICATION_JSON).content(body()),
       )
         .andExpect(status().isOk)
         .andExpect(jsonPath("$.workflowId").value("wf-2"))
@@ -163,7 +168,7 @@ class PartialWorkflowControllerValidationTest {
 
     mockMvc.perform(
       post("/api/v1/workflow/partial").header("x-continuum-user-id", "alice")
-        .contentType(MediaType.APPLICATION_JSON).content(body(cached = cached))
+        .contentType(MediaType.APPLICATION_JSON).content(body(cached = cached)),
     )
       .andExpect(status().isBadRequest)
       .andExpect(jsonPath("$.detail", containsString("Target 'C' cannot run: it already has an output")))
@@ -179,15 +184,15 @@ class PartialWorkflowControllerValidationTest {
     val foreign = postPartial(
       content = body(
         cached = cachedJson(nodeId = "A", workflowId = "run-bob") + "," +
-          cachedJson(nodeId = "B", workflowId = "run-bob")
-      )
+          cachedJson(nodeId = "B", workflowId = "run-bob"),
+      ),
     )
       .andExpect(status().isBadRequest).andReturn().response.contentAsString
     val missing = postPartial(
       content = body(
         cached = cachedJson(nodeId = "A", workflowId = "no-such-run") + "," +
-          cachedJson(nodeId = "B", workflowId = "no-such-run")
-      )
+          cachedJson(nodeId = "B", workflowId = "no-such-run"),
+      ),
     )
       .andExpect(status().isBadRequest).andReturn().response.contentAsString
 

@@ -1,5 +1,8 @@
 package org.projectcontinuum.core.api.server.service
 
+import io.temporal.api.common.v1.WorkflowExecution
+import io.temporal.client.WorkflowClient
+import io.temporal.client.WorkflowNotFoundException
 import org.projectcontinuum.core.api.server.exception.WorkflowValidationException
 import org.projectcontinuum.core.api.server.model.StartPartialWorkflowRequest
 import org.projectcontinuum.core.api.server.model.StartWorkflowResponse
@@ -10,9 +13,6 @@ import org.projectcontinuum.core.commons.validation.WorkflowIssue
 import org.projectcontinuum.core.commons.validation.WorkflowValidationResult
 import org.projectcontinuum.core.commons.workflow.IContinuumWorkflow
 import org.projectcontinuum.core.commons.workflow.IPartialWorkflow
-import io.temporal.api.common.v1.WorkflowExecution
-import io.temporal.client.WorkflowClient
-import io.temporal.client.WorkflowNotFoundException
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Service
 import java.time.Instant
@@ -22,23 +22,23 @@ class WorkflowService(
   val workflowClient: WorkflowClient,
   val workflowRunRepository: WorkflowRunRepository,
   nodeExplorerService: NodeExplorerService,
-  private val stopScheduler: WorkflowStopScheduler
+  private val stopScheduler: WorkflowStopScheduler,
 ) {
 
   private val workflowRunValidator = WorkflowRunValidator(nodeExplorerService)
   private val runStarter = WorkflowRunStarter(
     workflowClient = workflowClient,
-    workflowRunRepository = workflowRunRepository
+    workflowRunRepository = workflowRunRepository,
   )
   private val partialRunRequestChecker = PartialRunRequestChecker()
   private val cachedOutputLocationChecker = CachedOutputLocationChecker(
     runOwnership = RunOwnershipLookup { workflowId, ownedBy ->
       workflowRunRepository.existsByWorkflowIdAndOwnedBy(workflowId = workflowId, ownedBy = ownedBy)
-    }
+    },
   )
 
   companion object {
-    private val LOGGER = LoggerFactory.getLogger(WorkflowService::class.java)
+    private val logger = LoggerFactory.getLogger(WorkflowService::class.java)
 
     /** How long a run gets to handle its stop signal before Temporal stops it. */
     const val STOP_SIGNAL_GRACE_PERIOD_MS = 5000L
@@ -49,17 +49,16 @@ class WorkflowService(
 
   fun startWorkflow(
     continuumWorkflowModel: ContinuumWorkflowModel,
-    ownedBy: String
+    ownedBy: String,
   ): StartWorkflowResponse {
-
     // An invalid graph or node properties (checked against the registry) are a 400, before any row or Temporal workflow exists.
     val warnings = requireValidWorkflow(workflow = continuumWorkflowModel)
     if (warnings.isNotEmpty()) {
-      LOGGER.info(
+      logger.info(
         "Starting workflow '{}' with {} validation warning(s): {}",
         continuumWorkflowModel.name,
         warnings.size,
-        warnings.map { it.message }
+        warnings.map { it.message },
       )
     }
 
@@ -70,7 +69,7 @@ class WorkflowService(
       workflow = continuumWorkflowModel,
       ownedBy = ownedBy,
       seededOutputs = emptyMap(),
-      launch = { stub -> WorkflowClient.start(stub::start, continuumWorkflowModel) }
+      launch = { stub -> WorkflowClient.start(stub::start, continuumWorkflowModel) },
     )
 
     return StartWorkflowResponse(workflowId = workflowId, warnings = warnings)
@@ -93,7 +92,7 @@ class WorkflowService(
    */
   fun startPartialWorkflow(
     request: StartPartialWorkflowRequest,
-    ownedBy: String
+    ownedBy: String,
   ): StartWorkflowResponse {
     // Stage 1: the workflow must be runnable on its own
     val warnings = requireValidWorkflow(workflow = request.workflow)
@@ -102,7 +101,7 @@ class WorkflowService(
     val ruleIssues = partialRunRequestChecker.check(
       workflow = request.workflow,
       nodeToOutputsMap = request.nodeToOutputsMap,
-      targetNodeId = request.targetNodeId
+      targetNodeId = request.targetNodeId,
     )
     if (ruleIssues.isNotEmpty()) {
       throw WorkflowValidationException(errors = ruleIssues, warnings = warnings)
@@ -111,7 +110,7 @@ class WorkflowService(
     // Stage 3: the cached outputs must be the caller's own (tenant check)
     val outputIssues = cachedOutputLocationChecker.check(
       nodeToOutputsMap = request.nodeToOutputsMap,
-      ownedBy = ownedBy
+      ownedBy = ownedBy,
     )
     if (outputIssues.isNotEmpty()) {
       throw WorkflowValidationException(errors = outputIssues, warnings = warnings)
@@ -126,7 +125,7 @@ class WorkflowService(
       seededOutputs = request.nodeToOutputsMap,
       launch = { stub ->
         WorkflowClient.start(stub::runPartial, request.workflow, request.nodeToOutputsMap, request.targetNodeId)
-      }
+      },
     )
     return StartWorkflowResponse(workflowId = workflowId, warnings = warnings)
   }
@@ -146,7 +145,7 @@ class WorkflowService(
       nodeCount = workflow.nodes.size,
       edgeCount = workflow.edges.size,
       errors = result.errors,
-      warnings = result.warnings
+      warnings = result.warnings,
     )
   }
 
@@ -158,8 +157,7 @@ class WorkflowService(
   }
 
   /** The checks of [WorkflowRunValidator], shared with schedule creation so start, validate and schedule agree. */
-  private fun runValidation(workflow: ContinuumWorkflowModel): WorkflowValidationResult =
-    workflowRunValidator.validate(workflow)
+  private fun runValidation(workflow: ContinuumWorkflowModel): WorkflowValidationResult = workflowRunValidator.validate(workflow)
 
   /**
    * Throws [WorkflowNotFoundException] unless [ownedBy] owns the run. Unowned and nonexistent ids are treated
@@ -179,14 +177,14 @@ class WorkflowService(
     } catch (e: WorkflowNotFoundException) {
       throw e
     } catch (e: Exception) {
-      LOGGER.warn("Failed to signal notifyCancelling for workflow $workflowId, proceeding with cancel anyway", e)
+      logger.warn("Failed to signal notifyCancelling for workflow $workflowId, proceeding with cancel anyway", e)
     }
     // Give the workflow a chance to process the signal before the hard-stop is issued.
     stopScheduler.schedule(delayMillis = STOP_SIGNAL_GRACE_PERIOD_MS) {
       try {
         workflowClient.newUntypedWorkflowStub(workflowId).cancel()
       } catch (e: Exception) {
-        LOGGER.warn("Failed to cancel workflow $workflowId", e)
+        logger.warn("Failed to cancel workflow $workflowId", e)
       }
     }
   }
@@ -199,7 +197,7 @@ class WorkflowService(
     } catch (e: WorkflowNotFoundException) {
       throw e
     } catch (e: Exception) {
-      LOGGER.warn("Failed to signal notifyTerminating for workflow $workflowId, proceeding with terminate anyway", e)
+      logger.warn("Failed to signal notifyTerminating for workflow $workflowId, proceeding with terminate anyway", e)
     }
     // Give the workflow a chance to process the signal before the hard-stop is issued.
     // This matters most for terminate() since it kills the workflow with no chance to
@@ -221,19 +219,19 @@ class WorkflowService(
     try {
       workflowClient.newUntypedWorkflowStub(workflowId).terminate(reason ?: "Terminated via API")
     } catch (e: WorkflowNotFoundException) {
-      LOGGER.info("Workflow $workflowId ended before it could be terminated; its run record keeps its final status")
+      logger.info("Workflow $workflowId ended before it could be terminated; its run record keeps its final status")
       return
     } catch (e: Exception) {
-      LOGGER.warn("Failed to terminate workflow $workflowId", e)
+      logger.warn("Failed to terminate workflow $workflowId", e)
       return
     }
     val changedRows = workflowRunRepository.markTerminated(
       workflowId = workflowId,
       ownedBy = ownedBy,
-      terminatedAt = Instant.now()
+      terminatedAt = Instant.now(),
     )
     if (changedRows == 0) {
-      LOGGER.debug("The run record of workflow {} already has a final status; left unchanged", workflowId)
+      logger.debug("The run record of workflow {} already has a final status; left unchanged", workflowId)
     }
   }
 }

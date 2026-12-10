@@ -1,11 +1,15 @@
 package org.projectcontinuum.core.credentials.service
 
-import tools.jackson.databind.ObjectMapper
-import tools.jackson.module.kotlin.jacksonObjectMapper
-import org.junit.jupiter.api.Assertions.*
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertNotNull
+import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
-import org.mockito.kotlin.*
+import org.mockito.kotlin.any
+import org.mockito.kotlin.mock
+import org.mockito.kotlin.never
+import org.mockito.kotlin.verify
+import org.mockito.kotlin.whenever
 import org.projectcontinuum.core.credentials.entity.CredentialEntity
 import org.projectcontinuum.core.credentials.entity.CredentialTypeEntity
 import org.projectcontinuum.core.credentials.entity.JsonValue
@@ -17,6 +21,8 @@ import org.projectcontinuum.core.credentials.model.CredentialCreateRequest
 import org.projectcontinuum.core.credentials.model.CredentialUpdateRequest
 import org.projectcontinuum.core.credentials.repository.CredentialRepository
 import org.projectcontinuum.core.credentials.repository.CredentialTypeRepository
+import tools.jackson.databind.ObjectMapper
+import tools.jackson.module.kotlin.jacksonObjectMapper
 import java.time.Instant
 import java.util.UUID
 
@@ -38,7 +44,7 @@ class CredentialServiceTest {
     type = "s3",
     schema = JsonValue(s3Schema),
     uiSchema = JsonValue("{}"),
-    credentialTypeVersion = "1.0.0"
+    credentialTypeVersion = "1.0.0",
   )
 
   private fun emptySchemaTypeEntity() = CredentialTypeEntity(
@@ -46,7 +52,7 @@ class CredentialServiceTest {
     type = "generic",
     schema = JsonValue("{}"),
     uiSchema = JsonValue("{}"),
-    credentialTypeVersion = "1.0.0"
+    credentialTypeVersion = "1.0.0",
   )
 
   @BeforeEach
@@ -65,13 +71,13 @@ class CredentialServiceTest {
 
   private fun sampleEntity(name: String = "my-s3"): CredentialEntity {
     val encryptedData = objectMapper.writeValueAsString(
-      mapOf("accessKey" to "${cipherPrefix}enc(AKIAIOSFODNN7)", "secretKey" to "${cipherPrefix}enc(wJalrXUtnFEMI)")
+      mapOf("accessKey" to "${cipherPrefix}enc(AKIAIOSFODNN7)", "secretKey" to "${cipherPrefix}enc(wJalrXUtnFEMI)"),
     )
     return CredentialEntity(
       credentialId = UUID.randomUUID(), userId = userId, name = name,
       type = "s3", typeVersion = "1.0.0", data = JsonValue(encryptedData),
       description = "Test", createdBy = userId, updatedBy = userId,
-      createdAt = Instant.now(), updatedAt = Instant.now()
+      createdAt = Instant.now(), updatedAt = Instant.now(),
     )
   }
 
@@ -81,10 +87,15 @@ class CredentialServiceTest {
     whenever(credentialRepository.existsByUserIdAndName(userId, "my-s3")).thenReturn(false)
     whenever(credentialRepository.save(any())).thenAnswer { it.arguments[0] as CredentialEntity }
 
-    val response = credentialService.createCredential(userId, CredentialCreateRequest(
-      name = "my-s3", type = "s3", typeVersion = "1.0.0",
-      data = mapOf("accessKey" to "AKIA...", "secretKey" to "wJal...")
-    ))
+    val response = credentialService.createCredential(
+      userId,
+      CredentialCreateRequest(
+        name = "my-s3",
+        type = "s3",
+        typeVersion = "1.0.0",
+        data = mapOf("accessKey" to "AKIA...", "secretKey" to "wJal..."),
+      ),
+    )
 
     assertEquals("s3", response.type)
     assertEquals("1.0.0", response.typeVersion)
@@ -95,10 +106,15 @@ class CredentialServiceTest {
     whenever(credentialTypeRepository.findByTypeAndVersion("s3", "1.0.0")).thenReturn(s3TypeEntity())
 
     assertThrows(CredentialDataValidationException::class.java) {
-      credentialService.createCredential(userId, CredentialCreateRequest(
-        name = "my-s3", type = "s3", typeVersion = "1.0.0",
-        data = mapOf("accessKey" to "AKIA...")  // missing required "secretKey"
-      ))
+      credentialService.createCredential(
+        userId,
+        CredentialCreateRequest(
+          name = "my-s3",
+          type = "s3",
+          typeVersion = "1.0.0",
+          data = mapOf("accessKey" to "AKIA..."), // missing required "secretKey"
+        ),
+      )
     }
     verify(credentialRepository, never()).save(any())
   }
@@ -109,10 +125,15 @@ class CredentialServiceTest {
     whenever(credentialRepository.existsByUserIdAndName(userId, "my-cred")).thenReturn(false)
     whenever(credentialRepository.save(any())).thenAnswer { it.arguments[0] as CredentialEntity }
 
-    val response = credentialService.createCredential(userId, CredentialCreateRequest(
-      name = "my-cred", type = "generic", typeVersion = "1.0.0",
-      data = mapOf("anything" to "goes")
-    ))
+    val response = credentialService.createCredential(
+      userId,
+      CredentialCreateRequest(
+        name = "my-cred",
+        type = "generic",
+        typeVersion = "1.0.0",
+        data = mapOf("anything" to "goes"),
+      ),
+    )
 
     assertNotNull(response)
   }
@@ -122,9 +143,15 @@ class CredentialServiceTest {
     whenever(credentialTypeRepository.findByTypeAndVersion("s3", "9.0.0")).thenReturn(null)
 
     assertThrows(CredentialTypeNotFoundException::class.java) {
-      credentialService.createCredential(userId, CredentialCreateRequest(
-        name = "x", type = "s3", typeVersion = "9.0.0", data = mapOf("k" to "v")
-      ))
+      credentialService.createCredential(
+        userId,
+        CredentialCreateRequest(
+          name = "x",
+          type = "s3",
+          typeVersion = "9.0.0",
+          data = mapOf("k" to "v"),
+        ),
+      )
     }
   }
 
@@ -134,10 +161,15 @@ class CredentialServiceTest {
     whenever(credentialRepository.existsByUserIdAndName(userId, "my-s3")).thenReturn(true)
 
     assertThrows(CredentialAlreadyExistsException::class.java) {
-      credentialService.createCredential(userId, CredentialCreateRequest(
-        name = "my-s3", type = "s3", typeVersion = "1.0.0",
-        data = mapOf("accessKey" to "a", "secretKey" to "b")
-      ))
+      credentialService.createCredential(
+        userId,
+        CredentialCreateRequest(
+          name = "my-s3",
+          type = "s3",
+          typeVersion = "1.0.0",
+          data = mapOf("accessKey" to "a", "secretKey" to "b"),
+        ),
+      )
     }
   }
 
@@ -147,9 +179,13 @@ class CredentialServiceTest {
     whenever(credentialTypeRepository.findByTypeAndVersion("s3", "1.0.0")).thenReturn(s3TypeEntity())
 
     assertThrows(CredentialDataValidationException::class.java) {
-      credentialService.updateCredential(userId, "my-s3", CredentialUpdateRequest(
-        data = mapOf("accessKey" to "a")  // missing required "secretKey"
-      ))
+      credentialService.updateCredential(
+        userId,
+        "my-s3",
+        CredentialUpdateRequest(
+          data = mapOf("accessKey" to "a"), // missing required "secretKey"
+        ),
+      )
     }
   }
 
@@ -157,17 +193,24 @@ class CredentialServiceTest {
   fun `updateCredential validates data against new type version schema`() {
     val v2Schema = """{"type":"object","properties":{"token":{"type":"string"}},"required":["token"]}"""
     val v2Type = CredentialTypeEntity(
-      credentialTypeId = UUID.randomUUID(), type = "s3",
-      schema = JsonValue(v2Schema), uiSchema = JsonValue("{}"),
-      credentialTypeVersion = "2.0.0"
+      credentialTypeId = UUID.randomUUID(),
+      type = "s3",
+      schema = JsonValue(v2Schema),
+      uiSchema = JsonValue("{}"),
+      credentialTypeVersion = "2.0.0",
     )
     whenever(credentialRepository.findByUserIdAndName(userId, "my-s3")).thenReturn(sampleEntity())
     whenever(credentialTypeRepository.findByTypeAndVersion("s3", "2.0.0")).thenReturn(v2Type)
     whenever(credentialRepository.save(any())).thenAnswer { it.arguments[0] as CredentialEntity }
 
-    val response = credentialService.updateCredential(userId, "my-s3", CredentialUpdateRequest(
-      typeVersion = "2.0.0", data = mapOf("token" to "abc123")
-    ))
+    val response = credentialService.updateCredential(
+      userId,
+      "my-s3",
+      CredentialUpdateRequest(
+        typeVersion = "2.0.0",
+        data = mapOf("token" to "abc123"),
+      ),
+    )
 
     assertEquals("2.0.0", response.typeVersion)
   }

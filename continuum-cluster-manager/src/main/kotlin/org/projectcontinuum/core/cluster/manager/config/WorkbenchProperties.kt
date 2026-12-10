@@ -14,5 +14,5 @@ data class WorkbenchProperties(
    * An entry matches the image itself or anything below it at a `/`, `:` or `@` boundary.
    * Defaults to [imageRepository]. Empty list = any syntactically valid image reference is allowed.
    */
-  val allowedImagePrefixes: List<String> = listOf(imageRepository)
+  val allowedImagePrefixes: List<String> = listOf(imageRepository),
 )

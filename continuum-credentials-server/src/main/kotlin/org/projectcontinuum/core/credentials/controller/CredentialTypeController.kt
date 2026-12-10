@@ -15,7 +15,12 @@ import org.projectcontinuum.core.credentials.model.CredentialTypeResponse
 import org.projectcontinuum.core.credentials.service.CredentialTypeService
 import org.springframework.http.HttpStatus
 import org.springframework.http.ResponseEntity
-import org.springframework.web.bind.annotation.*
+import org.springframework.web.bind.annotation.GetMapping
+import org.springframework.web.bind.annotation.PathVariable
+import org.springframework.web.bind.annotation.PostMapping
+import org.springframework.web.bind.annotation.RequestBody
+import org.springframework.web.bind.annotation.RequestMapping
+import org.springframework.web.bind.annotation.RestController
 import io.swagger.v3.oas.annotations.parameters.RequestBody as OpenApiRequestBody
 
 /** Credential types are shared by all users: not user-scoped, so no operation carries a security requirement. */
@@ -23,7 +28,7 @@ import io.swagger.v3.oas.annotations.parameters.RequestBody as OpenApiRequestBod
 @RequestMapping("/api/v1/credential-types", produces = ["application/json"])
 @Tag(name = OpenApiConfig.TAG_CREDENTIAL_TYPES)
 class CredentialTypeController(
-  private val credentialTypeService: CredentialTypeService
+  private val credentialTypeService: CredentialTypeService,
 ) {
 
   companion object {
@@ -40,12 +45,12 @@ class CredentialTypeController(
 Adds a version of a credential type: the JSON Schema (draft 4) that credential `data` of this type must satisfy, and
 the JSONForms UI schema the management UI renders the form from. Types are immutable: there is no update or delete.
 The same type with an identical schema and UI schema cannot be registered under a second version. Any caller can
-register types. $NOT_USER_SCOPED"""
+register types. $NOT_USER_SCOPED""",
   )
   @OpenApiRequestBody(
     description = "The type version.",
     required = true,
-    content = [Content(mediaType = "application/json", examples = [ExampleObject(name = "postgres", summary = "PostgreSQL connection", value = CredentialApiExamples.CREATE_TYPE_REQUEST)])]
+    content = [Content(mediaType = "application/json", examples = [ExampleObject(name = "postgres", summary = "PostgreSQL connection", value = CredentialApiExamples.CREATE_TYPE_REQUEST)])],
   )
   @ApiResponse(responseCode = "201", description = "Registered.", content = [Content(mediaType = "application/json", schema = Schema(implementation = CredentialTypeResponse::class))])
   @ApiResponse(
@@ -56,9 +61,9 @@ register types. $NOT_USER_SCOPED"""
       Content(
         mediaType = OpenApiConfig.PROBLEM_JSON,
         schema = Schema(ref = OpenApiConfig.PROBLEM_DETAIL_SCHEMA),
-        examples = [ExampleObject(name = "nulCharacter", value = CredentialApiExamples.NUL_IN_TYPE_BODY_PROBLEM)]
-      )
-    ]
+        examples = [ExampleObject(name = "nulCharacter", value = CredentialApiExamples.NUL_IN_TYPE_BODY_PROBLEM)],
+      ),
+    ],
   )
   @ApiResponse(
     responseCode = "409",
@@ -67,12 +72,12 @@ register types. $NOT_USER_SCOPED"""
       Content(
         mediaType = OpenApiConfig.PROBLEM_JSON,
         schema = Schema(ref = OpenApiConfig.PROBLEM_DETAIL_SCHEMA),
-        examples = [ExampleObject(value = """{"type":"about:blank","title":"Conflict","status":409,"detail":"Credential type 'postgres' version '1.0.0' already exists","instance":"/api/v1/credential-types","error":"Credential type 'postgres' version '1.0.0' already exists"}""")]
-      )
-    ]
+        examples = [ExampleObject(value = """{"type":"about:blank","title":"Conflict","status":409,"detail":"Credential type 'postgres' version '1.0.0' already exists","instance":"/api/v1/credential-types","error":"Credential type 'postgres' version '1.0.0' already exists"}""")],
+      ),
+    ],
   )
   fun createType(
-    @Valid @RequestBody request: CredentialTypeCreateRequest
+    @Valid @RequestBody request: CredentialTypeCreateRequest,
   ): ResponseEntity<CredentialTypeResponse> {
     val response = credentialTypeService.createType(request)
     return ResponseEntity.status(HttpStatus.CREATED).body(response)
@@ -82,12 +87,12 @@ register types. $NOT_USER_SCOPED"""
   @Operation(
     operationId = "listCredentialTypes",
     summary = "List every credential type version",
-    description = "Returns all type versions, including the built-in `GENERIC` 1.0.0 (any string values). $NOT_USER_SCOPED Read-only."
+    description = "Returns all type versions, including the built-in `GENERIC` 1.0.0 (any string values). $NOT_USER_SCOPED Read-only.",
   )
   @ApiResponse(
     responseCode = "200",
     description = "The type versions.",
-    content = [Content(mediaType = "application/json", array = ArraySchema(schema = Schema(implementation = CredentialTypeResponse::class)))]
+    content = [Content(mediaType = "application/json", array = ArraySchema(schema = Schema(implementation = CredentialTypeResponse::class)))],
   )
   fun listTypes(): ResponseEntity<List<CredentialTypeResponse>> {
     val response = credentialTypeService.listTypes()
@@ -98,21 +103,21 @@ register types. $NOT_USER_SCOPED"""
   @Operation(
     operationId = "listCredentialTypeVersions",
     summary = "List the versions of one credential type",
-    description = "Returns every version of a credential type. $NOT_USER_SCOPED Read-only."
+    description = "Returns every version of a credential type. $NOT_USER_SCOPED Read-only.",
   )
   @ApiResponse(
     responseCode = "200",
     description = "The versions (never empty).",
-    content = [Content(mediaType = "application/json", array = ArraySchema(schema = Schema(implementation = CredentialTypeResponse::class)))]
+    content = [Content(mediaType = "application/json", array = ArraySchema(schema = Schema(implementation = CredentialTypeResponse::class)))],
   )
   @ApiResponse(
     responseCode = "404",
     description = "No such credential type.",
-    content = [Content(mediaType = OpenApiConfig.PROBLEM_JSON, schema = Schema(ref = OpenApiConfig.PROBLEM_DETAIL_SCHEMA), examples = [ExampleObject(value = TYPE_NOT_FOUND)])]
+    content = [Content(mediaType = OpenApiConfig.PROBLEM_JSON, schema = Schema(ref = OpenApiConfig.PROBLEM_DETAIL_SCHEMA), examples = [ExampleObject(value = TYPE_NOT_FOUND)])],
   )
   fun getTypeVersions(
     @Parameter(description = "Credential type.", example = "GENERIC")
-    @PathVariable type: String
+    @PathVariable type: String,
   ): ResponseEntity<List<CredentialTypeResponse>> {
     val response = credentialTypeService.getTypeVersions(type)
     return ResponseEntity.ok(response)
@@ -122,19 +127,19 @@ register types. $NOT_USER_SCOPED"""
   @Operation(
     operationId = "getCredentialTypeVersion",
     summary = "Get one credential type version",
-    description = "Returns one type version with its schema and UI schema. $NOT_USER_SCOPED Read-only."
+    description = "Returns one type version with its schema and UI schema. $NOT_USER_SCOPED Read-only.",
   )
   @ApiResponse(responseCode = "200", description = "The type version.", content = [Content(mediaType = "application/json", schema = Schema(implementation = CredentialTypeResponse::class))])
   @ApiResponse(
     responseCode = "404",
     description = "No such type or version.",
-    content = [Content(mediaType = OpenApiConfig.PROBLEM_JSON, schema = Schema(ref = OpenApiConfig.PROBLEM_DETAIL_SCHEMA), examples = [ExampleObject(value = TYPE_NOT_FOUND)])]
+    content = [Content(mediaType = OpenApiConfig.PROBLEM_JSON, schema = Schema(ref = OpenApiConfig.PROBLEM_DETAIL_SCHEMA), examples = [ExampleObject(value = TYPE_NOT_FOUND)])],
   )
   fun getType(
     @Parameter(description = "Credential type.", example = "GENERIC")
     @PathVariable type: String,
     @Parameter(description = "Type version.", example = "1.0.0")
-    @PathVariable version: String
+    @PathVariable version: String,
   ): ResponseEntity<CredentialTypeResponse> {
     val response = credentialTypeService.getType(type, version)
     return ResponseEntity.ok(response)

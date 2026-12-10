@@ -4,5 +4,5 @@ import org.springframework.boot.context.properties.ConfigurationProperties
 
 @ConfigurationProperties(prefix = "continuum.core.credentials")
 data class CredentialsProperties(
-  val storageBackend: String = "postgres"
+  val storageBackend: String = "postgres",
 )

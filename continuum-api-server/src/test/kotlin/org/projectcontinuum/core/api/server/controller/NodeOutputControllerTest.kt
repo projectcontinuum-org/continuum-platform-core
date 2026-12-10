@@ -44,7 +44,7 @@ class NodeOutputControllerTest {
       .thenThrow(ResourceNotFoundException(message = "Workflow run not found"))
 
     mockMvc.perform(
-      get("/api/v1/data/wf-1/nodes/node-1/outputs/output").header("x-continuum-user-id", "alice")
+      get("/api/v1/data/wf-1/nodes/node-1/outputs/output").header("x-continuum-user-id", "alice"),
     )
 
     verify(nodeOutputService).getOutput(
@@ -53,7 +53,7 @@ class NodeOutputControllerTest {
       nodeId = eq(value = "node-1"),
       outputId = eq(value = "output"),
       page = eq(value = 0),
-      pageSize = eq(value = 10)
+      pageSize = eq(value = 10),
     )
   }
 
@@ -70,7 +70,7 @@ class NodeOutputControllerTest {
       nodeId = eq(value = "node-1"),
       outputId = eq(value = "output"),
       page = eq(value = 0),
-      pageSize = eq(value = 10)
+      pageSize = eq(value = 10),
     )
   }
 
@@ -80,7 +80,7 @@ class NodeOutputControllerTest {
       .thenThrow(ResourceNotFoundException(message = "Workflow run not found"))
 
     mockMvc.perform(
-      get("/api/v1/data/wf-1/nodes/node-1/outputs/output").header("x-continuum-user-id", "mallory")
+      get("/api/v1/data/wf-1/nodes/node-1/outputs/output").header("x-continuum-user-id", "mallory"),
     )
       .andExpect(status().isNotFound)
       .andExpect(jsonPath("$.status").value(404))
@@ -105,7 +105,7 @@ class NodeOutputControllerTest {
       nodeId = eq(value = "node-1"),
       outputId = eq(value = "data"),
       page = eq(value = 0),
-      pageSize = eq(value = 10)
+      pageSize = eq(value = 10),
     )
   }
 }

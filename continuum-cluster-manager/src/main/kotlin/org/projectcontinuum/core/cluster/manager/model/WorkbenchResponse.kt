@@ -19,7 +19,7 @@ data class WorkbenchResponse(
       "`UNKNOWN`: the Deployment was not found when the status was refreshed. `FAILED`, `TERMINATING`, `DELETED`: " +
       "lifecycle end states (deleted workbenches are not listed).",
     allowableValues = ["PENDING", "RUNNING", "FAILED", "SUSPENDED", "UNKNOWN", "TERMINATING", "DELETED"],
-    example = "RUNNING"
+    example = "RUNNING",
   )
   val status: String,
   @field:Schema(description = "Container image.", example = "projectcontinuum/continuum-workbench:0.0.14")
@@ -35,5 +35,5 @@ data class WorkbenchResponse(
   @field:Schema(description = "When it was created (ISO-8601, UTC).", example = "2026-11-21T09:00:00Z")
   val createdAt: Instant,
   @field:Schema(description = "When it last changed (ISO-8601, UTC).", example = "2026-11-21T09:05:00Z")
-  val updatedAt: Instant
+  val updatedAt: Instant,
 )

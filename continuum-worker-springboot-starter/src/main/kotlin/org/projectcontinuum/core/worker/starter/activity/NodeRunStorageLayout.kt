@@ -46,7 +46,7 @@ class NodeRunStorageLayout private constructor(
   private val workflowId: String,
   private val nodeId: String,
   private val executionFolder: String,
-  private val cacheStoragePath: Path
+  private val cacheStoragePath: Path,
 ) {
 
   companion object {
@@ -88,7 +88,7 @@ class NodeRunStorageLayout private constructor(
       workflowId: String,
       nodeId: String,
       executionFolder: String,
-      cacheStoragePath: Path
+      cacheStoragePath: Path,
     ): NodeRunStorageLayout {
       // The workflow id must be a safe single folder name; it is the first part of the flat local folder and the
       // first segment of the object-storage key
@@ -98,7 +98,7 @@ class NodeRunStorageLayout private constructor(
           workflowId = workflowId,
           nodeId = nodeId,
           message = "Workflow id '$workflowId' cannot be used as a storage folder: it must not be empty, '.' or " +
-            "'..', must not contain '/', '\\' or a control character and must stay inside the worker's cache folder"
+            "'..', must not contain '/', '\\' or a control character and must stay inside the worker's cache folder",
         )
       }
       // The node id must follow the platform's allow-list; it rejects separators, dots and control characters.
@@ -108,7 +108,7 @@ class NodeRunStorageLayout private constructor(
           workflowId = workflowId,
           nodeId = nodeId,
           message = "Node id '${NodeIdRule.printable(nodeId = nodeId)}' cannot be used as a storage folder: " +
-            "${NodeIdRule.RULE_DESCRIPTION}"
+            "${NodeIdRule.RULE_DESCRIPTION}",
         )
       }
       // The combined flat folder name `<workflowId>-<nodeId>` must also stay a direct child of the cache root.
@@ -122,14 +122,14 @@ class NodeRunStorageLayout private constructor(
           nodeId = nodeId,
           message = "The combined folder name '$combinedFolderName' cannot be used as a storage folder: it must " +
             "not be empty, '.' or '..', must not contain '/', '\\' or a control character and must stay inside " +
-            "the worker's cache folder"
+            "the worker's cache folder",
         )
       }
       val layout = NodeRunStorageLayout(
         workflowId = workflowId,
         nodeId = nodeId,
         executionFolder = executionFolder,
-        cacheStoragePath = cacheStoragePath
+        cacheStoragePath = cacheStoragePath,
       )
       // The execution folder must be a generated name and a direct child of the flat per-node folder
       val isSafeExecutionFolder = ExecutionFolderName.isValid(name = executionFolder) &&
@@ -140,7 +140,7 @@ class NodeRunStorageLayout private constructor(
           workflowId = workflowId,
           nodeId = nodeId,
           message = "Execution folder '${NodeIdRule.printable(nodeId = executionFolder)}' cannot be used as a " +
-            "storage folder: it must match ${ExecutionFolderName.PATTERN_TEXT}"
+            "storage folder: it must match ${ExecutionFolderName.PATTERN_TEXT}",
         )
       }
       return layout
@@ -203,7 +203,7 @@ class NodeRunStorageLayout private constructor(
         workflowId = workflowId,
         nodeId = nodeId,
         message = "Node id '${NodeIdRule.printable(nodeId = nodeId)}' cannot be used as a storage folder: " +
-          "${NodeIdRule.RULE_DESCRIPTION}"
+          "${NodeIdRule.RULE_DESCRIPTION}",
       )
     }
   }
@@ -238,7 +238,7 @@ class NodeRunStorageLayout private constructor(
         workflowId = workflowId,
         nodeId = nodeId,
         message = "Input port id '$portId' cannot be used in a file name: it must not contain '/', '\\' or a " +
-          "control character"
+          "control character",
       )
     }
     return nodeFolder.resolve(fileName)

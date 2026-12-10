@@ -50,13 +50,15 @@ class WorkflowControllerValidationTest {
   fun registerNode() {
     whenever(nodeExplorerService.getNodeMetadata("org.test.Typed")).thenReturn(
       ContinuumWorkflowModel.NodeData(
-        description = "", title = "Typed", nodeModel = "org.test.Typed",
+        description = "",
+        title = "Typed",
+        nodeModel = "org.test.Typed",
         propertiesSchema = mapOf(
           "type" to "object",
           "properties" to mapOf("width" to mapOf("type" to "integer")),
-          "required" to listOf("width")
-        )
-      )
+          "required" to listOf("width"),
+        ),
+      ),
     )
   }
 
@@ -89,7 +91,7 @@ class WorkflowControllerValidationTest {
   @Test
   fun `start with invalid node properties is 400 and nothing reaches Temporal or the database`() {
     assertRejected(
-      workflowJson("\"wide\"", """{"type": "object", "properties": {"width": {"type": "integer"}}, "required": ["width"]}""")
+      workflowJson("\"wide\"", """{"type": "object", "properties": {"width": {"type": "integer"}}, "required": ["width"]}"""),
     )
   }
 

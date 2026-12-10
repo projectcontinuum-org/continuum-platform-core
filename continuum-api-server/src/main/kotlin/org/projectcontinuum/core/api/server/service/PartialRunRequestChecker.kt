@@ -13,7 +13,7 @@ import org.projectcontinuum.core.commons.workflow.partial.PartialRunRequestValid
  * @param validator the shared rules; replaceable in tests
  */
 class PartialRunRequestChecker(
-  private val validator: PartialRunRequestValidator = PartialRunRequestValidator()
+  private val validator: PartialRunRequestValidator = PartialRunRequestValidator(),
 ) {
 
   /**
@@ -25,8 +25,7 @@ class PartialRunRequestChecker(
   fun check(
     workflow: ContinuumWorkflowModel,
     nodeToOutputsMap: Map<String, Map<String, PortData>>,
-    targetNodeId: String
-  ): List<WorkflowIssue> =
-    validator.validate(workflow = workflow, nodeToOutputsMap = nodeToOutputsMap, targetNodeId = targetNodeId)
-      .map { message -> WorkflowIssue(message = message) }
+    targetNodeId: String,
+  ): List<WorkflowIssue> = validator.validate(workflow = workflow, nodeToOutputsMap = nodeToOutputsMap, targetNodeId = targetNodeId)
+    .map { message -> WorkflowIssue(message = message) }
 }

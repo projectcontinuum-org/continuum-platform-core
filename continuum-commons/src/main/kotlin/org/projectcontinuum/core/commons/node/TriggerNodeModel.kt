@@ -1,9 +1,9 @@
 package org.projectcontinuum.core.commons.node
 
+import jakarta.annotation.PostConstruct
 import org.projectcontinuum.core.commons.context.ExecutionContext
 import org.projectcontinuum.core.commons.model.ContinuumWorkflowModel
 import org.projectcontinuum.core.commons.utils.NodeOutputWriter
-import jakarta.annotation.PostConstruct
 
 abstract class TriggerNodeModel : ContinuumNodeModel {
   /**
@@ -34,7 +34,7 @@ abstract class TriggerNodeModel : ContinuumNodeModel {
    */
   fun run(
     node: ContinuumWorkflowModel.Node,
-    nodeOutputWriter: NodeOutputWriter
+    nodeOutputWriter: NodeOutputWriter,
   ) {
     run(node = node, nodeOutputWriter = nodeOutputWriter, executionContext = ExecutionContext.EMPTY)
   }
@@ -49,13 +49,13 @@ abstract class TriggerNodeModel : ContinuumNodeModel {
   fun run(
     node: ContinuumWorkflowModel.Node,
     nodeOutputWriter: NodeOutputWriter,
-    executionContext: ExecutionContext
+    executionContext: ExecutionContext,
   ) {
     validatePropertiesOrFail(node)
     execute(
       properties = node.data.properties,
       nodeOutputWriter = nodeOutputWriter,
-      executionContext = executionContext
+      executionContext = executionContext,
     )
   }
 
@@ -73,7 +73,7 @@ abstract class TriggerNodeModel : ContinuumNodeModel {
   open fun execute(
     properties: Map<String, Any>?,
     nodeOutputWriter: NodeOutputWriter,
-    executionContext: ExecutionContext
+    executionContext: ExecutionContext,
   ) {
     execute(properties = properties, nodeOutputWriter = nodeOutputWriter)
   }

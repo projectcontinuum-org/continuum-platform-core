@@ -23,11 +23,11 @@ import software.amazon.awssdk.services.s3.model.S3Exception
 import software.amazon.awssdk.transfer.s3.S3TransferManager
 import software.amazon.awssdk.transfer.s3.model.DownloadFileRequest
 import software.amazon.awssdk.transfer.s3.model.FileDownload
-import java.util.concurrent.CompletableFuture
 import java.io.File
 import java.nio.file.Files
 import java.nio.file.Path
 import java.sql.DriverManager
+import java.util.concurrent.CompletableFuture
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
@@ -51,7 +51,7 @@ class NodeOutputRepositoryTest {
       s3BucketName = "bucket",
       s3BucketBasePath = "workflow-data",
       dataFileExtension = "parquet",
-      cacheDirectoryBasePath = cacheDir.toString()
+      cacheDirectoryBasePath = cacheDir.toString(),
     )
   }
 
@@ -82,7 +82,7 @@ class NodeOutputRepositoryTest {
       outputId = "output-1",
       page = 1,
       pageSize = 3,
-      executionFolder = "exec-1"
+      executionFolder = "exec-1",
     )
 
     // Then the page and totals are right and S3 is never asked
@@ -113,7 +113,7 @@ class NodeOutputRepositoryTest {
       "",
       "s3://bucket/key",
       "https://evil.example/x",
-    ]
+    ],
   )
   fun `rejects hostile ids in every position without touching S3 or DuckDB`(hostile: String) {
     // Each hostile value is tried as the workflow id, the node id and the output id in turn
@@ -181,7 +181,7 @@ class NodeOutputRepositoryTest {
       s3BucketName = "bucket",
       s3BucketBasePath = "workflow-data",
       dataFileExtension = "parquet",
-      cacheDirectoryBasePath = quotedBase.path
+      cacheDirectoryBasePath = quotedBase.path,
     )
     val dir = quotedBase.toPath().resolve("wf-1").resolve("node-1").resolve("exec-1")
     dir.toFile().mkdirs()
@@ -220,7 +220,7 @@ class NodeOutputRepositoryTest {
       outputId = "output",
       page = Int.MAX_VALUE,
       pageSize = NodeOutputRepository.MAX_PAGE_SIZE,
-      executionFolder = "exec-1"
+      executionFolder = "exec-1",
     )
 
     assertEquals(0, page.data.size)
@@ -263,8 +263,7 @@ class NodeOutputRepositoryTest {
   }
 
   /** The files in the cache folder of `wf-1`/`node-1`/`exec-1`, by name. */
-  private fun cachedFileNames(): List<String> =
-    cacheDir.resolve("wf-1").resolve("node-1").resolve("exec-1").toFile().list()?.sorted().orEmpty()
+  private fun cachedFileNames(): List<String> = cacheDir.resolve("wf-1").resolve("node-1").resolve("exec-1").toFile().list()?.sorted().orEmpty()
 
   @Test
   fun `a cache miss downloads to a temporary file and moves it into place when complete`() {
@@ -302,7 +301,7 @@ class NodeOutputRepositoryTest {
       Files.writeString(invocation.getArgument<DownloadFileRequest>(0).destination(), "partial")
       Files.writeString(cacheFile, "complete")
       whenever(download.completionFuture()).thenReturn(
-        CompletableFuture.failedFuture(S3Exception.builder().statusCode(503).message("Slow Down").build())
+        CompletableFuture.failedFuture(S3Exception.builder().statusCode(503).message("Slow Down").build()),
       )
       download
     }
@@ -419,8 +418,13 @@ class NodeOutputRepositoryTest {
 
     // When a final run's output is read with the execution folder of its stored reference
     val page = repository.getOutput(
-      workflowId = "wf-1", nodeId = "node-1", outputId = "data", page = 0, pageSize = 10, cacheable = true,
-      executionFolder = executionFolder
+      workflowId = "wf-1",
+      nodeId = "node-1",
+      outputId = "data",
+      page = 0,
+      pageSize = 10,
+      cacheable = true,
+      executionFolder = executionFolder,
     )
 
     // Then the key and the cache file both carry the execution folder
@@ -428,7 +432,7 @@ class NodeOutputRepositoryTest {
     verify(mock = s3TransferManager).downloadFile(request.capture())
     assertEquals(
       expected = "workflow-data/wf-1/node-1/$executionFolder/output.data.parquet",
-      actual = request.firstValue.getObjectRequest().key()
+      actual = request.firstValue.getObjectRequest().key(),
     )
     assertEquals(expected = 2, actual = page.totalElements)
     val cacheFile = cacheDir.resolve("wf-1").resolve("node-1").resolve(executionFolder).resolve("output.data.parquet")

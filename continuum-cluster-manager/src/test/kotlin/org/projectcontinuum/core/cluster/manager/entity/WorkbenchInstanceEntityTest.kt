@@ -1,6 +1,8 @@
 package org.projectcontinuum.core.cluster.manager.entity
 
-import org.junit.jupiter.api.Assertions.*
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertNotEquals
+import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Test
 import org.projectcontinuum.core.cluster.manager.model.WorkbenchStatus
 import java.time.Instant
@@ -16,7 +18,7 @@ class WorkbenchInstanceEntityTest {
       namespace = "default",
       userId = "user-1",
       status = WorkbenchStatus.PENDING.name,
-      image = "theiaide/theia:latest"
+      image = "theiaide/theia:latest",
     )
 
     assertEquals("500m", entity.cpuRequest)
@@ -46,7 +48,7 @@ class WorkbenchInstanceEntityTest {
       storageClassName = "fast-ssd",
       k8sResources = "[\"deployment/test\"]",
       createdAt = Instant.parse("2026-01-01T00:00:00Z"),
-      updatedAt = Instant.parse("2026-01-01T00:00:00Z")
+      updatedAt = Instant.parse("2026-01-01T00:00:00Z"),
     )
 
     val copy = original.copy()
@@ -65,7 +67,7 @@ class WorkbenchInstanceEntityTest {
       namespace = "default",
       userId = "user-1",
       status = WorkbenchStatus.RUNNING.name,
-      image = "theiaide/theia:latest"
+      image = "theiaide/theia:latest",
     )
 
     val updated = original.copy(status = WorkbenchStatus.DELETED.name)
@@ -85,7 +87,7 @@ class WorkbenchInstanceEntityTest {
       userId = "user-1",
       status = WorkbenchStatus.PENDING.name,
       image = "theiaide/theia:latest",
-      storageClassName = "gp3"
+      storageClassName = "gp3",
     )
 
     assertEquals("gp3", entity.storageClassName)
@@ -104,7 +106,7 @@ class WorkbenchInstanceEntityTest {
       status = "RUNNING",
       image = "image:latest",
       createdAt = now,
-      updatedAt = now
+      updatedAt = now,
     )
 
     val entity2 = WorkbenchInstanceEntity(
@@ -115,7 +117,7 @@ class WorkbenchInstanceEntityTest {
       status = "RUNNING",
       image = "image:latest",
       createdAt = now,
-      updatedAt = now
+      updatedAt = now,
     )
 
     assertEquals(entity1, entity2)
@@ -134,7 +136,7 @@ class WorkbenchInstanceEntityTest {
       status = "RUNNING",
       image = "image:latest",
       createdAt = now,
-      updatedAt = now
+      updatedAt = now,
     )
 
     val entity2 = WorkbenchInstanceEntity(
@@ -145,7 +147,7 @@ class WorkbenchInstanceEntityTest {
       status = "RUNNING",
       image = "image:latest",
       createdAt = now,
-      updatedAt = now
+      updatedAt = now,
     )
 
     assertNotEquals(entity1, entity2)

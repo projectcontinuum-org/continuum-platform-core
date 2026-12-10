@@ -17,8 +17,8 @@ class SchedulingConfigTest {
       context.environment.propertySources.addFirst(
         MapPropertySource(
           "test",
-          mapOf("continuum.core.api-server.cache-directory-base-path" to "build/tmp/scheduling-config-test")
-        )
+          mapOf("continuum.core.api-server.cache-directory-base-path" to "build/tmp/scheduling-config-test"),
+        ),
       )
       // Spring Boot registers this conversion service at startup; it turns "PT24H" into the pruner's Duration
       context.beanFactory.conversionService = ApplicationConversionService.getSharedInstance()
@@ -30,7 +30,7 @@ class SchedulingConfigTest {
         .map { task -> task.task.runnable.toString() }
       assertTrue(
         actual = scheduledMethods.any { method -> method.contains("NodeOutputCachePruner.scheduledPrune") },
-        message = scheduledMethods.toString()
+        message = scheduledMethods.toString(),
       )
     }
   }

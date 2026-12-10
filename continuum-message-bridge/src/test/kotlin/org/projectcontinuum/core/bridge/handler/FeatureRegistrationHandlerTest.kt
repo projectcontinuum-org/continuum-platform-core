@@ -5,6 +5,9 @@ import ch.qos.logback.classic.Logger
 import ch.qos.logback.classic.spi.ILoggingEvent
 import ch.qos.logback.core.read.ListAppender
 import org.junit.jupiter.api.AfterEach
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertNull
+import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.mockito.kotlin.any
@@ -25,9 +28,6 @@ import tools.jackson.module.kotlin.jacksonObjectMapper
 import java.time.Clock
 import java.time.Instant
 import java.time.ZoneOffset
-import org.junit.jupiter.api.Assertions.assertEquals
-import org.junit.jupiter.api.Assertions.assertNull
-import org.junit.jupiter.api.Assertions.assertTrue
 
 class FeatureRegistrationHandlerTest {
 
@@ -40,9 +40,9 @@ class FeatureRegistrationHandlerTest {
     nodeTreeSyncService = syncService,
     objectMapper = jacksonObjectMapper(),
     expiryPolicy = RegistrationExpiryPolicy(
-      properties = RegistrationExpiryProperties(minTtlSeconds = 30, maxTtlSeconds = 3600)
+      properties = RegistrationExpiryProperties(minTtlSeconds = 30, maxTtlSeconds = 3600),
     ),
-    clock = Clock.fixed(now, ZoneOffset.UTC)
+    clock = Clock.fixed(now, ZoneOffset.UTC),
   )
 
   @BeforeEach
@@ -76,7 +76,7 @@ class FeatureRegistrationHandlerTest {
       extensions = any(),
       registeredAt = any(),
       lastSeenAt = any(),
-      expiresAt = expiries.capture()
+      expiresAt = expiries.capture(),
     )
     return expiries.allValues
   }
@@ -109,7 +109,7 @@ class FeatureRegistrationHandlerTest {
       extensions = any(),
       registeredAt = eq(value = Instant.parse("2026-06-01T11:59:00Z")),
       lastSeenAt = eq(value = now),
-      expiresAt = anyOrNull()
+      expiresAt = anyOrNull(),
     )
   }
 
@@ -140,7 +140,7 @@ class FeatureRegistrationHandlerTest {
       extensions = any(),
       registeredAt = any(),
       lastSeenAt = any(),
-      expiresAt = anyOrNull()
+      expiresAt = anyOrNull(),
     )
   }
 
@@ -203,8 +203,8 @@ class FeatureRegistrationHandlerTest {
         extensions = any(),
         registeredAt = any(),
         lastSeenAt = any(),
-        expiresAt = anyOrNull()
-      )
+        expiresAt = anyOrNull(),
+      ),
     ).doThrow(t = IllegalStateException("database down"))
 
     accept(ttlSeconds = 180, recordTimestamp = now)

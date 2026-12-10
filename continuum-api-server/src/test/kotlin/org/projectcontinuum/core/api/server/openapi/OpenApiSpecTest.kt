@@ -38,8 +38,8 @@ import java.io.File
     FullContextWithoutExternalSystems.TEMPORAL_TARGET,
     "continuum.core.api-docs.internal-group-enabled=true",
     // Relative: the committed spec works against any host, directly or behind a proxy prefix.
-    "continuum.core.api-docs.server-url=/"
-  ]
+    "continuum.core.api-docs.server-url=/",
+  ],
 )
 @AutoConfigureMockMvc
 class OpenApiSpecTest : FullContextWithoutExternalSystems() {
@@ -71,33 +71,30 @@ class OpenApiSpecTest : FullContextWithoutExternalSystems() {
   }
 
   /** `METHOD path` of every operation in [spec]. */
-  private fun operationKeys(spec: JsonNode): Set<String> =
-    spec.path("paths").properties().flatMap { (path, pathItem) ->
-      pathItem.properties()
-        .filter { (method, _) -> method in HTTP_METHODS }
-        .map { (method, _) -> "${method.uppercase()} $path" }
-    }.toSet()
+  private fun operationKeys(spec: JsonNode): Set<String> = spec.path("paths").properties().flatMap { (path, pathItem) ->
+    pathItem.properties()
+      .filter { (method, _) -> method in HTTP_METHODS }
+      .map { (method, _) -> "${method.uppercase()} $path" }
+  }.toSet()
 
-  private fun operations(spec: JsonNode): List<Pair<String, JsonNode>> =
-    spec.path("paths").properties().flatMap { (path, pathItem) ->
-      pathItem.properties()
-        .filter { (method, _) -> method in HTTP_METHODS }
-        .map { (method, operation) -> "${method.uppercase()} $path" to operation }
-    }
+  private fun operations(spec: JsonNode): List<Pair<String, JsonNode>> = spec.path("paths").properties().flatMap { (path, pathItem) ->
+    pathItem.properties()
+      .filter { (method, _) -> method in HTTP_METHODS }
+      .map { (method, operation) -> "${method.uppercase()} $path" to operation }
+  }
 
   /** `METHOD path` of every handler of the API server's own `@RestController`s. */
-  private fun restControllerOperationKeys(): Set<String> =
-    handlerMapping.handlerMethods.entries
-      .filter { (_, handler) ->
-        handler.beanType.isAnnotationPresent(RestController::class.java) &&
-          handler.beanType.packageName.startsWith(CONTROLLER_PACKAGE)
-      }
-      .flatMap { (mapping, _) ->
-        val paths: Set<String> = mapping.pathPatternsCondition?.patternValues.orEmpty()
-        val methods: List<String> = mapping.methodsCondition.methods.map { requestMethod -> requestMethod.name }
-        paths.flatMap { path -> methods.map { method -> "$method $path" } }
-      }
-      .toSet()
+  private fun restControllerOperationKeys(): Set<String> = handlerMapping.handlerMethods.entries
+    .filter { (_, handler) ->
+      handler.beanType.isAnnotationPresent(RestController::class.java) &&
+        handler.beanType.packageName.startsWith(CONTROLLER_PACKAGE)
+    }
+    .flatMap { (mapping, _) ->
+      val paths: Set<String> = mapping.pathPatternsCondition?.patternValues.orEmpty()
+      val methods: List<String> = mapping.methodsCondition.methods.map { requestMethod -> requestMethod.name }
+      paths.flatMap { path -> methods.map { method -> "$method $path" } }
+    }
+    .toSet()
 
   private fun isInternal(operationKey: String): Boolean {
     val path = operationKey.substringAfter(' ')
@@ -208,7 +205,7 @@ class OpenApiSpecTest : FullContextWithoutExternalSystems() {
         put(key = "POST /api/v1/workflow", value = "/api/v1/workflow")
         put(key = "POST /api/v1/workflow/validate", value = "/api/v1/workflow/validate")
         put(key = "POST /api/v1/workflow/schedule", value = "/api/v1/workflow/schedule")
-      }
+      },
     )
     val documentedInstances = mutableMapOf<String, String>()
 
@@ -256,15 +253,15 @@ class OpenApiSpecTest : FullContextWithoutExternalSystems() {
     val requiredProperties = schema.path("required")
     assertTrue(
       requiredProperties.isMissingNode || requiredProperties.none(predicate = { required -> required.asString("") == propertyName }),
-      "NodeData.$propertyName must remain optional"
+      "NodeData.$propertyName must remain optional",
     )
     assertTrue(
       property.path("description").asString("").contains("backend-owned"),
-      "NodeData.$propertyName must explain that it is backend-owned runtime data"
+      "NodeData.$propertyName must explain that it is backend-owned runtime data",
     )
     assertTrue(
       property.path("description").asString("").contains(semanticPhrase),
-      "NodeData.$propertyName must describe $semanticPhrase"
+      "NodeData.$propertyName must describe $semanticPhrase",
     )
   }
 
@@ -280,12 +277,12 @@ class OpenApiSpecTest : FullContextWithoutExternalSystems() {
     assertOptionalNullableInt32Field(
       schema = nodeDataSchema,
       propertyName = "iterationCount",
-      semanticPhrase = "most recently entered"
+      semanticPhrase = "most recently entered",
     )
     assertOptionalNullableInt32Field(
       schema = nodeDataSchema,
       propertyName = "maxIterations",
-      semanticPhrase = "validated"
+      semanticPhrase = "validated",
     )
     // Then a missing type, nullable marker, optionality or field meaning fails the assertions in the helper.
   }
@@ -301,13 +298,13 @@ class OpenApiSpecTest : FullContextWithoutExternalSystems() {
     assertEquals(
       "#/components/schemas/NodeData",
       operation.path("responses").path("200").path("content").path("application/json")
-        .path("schema").path("\$ref").asString("")
+        .path("schema").path("\$ref").asString(""),
     )
     assertTrue(operation.path("responses").has("404"), "An unregistered node id must be documented as 404")
     assertEquals(
       "#/components/schemas/ProblemDetail",
       operation.path("responses").path("404").path("content").path("application/problem+json")
-        .path("schema").path("\$ref").asString("")
+        .path("schema").path("\$ref").asString(""),
     )
 
     val nodeDataSchema = spec.path("components").path("schemas").path("NodeData")
@@ -338,12 +335,12 @@ class OpenApiSpecTest : FullContextWithoutExternalSystems() {
     assertEquals("getNodeAvailability", operation.path("operationId").asString(""))
     assertEquals(
       "#/components/schemas/NodeAvailabilityRequest",
-      operation.path("requestBody").path("content").path("application/json").path("schema").path("\$ref").asString("")
+      operation.path("requestBody").path("content").path("application/json").path("schema").path("\$ref").asString(""),
     )
     assertEquals(
       "#/components/schemas/NodeAvailabilityResponse",
       operation.path("responses").path("200").path("content").path("application/json")
-        .path("schema").path("\$ref").asString("")
+        .path("schema").path("\$ref").asString(""),
     )
 
     // Then the request bounds the list and every id, so a client can validate before sending.
@@ -374,7 +371,7 @@ class OpenApiSpecTest : FullContextWithoutExternalSystems() {
     assertTrue(description.contains("`ProblemDetail`"), "The 400 description must name the plain shape: $description")
     assertTrue(
       description.contains("`WorkflowValidationProblem`"),
-      "The 400 description must name the refused-body shape: $description"
+      "The 400 description must name the refused-body shape: $description",
     )
   }
 
@@ -403,7 +400,7 @@ class OpenApiSpecTest : FullContextWithoutExternalSystems() {
       committedSpecFile.readText(),
       generated,
       "The API changed but ${committedSpecFile.name} was not regenerated. Run " +
-        "./gradlew :continuum-api-server:test --tests '*OpenApiSpecTest*' -PupdateOpenApiSpec and review the diff."
+        "./gradlew :continuum-api-server:test --tests '*OpenApiSpecTest*' -PupdateOpenApiSpec and review the diff.",
     )
   }
 }

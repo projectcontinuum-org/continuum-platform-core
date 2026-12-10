@@ -35,7 +35,7 @@ class ContinuumNodeActivityValidationTest {
     private val SCHEMA = mapOf(
       "type" to "object",
       "properties" to mapOf("count" to mapOf("type" to "integer")),
-      "required" to listOf("count")
+      "required" to listOf("count"),
     )
   }
 
@@ -45,8 +45,11 @@ class ContinuumNodeActivityValidationTest {
     override val outputPorts = emptyMap<String, ContinuumWorkflowModel.NodePort>()
     override val categories = listOf("Test")
     override val metadata = ContinuumWorkflowModel.NodeData(
-      description = "test", title = "Counting", nodeModel = CountingTrigger::class.java.name,
-      properties = mapOf("count" to 1), propertiesSchema = SCHEMA
+      description = "test",
+      title = "Counting",
+      nodeModel = CountingTrigger::class.java.name,
+      properties = mapOf("count" to 1),
+      propertiesSchema = SCHEMA,
     )
 
     override fun execute(properties: Map<String, Any>?, nodeOutputWriter: NodeOutputWriter) {
@@ -60,8 +63,11 @@ class ContinuumNodeActivityValidationTest {
     override val outputPorts = emptyMap<String, ContinuumWorkflowModel.NodePort>()
     override val categories = listOf("Test")
     override val metadata = ContinuumWorkflowModel.NodeData(
-      description = "test", title = "Counting", nodeModel = CountingProcess::class.java.name,
-      properties = mapOf("count" to 1), propertiesSchema = SCHEMA
+      description = "test",
+      title = "Counting",
+      nodeModel = CountingProcess::class.java.name,
+      properties = mapOf("count" to 1),
+      propertiesSchema = SCHEMA,
     )
   }
 
@@ -104,7 +110,7 @@ class ContinuumNodeActivityValidationTest {
       cacheBucketBasePath = "base",
       cacheStoragePath = cacheDir,
       progressReportRateLimitMs = 5000,
-      heartbeatIntervalMs = 60_000
+      heartbeatIntervalMs = 60_000,
     ).apply { onInit() }
     counting = Counting(activity)
 
@@ -123,12 +129,17 @@ class ContinuumNodeActivityValidationTest {
       .setStartToCloseTimeout(Duration.ofMinutes(1))
       // Same retry budget as the orchestration default: a retriable failure would be attempted again.
       .setRetryOptions(RetryOptions.newBuilder().setMaximumAttempts(500).setInitialInterval(Duration.ofMillis(1)).build())
-      .build()
+      .build(),
   )
 
   private fun workflowNode(data: ContinuumWorkflowModel.NodeData, properties: Map<String, Any>) = ContinuumWorkflowModel.Node(
-    id = "n1", type = "default", position = ContinuumWorkflowModel.Position(0.0, 0.0),
-    data = data.copy(properties = properties), width = 1, height = 1, selected = false
+    id = "n1",
+    type = "default",
+    position = ContinuumWorkflowModel.Position(0.0, 0.0),
+    data = data.copy(properties = properties),
+    width = 1,
+    height = 1,
+    selected = false,
   )
 
   /** Runs [node] through Temporal and returns the output the activity produced. */

@@ -1,5 +1,7 @@
 package org.projectcontinuum.core.orchestration.workflow
 
+import io.temporal.workflow.Workflow
+import io.temporal.workflow.unsafe.WorkflowUnsafe
 import org.projectcontinuum.core.commons.context.ContinuumOwnerContext
 import org.projectcontinuum.core.commons.context.ContinuumScheduleContext
 import org.projectcontinuum.core.commons.model.ContinuumWorkflowModel
@@ -7,8 +9,6 @@ import org.projectcontinuum.core.commons.model.PortData
 import org.projectcontinuum.core.commons.model.WorkflowUpdate
 import org.projectcontinuum.core.commons.model.WorkflowUpdateEvent
 import org.projectcontinuum.core.orchestration.utils.StatusHelper
-import io.temporal.workflow.Workflow
-import io.temporal.workflow.unsafe.WorkflowUnsafe
 import java.time.Instant
 
 /**
@@ -24,10 +24,10 @@ import java.time.Instant
 class WorkflowStatusReporter(
   private val currentRunningWorkflow: () -> ContinuumWorkflowModel?,
   private val nodeToOutputsMap: Map<String, Map<String, PortData>>,
-  private val nodeErrorsMap: Map<String, Map<String, PortData>>
+  private val nodeErrorsMap: Map<String, Map<String, PortData>>,
 ) {
 
-  private val LOGGER = Workflow.getLogger(WorkflowStatusReporter::class.java)
+  private val logger = Workflow.getLogger(WorkflowStatusReporter::class.java)
 
   /**
    * Once set, overrides the status argument to every subsequent [publishUpdate] call.
@@ -56,7 +56,7 @@ class WorkflowStatusReporter(
    * @param status The workflow status string (e.g., "STARTED", "RUNNING", "FINISHED", "FAILED")
    */
   fun publishUpdate(
-    status: String = "RUNNING"
+    status: String = "RUNNING",
   ) {
     // Once a stop has been signalled, terminalStatus pins every subsequent event to the
     // latest known stopping/final status, regardless of what the caller passed in.
@@ -71,7 +71,7 @@ class WorkflowStatusReporter(
       // run in RUNNING. The pinned terminal status is already stored, so the first real update carries it.
       val workflow = currentRunningWorkflow()
       if (workflow == null || progressPercentage == null) {
-        LOGGER.debug("Skipping status update '{}': the workflow model is not stored yet", effectiveStatus)
+        logger.debug("Skipping status update '{}': the workflow model is not stored yet", effectiveStatus)
         return
       }
 
@@ -96,14 +96,14 @@ class WorkflowStatusReporter(
           workflowUri = workflow.name,
           scheduleId = ContinuumScheduleContext.get(),
           historyEventCount = Workflow.getInfo().historyLength,
-          historyEventLimit = WorkflowUpdate.HISTORY_EVENT_LIMIT
-        )
+          historyEventLimit = WorkflowUpdate.HISTORY_EVENT_LIMIT,
+        ),
       )
 
       // Publish to Kafka via StatusHelper
       StatusHelper.Companion.publishWorkflowSnapshot(
         Workflow.getInfo().workflowId,
-        eventMetadata
+        eventMetadata,
       )
     }
   }
@@ -117,7 +117,7 @@ class WorkflowStatusReporter(
   fun calculateProgressPercentage(): Int = WorkflowProgress.percentage(
     nodes = currentRunningWorkflow()?.nodes ?: emptyList(),
     nodeToOutputsMap = nodeToOutputsMap,
-    nodeErrorsMap = nodeErrorsMap
+    nodeErrorsMap = nodeErrorsMap,
   )
 
   /**
@@ -131,7 +131,7 @@ class WorkflowStatusReporter(
    */
   fun setNodeAnimationAndStatus(
     node: ContinuumWorkflowModel.Node,
-    nodeStatus: ContinuumWorkflowModel.NodeStatus
+    nodeStatus: ContinuumWorkflowModel.NodeStatus,
   ) {
     // Update node status
     node.data.status = nodeStatus
@@ -150,7 +150,7 @@ class WorkflowStatusReporter(
    */
   fun setEdgeStatus(
     edge: ContinuumWorkflowModel.Edge,
-    edgeStatus: ContinuumWorkflowModel.EdgeStatus
+    edgeStatus: ContinuumWorkflowModel.EdgeStatus,
   ) {
     edge.data = (edge.data ?: ContinuumWorkflowModel.EdgeData()).copy(status = edgeStatus)
   }

@@ -41,7 +41,7 @@ class NulCharacterRequestBodyAdvice : RequestBodyAdviceAdapter() {
   override fun supports(
     methodParameter: MethodParameter,
     targetType: Type,
-    converterType: Class<out HttpMessageConverter<*>>
+    converterType: Class<out HttpMessageConverter<*>>,
   ): Boolean = true
 
   /**
@@ -53,7 +53,7 @@ class NulCharacterRequestBodyAdvice : RequestBodyAdviceAdapter() {
     inputMessage: HttpInputMessage,
     parameter: MethodParameter,
     targetType: Type,
-    converterType: Class<out HttpMessageConverter<*>>
+    converterType: Class<out HttpMessageConverter<*>>,
   ): HttpInputMessage {
     // Leave non-JSON bodies alone: only JSON ends up in jsonb columns
     val contentType = inputMessage.headers.contentType
@@ -97,7 +97,7 @@ class NulCharacterRequestBodyAdvice : RequestBodyAdviceAdapter() {
   /** The already-read body, handed to the converter with the original headers. */
   private class BufferedInputMessage(
     private val headers: HttpHeaders,
-    private val bytes: ByteArray
+    private val bytes: ByteArray,
   ) : HttpInputMessage {
     override fun getHeaders(): HttpHeaders = headers
     override fun getBody(): InputStream = ByteArrayInputStream(bytes)
