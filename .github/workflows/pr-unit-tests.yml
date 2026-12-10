@@ -91,14 +91,29 @@ jobs:
 
       - name: Merge SARIF reports
         if: always()
+        # Code scanning accepts only one SARIF run per category, so fold the per-module runs into one.
         run: |
-          python3 -c "
+          python3 - <<'PY'
           import json, glob
-          runs = []
+          tool, rules, rule_index, results = None, [], {}, []
           for f in sorted(glob.glob('**/build/reports/detekt/detekt.sarif', recursive=True)):
-            runs.extend(json.load(open(f)).get('runs', []))
-          json.dump({'\$schema': 'https://raw.githubusercontent.com/oasis-tcs/sarif-spec/master/Schemata/sarif-schema-2.1.0.json', 'version': '2.1.0', 'runs': runs}, open('detekt-merged.sarif', 'w'))
-          "
+            for run in json.load(open(f)).get('runs', []):
+              tool = tool or run['tool']
+              local_rules = run['tool']['driver'].get('rules', [])
+              for rule in local_rules:
+                if rule['id'] not in rule_index:
+                  rule_index[rule['id']] = len(rules)
+                  rules.append(rule)
+              for result in run.get('results', []):
+                if result.get('ruleIndex', -1) in range(len(local_rules)):
+                  result['ruleIndex'] = rule_index[local_rules[result['ruleIndex']]['id']]
+                results.append(result)
+          runs = []
+          if tool:
+            tool['driver']['rules'] = rules
+            runs.append({'tool': tool, 'results': results})
+          json.dump({'$schema': 'https://raw.githubusercontent.com/oasis-tcs/sarif-spec/master/Schemata/sarif-schema-2.1.0.json', 'version': '2.1.0', 'runs': runs}, open('detekt-merged.sarif', 'w'))
+          PY
 
       - name: Upload SARIF to GitHub code scanning
         if: always()
