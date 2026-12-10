@@ -67,6 +67,9 @@ class RegistrationHeartbeat(
       return
     }
     // Run the work. Any Throwable is caught so one bad beat can never end the loop.
+    // A beat may throw any error (including an Error like NoClassDefFoundError); catching
+    // Throwable is deliberate so a failed beat is reported and the loop continues.
+    @Suppress("TooGenericExceptionCaught")
     try {
       beat()
     } catch (failure: Throwable) {

@@ -25,10 +25,11 @@ import org.projectcontinuum.core.api.server.service.WorkflowService
 import org.projectcontinuum.core.commons.model.ContinuumWorkflowModel
 import org.projectcontinuum.core.commons.model.PortData
 import org.projectcontinuum.core.commons.workflow.IPartialWorkflow
-import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest
 import org.springframework.context.annotation.Import
 import org.springframework.http.MediaType
+import org.springframework.test.context.TestConstructor
+import org.springframework.test.context.TestConstructor.AutowireMode
 import org.springframework.test.context.bean.override.mockito.MockitoBean
 import org.springframework.test.web.servlet.MockMvc
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post
@@ -41,19 +42,14 @@ import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
  */
 @WebMvcTest(PartialWorkflowController::class)
 @Import(WorkflowService::class, TimerWorkflowStopScheduler::class, ApiExceptionHandler::class)
-class PartialWorkflowControllerValidationTest {
-
-  @Autowired
-  private lateinit var mockMvc: MockMvc
-
-  @MockitoBean
-  private lateinit var workflowClient: WorkflowClient
-
-  @MockitoBean
-  private lateinit var workflowRunRepository: WorkflowRunRepository
-
-  @MockitoBean
-  private lateinit var nodeExplorerService: NodeExplorerService
+@TestConstructor(autowireMode = AutowireMode.ALL)
+@Suppress("LargeClass")
+class PartialWorkflowControllerValidationTest(
+  private val mockMvc: MockMvc,
+  @MockitoBean private val workflowClient: WorkflowClient,
+  @MockitoBean private val workflowRunRepository: WorkflowRunRepository,
+  @MockitoBean private val nodeExplorerService: NodeExplorerService,
+) {
 
   private val port = ContinuumWorkflowModel.NodePort(name = "table", contentType = "application/x-parquet")
   private val folder = "20261203T142501123Z-6f1c2a3b-4d5e-4f60-8a7b-9c0d1e2f3a4b"

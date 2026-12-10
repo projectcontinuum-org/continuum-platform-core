@@ -18,6 +18,7 @@ import kotlin.test.assertTrue
  * Loops in the MCP workflow tools: members declare `parent`, the validator reports the loop structure errors, and the
  * builder emits each loop as a box before its members, with member positions relative to the box.
  */
+@Suppress("LargeClass")
 class WorkflowSpecLoopTest {
 
   private val table = ContinuumWorkflowModel.NodePort(name = "table", contentType = "application/x-parquet")

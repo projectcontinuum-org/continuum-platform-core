@@ -57,8 +57,13 @@ class WorkbenchInputValidator(private val workbenchProperties: WorkbenchProperti
     }
     try {
       Quantity.getAmountInBytes(Quantity.parse(value))
-    } catch (ex: RuntimeException) {
-      throw IllegalArgumentException("Invalid $field '${sanitizeForMessage(value)}': not a parseable Kubernetes quantity")
+    } catch (ex: IllegalArgumentException) {
+      // The regex passed but Fabric8 still rejected it: rethrow with a clearer message
+      // and chain the original cause so it is not lost.
+      throw IllegalArgumentException(
+        "Invalid $field '${sanitizeForMessage(value)}': not a parseable Kubernetes quantity",
+        ex,
+      )
     }
   }
 
@@ -117,6 +122,10 @@ class WorkbenchInputValidator(private val workbenchProperties: WorkbenchProperti
     }
   }
 
+  // Each parameter is a distinct resource quantity that must be validated independently.
+  // Grouping them into a data class would add indirection without improving readability,
+  // since the callers already have the values as individual strings.
+  @Suppress("LongParameterList")
   fun validateResources(
     cpuRequest: String,
     cpuLimit: String,

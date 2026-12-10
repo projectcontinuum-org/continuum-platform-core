@@ -5,11 +5,11 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.projectcontinuum.core.cluster.manager.repository.WorkbenchInstanceRepository
-import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.context.SpringBootTest
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc
 import org.springframework.http.MediaType
 import org.springframework.test.context.ActiveProfiles
+import org.springframework.test.context.TestConstructor
 import org.springframework.test.web.servlet.MockMvc
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.content
@@ -22,15 +22,13 @@ import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
  * so the (unreachable) real client in this context is never contacted.
  */
 @SpringBootTest
+@TestConstructor(autowireMode = TestConstructor.AutowireMode.ALL)
 @AutoConfigureMockMvc
 @ActiveProfiles("test")
-class WorkbenchInputValidationHttpTest {
-
-  @Autowired
-  private lateinit var mockMvc: MockMvc
-
-  @Autowired
-  private lateinit var repository: WorkbenchInstanceRepository
+class WorkbenchInputValidationHttpTest(
+  private val mockMvc: MockMvc,
+  private val repository: WorkbenchInstanceRepository,
+) {
 
   @BeforeEach
   fun setUp() {

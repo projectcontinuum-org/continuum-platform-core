@@ -11,10 +11,11 @@ import org.projectcontinuum.core.api.server.exception.ApiExceptionHandler
 import org.projectcontinuum.core.api.server.model.ScheduleValidationReport
 import org.projectcontinuum.core.api.server.model.ScheduleValidationResult
 import org.projectcontinuum.core.api.server.service.ScheduleValidationService
-import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest
 import org.springframework.context.annotation.Import
 import org.springframework.http.MediaType
+import org.springframework.test.context.TestConstructor
+import org.springframework.test.context.TestConstructor.AutowireMode
 import org.springframework.test.context.TestPropertySource
 import org.springframework.test.context.bean.override.mockito.MockitoBean
 import org.springframework.test.web.servlet.MockMvc
@@ -56,13 +57,11 @@ class AdminControllerTest {
   @WebMvcTest(AdminController::class)
   @Import(ApiExceptionHandler::class)
   @TestPropertySource(properties = ["continuum.core.api-server.admin.groups=platform-admins, ops"])
-  inner class WithAdminGroups {
-
-    @Autowired
-    private lateinit var mockMvc: MockMvc
-
-    @MockitoBean
-    private lateinit var scheduleValidationService: ScheduleValidationService
+  @TestConstructor(autowireMode = AutowireMode.ALL)
+  inner class WithAdminGroups(
+    private val mockMvc: MockMvc,
+    @MockitoBean private val scheduleValidationService: ScheduleValidationService,
+  ) {
 
     @Test
     fun `a caller in an admin group runs the check and gets the report`() {
@@ -158,13 +157,11 @@ class AdminControllerTest {
   @Nested
   @WebMvcTest(AdminController::class)
   @Import(ApiExceptionHandler::class)
-  inner class WithoutAdminGroups {
-
-    @Autowired
-    private lateinit var mockMvc: MockMvc
-
-    @MockitoBean
-    private lateinit var scheduleValidationService: ScheduleValidationService
+  @TestConstructor(autowireMode = AutowireMode.ALL)
+  inner class WithoutAdminGroups(
+    private val mockMvc: MockMvc,
+    @MockitoBean private val scheduleValidationService: ScheduleValidationService,
+  ) {
 
     @Test
     fun `with no admin groups configured the endpoint is a 404 for everyone`() {
@@ -180,13 +177,11 @@ class AdminControllerTest {
   @WebMvcTest(AdminController::class)
   @Import(ApiExceptionHandler::class)
   @TestPropertySource(properties = ["continuum.core.api-server.admin.groups= , ,"])
-  inner class WithBlankAdminGroups {
-
-    @Autowired
-    private lateinit var mockMvc: MockMvc
-
-    @MockitoBean
-    private lateinit var scheduleValidationService: ScheduleValidationService
+  @TestConstructor(autowireMode = AutowireMode.ALL)
+  inner class WithBlankAdminGroups(
+    private val mockMvc: MockMvc,
+    @MockitoBean private val scheduleValidationService: ScheduleValidationService,
+  ) {
 
     @Test
     fun `a blank admin group list disables the endpoint, it does not match an empty group`() {

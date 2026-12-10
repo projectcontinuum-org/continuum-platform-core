@@ -46,6 +46,7 @@ class WorkflowRunStarter(
    * @param launch performs the asynchronous Temporal start on the given stub and returns its execution
    * @return the workflow id Temporal started
    */
+  @Suppress("LongParameterList")
   fun <T : Any> start(
     stubType: Class<T>,
     workflowType: String,
@@ -89,8 +90,9 @@ class WorkflowRunStarter(
     ContinuumOwnerContext.set(ownerId = ownedBy)
     val execution: WorkflowExecution = try {
       launch(stub)
-    } catch (e: Exception) {
+    } catch (@Suppress("TooGenericExceptionCaught") e: Exception) {
       // The workflow never started, so the PENDING row would be an orphan that no event will ever update.
+      // Any exception type can come from Temporal (gRPC, timeout, etc.); all need the same cleanup.
       runCatching { workflowRunRepository.deleteById(workflowId) }
         .onFailure { logger.warn("Could not remove the run row of workflow $workflowId after a failed start", it) }
       throw e

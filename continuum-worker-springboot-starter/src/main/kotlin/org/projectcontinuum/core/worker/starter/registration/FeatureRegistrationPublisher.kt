@@ -132,12 +132,13 @@ class FeatureRegistrationPublisher(
    * @return true when the binder accepted the message; false for a refused or failed send, which is simply repeated
    *   by the next round.
    */
+  @Suppress("TooGenericExceptionCaught") // a misbehaving sender may throw any runtime exception; the round continues
   private fun sendOne(node: NodeRegistrationSnapshot, request: FeatureRegistrationRequest, firstRound: Boolean): Boolean {
     // The sender's contract is to never throw; the catch keeps one misbehaving implementation from skipping the
     // remaining nodes of the round.
     val result = try {
       sender.send(request = request)
-    } catch (exception: Exception) {
+    } catch (exception: RuntimeException) {
       FeatureRegistrationSendResult.Failed(exception = exception)
     }
     // Log according to the outcome: a refused send is a warning, an exception an error, success is routine.

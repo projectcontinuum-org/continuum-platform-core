@@ -6,6 +6,7 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.projectcontinuum.core.commons.model.ContinuumWorkflowModel
 
+@Suppress("LargeClass")
 class WorkflowValidatorTest {
 
   private val table = ContinuumWorkflowModel.NodePort(name = "table", contentType = "application/x-parquet")

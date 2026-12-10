@@ -14,6 +14,8 @@ import java.util.UUID
 
 @Entity
 @Table(name = "workflow_runs")
+// LongParameterList: JPA entity — every column is a constructor parameter; grouping would break the mapping.
+@Suppress("LongParameterList")
 class WorkflowRunEntity(
   @Id
   @Column(name = "workflow_id")

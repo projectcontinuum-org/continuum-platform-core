@@ -32,6 +32,7 @@ class StreamBridgeFeatureRegistrationSender(
   private val streamBridge: StreamBridge,
 ) : FeatureRegistrationSender {
 
+  @Suppress("TooGenericExceptionCaught") // the sender contract is to never throw; any runtime failure is a result
   override fun send(request: FeatureRegistrationRequest): FeatureRegistrationSendResult = try {
     // Key the Kafka record by node id so all announcements of one node land on the same partition, in order.
     val message = MessageBuilder
@@ -41,7 +42,7 @@ class StreamBridgeFeatureRegistrationSender(
     // Hand it to the binder; false means the binder refused it without throwing.
     val accepted = streamBridge.send(Channels.CONTINUUM_FEATURE_REGISTRATION_OUTPUT, message)
     if (accepted) FeatureRegistrationSendResult.Sent else FeatureRegistrationSendResult.NotAccepted
-  } catch (exception: Exception) {
+  } catch (exception: RuntimeException) {
     // Turn the exception into a result so the caller's round carries on with the next node.
     FeatureRegistrationSendResult.Failed(exception = exception)
   }

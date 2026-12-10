@@ -58,6 +58,7 @@ class S3BucketInitializer(
    * @throws Exception if there is an error connecting to MinIO or creating the bucket
    */
   @PostConstruct
+  @Suppress("TooGenericExceptionCaught", "SwallowedException") // NoSuchBucketException is the expected "create it" signal; other runtime errors are rethrown
   fun initializeBucket() {
     val s3Client = S3Client.builder()
       .endpointOverride(URI.create(minioEndpoint))
@@ -79,7 +80,8 @@ class S3BucketInitializer(
       )
       logger.info("Bucket '$bucketName' already exists in MinIO")
     } catch (e: NoSuchBucketException) {
-      // Create the bucket if it doesn't exist
+      // The bucket does not exist yet: create it. The exception is handled, not rethrown, because a
+      // missing bucket is the expected condition this initializer is here to fix.
       logger.info("Bucket '$bucketName' does not exist. Creating it...")
       s3Client.createBucket(
         CreateBucketRequest.builder()
@@ -87,7 +89,9 @@ class S3BucketInitializer(
           .build(),
       )
       logger.info("Bucket '$bucketName' created successfully in MinIO")
-    } catch (e: Exception) {
+    } catch (e: RuntimeException) {
+      // Any other runtime error (connection refused, authentication, SDK error) is logged and rethrown
+      // so the application fails to start when the bucket cannot be verified or created.
       logger.error("Error checking/creating bucket '$bucketName': ${e.message}", e)
       throw e
     } finally {

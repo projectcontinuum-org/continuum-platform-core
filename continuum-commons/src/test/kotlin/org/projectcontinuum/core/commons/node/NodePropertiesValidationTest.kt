@@ -63,8 +63,13 @@ class NodePropertiesValidationTest {
   }
 
   private val noProgress = object : NodeProgressCallback {
-    override fun report(nodeProgress: NodeProgress) {}
-    override fun report(progressPercentage: Int) {}
+    override fun report(nodeProgress: NodeProgress) {
+      // No-op: this test does not verify progress reporting.
+    }
+
+    override fun report(progressPercentage: Int) {
+      // No-op: this test does not verify progress reporting.
+    }
   }
 
   private fun workflowNode(data: ContinuumWorkflowModel.NodeData, properties: Map<String, Any>) = ContinuumWorkflowModel.Node(

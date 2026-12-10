@@ -13,6 +13,11 @@ import org.projectcontinuum.core.cluster.manager.config.OverlayProperties
 import java.nio.file.Files
 import java.nio.file.Path
 
+// Comprehensive test of the overlay merge logic: disabled/no-op scenarios, deployment/service/PVC/ingress
+// overlays, FreeMarker rendering, protected-field enforcement, error handling and variant validation.
+// The class is large because it exercises every resource type and merge edge case end-to-end;
+// splitting it would scatter a single coherent test narrative.
+@Suppress("LargeClass")
 class OverlayServiceTest {
 
   @TempDir

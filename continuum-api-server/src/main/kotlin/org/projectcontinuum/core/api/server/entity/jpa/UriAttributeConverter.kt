@@ -20,8 +20,9 @@ class UriAttributeConverter : AttributeConverter<URI, String> {
 
   private fun parseLeniently(storedValue: String): URI = try {
     URI(storedValue)
-  } catch (e: URISyntaxException) {
-    // The multi-argument constructor quotes every character that is illegal in a path.
+  } catch (@Suppress("SwallowedException") e: URISyntaxException) {
+    // The multi-argument constructor quotes every character that is illegal in a path, so a row
+    // written before the URI check (e.g. a schedule with a space in its name) is still readable.
     URI(null, null, storedValue, null)
   }
 }

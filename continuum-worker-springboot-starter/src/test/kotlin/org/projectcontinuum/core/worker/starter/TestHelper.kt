@@ -1,6 +1,5 @@
 package org.projectcontinuum.core.worker.starter
 
-import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.cloud.stream.binder.test.InputDestination
 import org.springframework.cloud.stream.binder.test.OutputDestination
 import org.springframework.cloud.stream.binder.test.TestChannelBinderConfiguration
@@ -13,13 +12,10 @@ import org.springframework.stereotype.Component
 @Import(TestChannelBinderConfiguration::class)
 class TestHelper(
   private val environment: Environment,
+  // Constructor injection: the test channel binder configuration provides these beans.
+  private val inputDestination: InputDestination,
+  private val outputDestination: OutputDestination,
 ) {
-
-  @Autowired
-  lateinit var inputDestination: InputDestination
-
-  @Autowired
-  lateinit var outputDestination: OutputDestination
 
   private fun getDestination(channelName: String) = environment.getProperty("spring.cloud.stream.bindings.$channelName.destination")
 

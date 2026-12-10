@@ -71,8 +71,13 @@ abstract class ProcessNodeModel : ContinuumNodeModel {
     inputs: Map<String, NodeInputReader>,
     nodeOutputWriter: NodeOutputWriter,
     nodeProgressCallback: NodeProgressCallback = object : NodeProgressCallback {
-      override fun report(nodeProgress: NodeProgress) {}
-      override fun report(progressPercentage: Int) {}
+      override fun report(nodeProgress: NodeProgress) {
+        // No-op default: nodes that do not report progress use this callback.
+      }
+
+      override fun report(progressPercentage: Int) {
+        // No-op default: nodes that do not report progress use this callback.
+      }
     },
   ) {
     // Default implementation does nothing. Override this method for nodes that don't need credentials.
@@ -105,8 +110,13 @@ abstract class ProcessNodeModel : ContinuumNodeModel {
     inputs: Map<String, NodeInputReader>,
     nodeOutputWriter: NodeOutputWriter,
     nodeProgressCallback: NodeProgressCallback = object : NodeProgressCallback {
-      override fun report(nodeProgress: NodeProgress) {}
-      override fun report(progressPercentage: Int) {}
+      override fun report(nodeProgress: NodeProgress) {
+        // No-op default: nodes that do not report progress use this callback.
+      }
+
+      override fun report(progressPercentage: Int) {
+        // No-op default: nodes that do not report progress use this callback.
+      }
     },
     executionContext: ExecutionContext,
   ) {

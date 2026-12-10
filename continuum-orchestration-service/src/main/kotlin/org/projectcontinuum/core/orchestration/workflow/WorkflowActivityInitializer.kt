@@ -108,6 +108,8 @@ class WorkflowActivityInitializer {
    * checks rather than RetryOptions.merge(), which cannot distinguish "not set" from an
    * intentionally-set Java-default value (e.g. maximumAttempts = 0).
    */
+  // The Java vararg API setDoNotRetry requires the spread operator; there is no array-based overload to call instead.
+  @Suppress("SpreadOperator")
   private fun buildNodeRetryOptions(
     override: ContinuumWorkflowModel.RetryOptionsConfig?,
   ): RetryOptions {

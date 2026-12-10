@@ -24,6 +24,7 @@ import kotlin.test.assertTrue
  * Loop-carried flow variables: every case of the shared list `flow-variables/loop-carry-cases.json` (which the
  * workbench's `FlowVariables.ts` spec copies verbatim) against [FlowVariableMerger] and [LoopCarriedVariables].
  */
+@Suppress("LargeClass")
 class FlowVariableLoopCarryCasesTest {
 
   private companion object {
@@ -62,6 +63,16 @@ class FlowVariableLoopCarryCasesTest {
     }
   }
 
+  /** The inputs shared by every assertion of one case step, grouped to keep the assertion parameter lists short. */
+  private data class CaseStepContext(
+    val workflow: ContinuumWorkflowModel,
+    val topology: LoopTopology,
+    val carried: Map<String, Map<String, Any>>,
+    val outputs: Map<String, Map<String, PortData>>,
+    val step: JsonNode,
+    val label: String,
+  )
+
   private fun runCase(case: JsonNode) {
     val workflow = workflowOf(case = case)
     val topology = LoopTopology.of(workflow = workflow)
@@ -71,83 +82,71 @@ class FlowVariableLoopCarryCasesTest {
       val label = "${case.get("id").asText()} / ${step.get("label").asText()}"
       val carried = variablesByKey(node = step.get("carried"))
       val outputs = outputsOf(workflow = workflow, own = variablesByKey(node = step.get("own")))
-      assertInherited(workflow = workflow, topology = topology, carried = carried, outputs = outputs, step = step, label = label)
-      assertCarriedAfter(topology = topology, carried = carried, outputs = outputs, step = step, label = label)
-      assertConditionVariables(workflow = workflow, topology = topology, carried = carried, outputs = outputs, step = step, label = label)
+      val ctx = CaseStepContext(
+        workflow = workflow,
+        topology = topology,
+        carried = carried,
+        outputs = outputs,
+        step = step,
+        label = label,
+      )
+      assertInherited(ctx = ctx)
+      assertCarriedAfter(ctx = ctx)
+      assertConditionVariables(ctx = ctx)
     }
   }
 
-  private fun assertInherited(
-    workflow: ContinuumWorkflowModel,
-    topology: LoopTopology,
-    carried: Map<String, Map<String, Any>>,
-    outputs: Map<String, Map<String, PortData>>,
-    step: JsonNode,
-    label: String,
-  ) {
-    variablesByKey(node = step.get("expectInherited")).forEach { (nodeId, expected) ->
+  private fun assertInherited(ctx: CaseStepContext) {
+    variablesByKey(node = ctx.step.get("expectInherited")).forEach { (nodeId, expected) ->
       val actual = FlowVariableMerger.collectInputVariables(
-        continuumWorkflow = workflow,
-        node = workflow.nodes.single { node -> node.id == nodeId },
-        nodeToOutputsMap = outputs,
-        loopTopology = topology,
-        carriedByLoopId = carried,
+        continuumWorkflow = ctx.workflow,
+        node = ctx.workflow.nodes.single { node -> node.id == nodeId },
+        nodeToOutputsMap = ctx.outputs,
+        loopTopology = ctx.topology,
+        carriedByLoopId = ctx.carried,
       ).variables
-      assertSameVariables(expected = expected, actual = actual, label = "$label: inherited by $nodeId")
+      assertSameVariables(expected = expected, actual = actual, label = "${ctx.label}: inherited by $nodeId")
     }
   }
 
-  private fun assertCarriedAfter(
-    topology: LoopTopology,
-    carried: Map<String, Map<String, Any>>,
-    outputs: Map<String, Map<String, PortData>>,
-    step: JsonNode,
-    label: String,
-  ) {
-    variablesByKey(node = step.get("expectCarriedAfter")).forEach { (loopId, expected) ->
+  private fun assertCarriedAfter(ctx: CaseStepContext) {
+    variablesByKey(node = ctx.step.get("expectCarriedAfter")).forEach { (loopId, expected) ->
       val actual = LoopCarriedVariables.afterIteration(
         loopId = loopId,
-        loopTopology = topology,
-        previouslyCarried = carried[loopId].orEmpty(),
-        nodeToOutputsMap = outputs,
+        loopTopology = ctx.topology,
+        previouslyCarried = ctx.carried[loopId].orEmpty(),
+        nodeToOutputsMap = ctx.outputs,
       )
-      assertSameVariables(expected = expected, actual = actual, label = "$label: carried by $loopId")
+      assertSameVariables(expected = expected, actual = actual, label = "${ctx.label}: carried by $loopId")
     }
   }
 
-  private fun assertConditionVariables(
-    workflow: ContinuumWorkflowModel,
-    topology: LoopTopology,
-    carried: Map<String, Map<String, Any>>,
-    outputs: Map<String, Map<String, PortData>>,
-    step: JsonNode,
-    label: String,
-  ) {
-    variablesByKey(node = step.get("expectConditionVariablesBefore")).forEach { (loopId, expected) ->
+  private fun assertConditionVariables(ctx: CaseStepContext) {
+    variablesByKey(node = ctx.step.get("expectConditionVariablesBefore")).forEach { (loopId, expected) ->
       val actual = FlowVariableMerger.endOfIterationVariables(
-        continuumWorkflow = workflow,
+        continuumWorkflow = ctx.workflow,
         loopId = loopId,
-        nodeToOutputsMap = outputs,
-        loopTopology = topology,
-        carriedByLoopId = carried,
+        nodeToOutputsMap = ctx.outputs,
+        loopTopology = ctx.topology,
+        carriedByLoopId = ctx.carried,
       ).variables
-      assertSameVariables(expected = expected, actual = actual, label = "$label: condition of $loopId before")
+      assertSameVariables(expected = expected, actual = actual, label = "${ctx.label}: condition of $loopId before")
     }
-    variablesByKey(node = step.get("expectConditionVariablesAfter")).forEach { (loopId, expected) ->
+    variablesByKey(node = ctx.step.get("expectConditionVariablesAfter")).forEach { (loopId, expected) ->
       val carriedAfter = LoopCarriedVariables.afterIteration(
         loopId = loopId,
-        loopTopology = topology,
-        previouslyCarried = carried[loopId].orEmpty(),
-        nodeToOutputsMap = outputs,
+        loopTopology = ctx.topology,
+        previouslyCarried = ctx.carried[loopId].orEmpty(),
+        nodeToOutputsMap = ctx.outputs,
       )
       val actual = FlowVariableMerger.endOfIterationVariables(
-        continuumWorkflow = workflow,
+        continuumWorkflow = ctx.workflow,
         loopId = loopId,
-        nodeToOutputsMap = outputs,
-        loopTopology = topology,
-        carriedByLoopId = carried + (loopId to carriedAfter),
+        nodeToOutputsMap = ctx.outputs,
+        loopTopology = ctx.topology,
+        carriedByLoopId = ctx.carried + (loopId to carriedAfter),
       ).variables
-      assertSameVariables(expected = expected, actual = actual, label = "$label: condition of $loopId after")
+      assertSameVariables(expected = expected, actual = actual, label = "${ctx.label}: condition of $loopId after")
     }
   }
 

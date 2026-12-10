@@ -31,27 +31,28 @@ import org.projectcontinuum.core.cluster.manager.model.WorkbenchCreateRequest
 import org.projectcontinuum.core.cluster.manager.model.WorkbenchStatus
 import org.projectcontinuum.core.cluster.manager.model.WorkbenchUpdateRequest
 import org.projectcontinuum.core.cluster.manager.repository.WorkbenchInstanceRepository
-import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.context.SpringBootTest
 import org.springframework.cache.CacheManager
 import org.springframework.test.context.ActiveProfiles
+import org.springframework.test.context.TestConstructor
 import org.springframework.transaction.support.TransactionTemplate
 import java.time.Instant
 import java.util.UUID
 
+// A comprehensive integration test covering the full workbench lifecycle (create, get, suspend,
+// resume, update, delete) with the Kubernetes mock server. The class is large because it exercises
+// every public method end-to-end against a mock K8s cluster and an H2 database; splitting it would
+// scatter a single coherent test narrative across many files without reducing the line count.
+@Suppress("LargeClass")
+@TestConstructor(autowireMode = TestConstructor.AutowireMode.ALL)
 @SpringBootTest
 @EnableKubernetesMockClient(crud = true)
 @ActiveProfiles("test")
-class WorkbenchServiceTest {
-
-  @Autowired
-  private lateinit var repository: WorkbenchInstanceRepository
-
-  @Autowired
-  private lateinit var transactionTemplate: TransactionTemplate
-
-  @Autowired
-  private lateinit var cacheManager: CacheManager
+class WorkbenchServiceTest(
+  private val repository: WorkbenchInstanceRepository,
+  private val transactionTemplate: TransactionTemplate,
+  private val cacheManager: CacheManager,
+) {
 
   lateinit var client: KubernetesClient
   lateinit var server: KubernetesMockServer
@@ -76,10 +77,16 @@ class WorkbenchServiceTest {
     )
 
     val overlayService = OverlayService(OverlayProperties(enabled = false), freemarkerCfg)
+    val k8sOps = K8sResourceOperations(client, freemarkerCfg)
+    val auditLogger = AuditLogger()
 
-    service = WorkbenchService(repository, client, freemarkerCfg, transactionTemplate, workbenchProperties, overlayService)
+    service = WorkbenchService(repository, transactionTemplate, workbenchProperties, overlayService, k8sOps, auditLogger)
   }
 
+  // A test helper that assembles a workbench entity with sensible defaults for each field.
+  // The parameter count is inherent to the entity's constructor; grouping into a builder would
+  // not improve readability of a test fixture.
+  @Suppress("LongParameterList")
   private fun createSampleEntity(
     instanceName: String = "test-wb",
     namespace: String = "default",
@@ -1091,7 +1098,7 @@ class WorkbenchServiceTest {
     )
 
     val overlayService = OverlayService(OverlayProperties(enabled = true, path = overlayDir.toString()), freemarkerCfg)
-    val overlayEnabledService = WorkbenchService(repository, client, freemarkerCfg, transactionTemplate, workbenchProperties, overlayService)
+    val overlayEnabledService = WorkbenchService(repository, transactionTemplate, workbenchProperties, overlayService, K8sResourceOperations(client, freemarkerCfg), AuditLogger())
 
     val response = overlayEnabledService.createWorkbench("user-overlay-1", WorkbenchCreateRequest(instanceName = "overlay-wb", variant = "gpu"))
 
@@ -1141,7 +1148,7 @@ class WorkbenchServiceTest {
     )
 
     val overlayService = OverlayService(OverlayProperties(enabled = true, path = overlayDir.toString()), freemarkerCfg)
-    val overlayEnabledService = WorkbenchService(repository, client, freemarkerCfg, transactionTemplate, workbenchProperties, overlayService)
+    val overlayEnabledService = WorkbenchService(repository, transactionTemplate, workbenchProperties, overlayService, K8sResourceOperations(client, freemarkerCfg), AuditLogger())
 
     val response = overlayEnabledService.createWorkbench("user-overlay-2", WorkbenchCreateRequest(instanceName = "toleration-wb", variant = "gpu"))
 
@@ -1172,7 +1179,7 @@ class WorkbenchServiceTest {
     )
 
     val overlayService = OverlayService(OverlayProperties(enabled = true, path = overlayDir.toString()), freemarkerCfg)
-    val overlayEnabledService = WorkbenchService(repository, client, freemarkerCfg, transactionTemplate, workbenchProperties, overlayService)
+    val overlayEnabledService = WorkbenchService(repository, transactionTemplate, workbenchProperties, overlayService, K8sResourceOperations(client, freemarkerCfg), AuditLogger())
 
     val response = overlayEnabledService.createWorkbench("user-overlay-3", WorkbenchCreateRequest(instanceName = "resume-overlay-wb", variant = "gpu"))
     overlayEnabledService.suspendWorkbench("user-overlay-3", "resume-overlay-wb")
@@ -1199,7 +1206,7 @@ class WorkbenchServiceTest {
     )
 
     val overlayService = OverlayService(OverlayProperties(enabled = true, path = overlayDir.toString()), freemarkerCfg)
-    val overlayEnabledService = WorkbenchService(repository, client, freemarkerCfg, transactionTemplate, workbenchProperties, overlayService)
+    val overlayEnabledService = WorkbenchService(repository, transactionTemplate, workbenchProperties, overlayService, K8sResourceOperations(client, freemarkerCfg), AuditLogger())
 
     val response = overlayEnabledService.createWorkbench("user-no-variant", WorkbenchCreateRequest(instanceName = "no-variant-wb"))
 
@@ -1221,7 +1228,7 @@ class WorkbenchServiceTest {
     )
 
     val overlayService = OverlayService(OverlayProperties(enabled = true, path = overlayDir.toString()), freemarkerCfg)
-    val overlayEnabledService = WorkbenchService(repository, client, freemarkerCfg, transactionTemplate, workbenchProperties, overlayService)
+    val overlayEnabledService = WorkbenchService(repository, transactionTemplate, workbenchProperties, overlayService, K8sResourceOperations(client, freemarkerCfg), AuditLogger())
 
     val response = overlayEnabledService.createWorkbench("user-freemarker", WorkbenchCreateRequest(instanceName = "fm-wb", variant = "gpu"))
 
@@ -1338,12 +1345,12 @@ class WorkbenchServiceTest {
   @Test
   fun `createWorkbench allows any valid image when allow-list is empty`() {
     val permissive = WorkbenchService(
-      repository,
-      client,
-      freemarkerCfg,
-      transactionTemplate,
-      workbenchProperties.copy(allowedImagePrefixes = emptyList()),
-      OverlayService(OverlayProperties(enabled = false), freemarkerCfg),
+      repository = repository,
+      transactionTemplate = transactionTemplate,
+      workbenchProperties = workbenchProperties.copy(allowedImagePrefixes = emptyList()),
+      overlayService = OverlayService(OverlayProperties(enabled = false), freemarkerCfg),
+      k8sOps = K8sResourceOperations(client, freemarkerCfg),
+      auditLogger = AuditLogger(),
     )
     val response = permissive.createWorkbench("user-1", WorkbenchCreateRequest(instanceName = "any-img", image = "ghcr.io/acme/wb:1.0"))
     assertEquals("ghcr.io/acme/wb:1.0", response.image)
@@ -1361,12 +1368,12 @@ class WorkbenchServiceTest {
   fun `service refuses to start with an invalid imagePullPolicy`() {
     assertThrows<IllegalArgumentException> {
       WorkbenchService(
-        repository,
-        client,
-        freemarkerCfg,
-        transactionTemplate,
-        workbenchProperties.copy(imagePullPolicy = "Sometimes"),
-        OverlayService(OverlayProperties(enabled = false), freemarkerCfg),
+        repository = repository,
+        transactionTemplate = transactionTemplate,
+        workbenchProperties = workbenchProperties.copy(imagePullPolicy = "Sometimes"),
+        overlayService = OverlayService(OverlayProperties(enabled = false), freemarkerCfg),
+        k8sOps = K8sResourceOperations(client, freemarkerCfg),
+        auditLogger = AuditLogger(),
       )
     }
   }
@@ -1444,12 +1451,12 @@ class WorkbenchServiceTest {
     cfg.templateLoader = MultiTemplateLoader(arrayOf<TemplateLoader>(overrides, ClassTemplateLoader(this::class.java.classLoader, "/templates")))
     cfg.defaultEncoding = "UTF-8"
     return WorkbenchService(
-      repository,
-      client,
-      cfg,
-      transactionTemplate,
-      workbenchProperties,
-      overlayService ?: OverlayService(OverlayProperties(enabled = false), cfg),
+      repository = repository,
+      transactionTemplate = transactionTemplate,
+      workbenchProperties = workbenchProperties,
+      overlayService = overlayService ?: OverlayService(OverlayProperties(enabled = false), cfg),
+      k8sOps = K8sResourceOperations(client, cfg),
+      auditLogger = AuditLogger(),
     )
   }
 
@@ -1484,7 +1491,7 @@ class WorkbenchServiceTest {
   fun `applyYaml refuses an overlay that changes the resource kind`(@TempDir overlayDir: java.nio.file.Path) {
     java.nio.file.Files.writeString(overlayDir.resolve("evil--service.yaml"), "kind: Secret\nstringData:\n  a: b")
     val overlayService = OverlayService(OverlayProperties(enabled = true, path = overlayDir.toString()), freemarkerCfg)
-    val overlayEnabledService = WorkbenchService(repository, client, freemarkerCfg, transactionTemplate, workbenchProperties, overlayService)
+    val overlayEnabledService = WorkbenchService(repository, transactionTemplate, workbenchProperties, overlayService, K8sResourceOperations(client, freemarkerCfg), AuditLogger())
 
     val ex = assertThrows<IllegalStateException> {
       overlayEnabledService.createWorkbench("user-1", WorkbenchCreateRequest(instanceName = "kind-swap", variant = "evil"))
@@ -1499,7 +1506,7 @@ class WorkbenchServiceTest {
   fun `createWorkbench rejects unknown or path-traversal variants when overlays are enabled`(@TempDir overlayDir: java.nio.file.Path) {
     java.nio.file.Files.writeString(overlayDir.resolve("gpu--deployment.yaml"), "metadata:\n  annotations:\n    a: b")
     val overlayService = OverlayService(OverlayProperties(enabled = true, path = overlayDir.toString()), freemarkerCfg)
-    val overlayEnabledService = WorkbenchService(repository, client, freemarkerCfg, transactionTemplate, workbenchProperties, overlayService)
+    val overlayEnabledService = WorkbenchService(repository, transactionTemplate, workbenchProperties, overlayService, K8sResourceOperations(client, freemarkerCfg), AuditLogger())
 
     for (variant in listOf("cpu", "../../etc/passwd", "../gpu", "gpu/../gpu", "gpu\n---", "")) {
       assertThrows<IllegalArgumentException>("variant '$variant' must be rejected") {

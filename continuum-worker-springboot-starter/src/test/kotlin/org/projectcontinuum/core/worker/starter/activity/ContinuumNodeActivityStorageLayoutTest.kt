@@ -64,6 +64,7 @@ import java.util.concurrent.atomic.AtomicReference
  * stays nested (`<workflowId>/<nodeId>/<executionFolder>/...`). A workflow id or node id that could leave the cache
  * folder fails the node before any file or object-storage access.
  */
+@Suppress("LargeClass") // comprehensive storage-layout integration test with a Temporal host workflow
 class ContinuumNodeActivityStorageLayoutTest {
 
   /**
@@ -95,7 +96,7 @@ class ContinuumNodeActivityStorageLayoutTest {
       seenExecutions.add(element = executionContext.nodeExecution)
       if (attemptsToFail > 0) {
         attemptsToFail -= 1
-        throw IllegalStateException("transient failure")
+        error("transient failure")
       }
       nodeOutputWriter.createOutputPortWriter(portId = "data").use { writer ->
         writer.write(rowNumber = 0, row = mapOf("n" to 1))
@@ -124,9 +125,9 @@ class ContinuumNodeActivityStorageLayoutTest {
     }
 
     override fun getWorkflowSnapshot(): WorkflowSnapshot = WorkflowSnapshot(nodeToOutputsMap = emptyMap())
-    override fun updateNodeProgressSignal(continuumNodeActivitySignal: ContinuumNodeActivitySignal) {}
-    override fun notifyCancelling(reason: String?) {}
-    override fun notifyTerminating(reason: String?) {}
+    override fun updateNodeProgressSignal(continuumNodeActivitySignal: ContinuumNodeActivitySignal) { /* no-op: test workflow ignores progress signals */ }
+    override fun notifyCancelling(reason: String?) { /* no-op: test workflow ignores cancellation */ }
+    override fun notifyTerminating(reason: String?) { /* no-op: test workflow ignores termination */ }
   }
 
   /** Keeps the last output the activity returned, so the test can read it after the workflow ends. */

@@ -83,7 +83,7 @@ When the user requests a durable behavior change, record it here or in the relev
 - Every API change keeps `docs/api/ENDPOINT_INVENTORY.md` and `docs/api/CONVENTIONS.md` in sync with the code, in the same change: the inventory always matches what the endpoints do today, and CONVENTIONS.md always matches how the specs are built today (steps 1 and 2 of "Rule for AI agents" below). Never leave either describing a removed endpoint, class, schema or rule
 - Every change updates the release notes in the same change: add it to `release_notes/RELEASE_NOTES_v<platformVersion>.md`, where `<platformVersion>` is the current value in `gradle.properties` (the version being prepared). Never edit the file of a version that has already been released (a `release/<version>` tag exists); if the current version is already released, bump `platformVersion` or ask first. Put it under the matching module section in "Details", add a line to "Highlights" or "Upgrade notes" when it is client-visible or breaking, and correct any existing line the change makes untrue. Report the task as not done while the release notes are stale
 - Every change to a module updates the README.md that documents it, in the same change: the module's own README.md if it has one, otherwise the repository root README.md. Keep what a reader runs or relies on true: module lists and tables, setup and run commands, ports, configuration and environment variables, endpoints, node lists, versions and badges, and project-structure trees. Remove what the change deleted, add what it introduced, and correct anything it made untrue. If no README section is affected, say so in the report instead of skipping the check. Report the task as not done while a README is stale
-- Code style is enforced: the code base follows the ktlint `intellij_idea` style enforced by Spotless; `spotlessCheck` is part of `check`/`build`; run `./gradlew spotlessApply` to reformat; no wildcard imports (except `org.gradle.kotlin.dsl.*`); long lines are allowed (`max-line-length` disabled)
+- Code style and static analysis are enforced: Spotless/ktlint for formatting, Detekt for code quality; both are part of `check`/`build`; run `./gradlew spotlessApply` to reformat and `./gradlew detekt` to analyze; no wildcard imports (except `org.gradle.kotlin.dsl.*`); long lines are allowed (`max-line-length` disabled)
 
 ## API Documentation Contract
 
@@ -138,6 +138,13 @@ If any step cannot be done (for example the lint cannot run), say so in the repo
 ```
 
 Run `spotlessApply` before reporting any Kotlin or Gradle-script change as done. The ktlint rules live in `ktlintRules` in the root `build.gradle.kts`; versions are `spotless` and `ktlint` in `gradle/libs.versions.toml`; keep the root `.editorconfig` in line with the rules for IDEs.
+
+**Run static analysis:**
+```bash
+./gradlew detekt   # run static analysis; part of check/build and CI
+```
+
+The Detekt rules are in `config/detekt/detekt.yml`; the version is `detekt` in `gradle/libs.versions.toml`. Run `./gradlew detekt` before reporting any Kotlin change as done. Fix violations in the code, or adjust the config in `detekt.yml` if a rule is a false positive — never suppress with `@Suppress` without an explanatory comment.
 
 **Run tests (all):**
 ```bash

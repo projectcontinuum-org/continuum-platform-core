@@ -31,6 +31,7 @@ import kotlin.test.assertSame
  * decides access and is checked first; the output is then located through the reference stored in the row, because
  * every attempt of a node writes into its own execution folder.
  */
+@Suppress("LargeClass")
 class NodeOutputServiceTest {
 
   private val workflowId = "wf-7cac18ee"
@@ -113,6 +114,7 @@ class NodeOutputServiceTest {
   }
 
   /** Reads one output as [ownedBy] with fixed paging, so each test states only what differs. */
+  @Suppress("LongParameterList")
   private fun readOutput(
     ownedBy: String,
     workflowId: String,

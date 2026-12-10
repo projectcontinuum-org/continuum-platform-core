@@ -64,35 +64,42 @@ class DataRowToMapConverter {
     cellName: String,
     cellValue: Any,
   ): DataCell {
-    val mimeType = when {
-      cellValue is Document && isSvgDocument(cellValue) -> MIME_SVG
-      cellValue is String -> "application/vnd.continuum.x-string"
-      cellValue is Int -> "application/vnd.continuum.x-int"
-      cellValue is Long -> "application/vnd.continuum.x-long"
-      cellValue is Float -> "application/vnd.continuum.x-float"
-      cellValue is Double -> "application/vnd.continuum.x-double"
-      cellValue is Boolean -> "application/vnd.continuum.x-boolean"
-      cellValue is List<*> -> "application/json"
-      cellValue is Map<*, *> -> "application/json"
-      else -> throw IllegalArgumentException("Unsupported type: ${cellValue::class.java.name}")
-    }
-    val value = when {
-      cellValue is Document && isSvgDocument(cellValue) -> serializeSvgDocument(cellValue)
-      cellValue is String -> cellValue
-      cellValue is Int -> cellValue.toString()
-      cellValue is Long -> "$cellValue"
-      cellValue is Float -> "$cellValue"
-      cellValue is Double -> cellValue.toString()
-      cellValue is Boolean -> cellValue.toString()
-      cellValue is List<*> -> objectMapper.writeValueAsString(cellValue)
-      cellValue is Map<*, *> -> objectMapper.writeValueAsString(cellValue)
-      else -> throw IllegalArgumentException("Unsupported type: ${cellValue::class.java.name}")
-    }
+    // Determine the MIME type and the serialised value for the cell in two separate steps.
+    val mimeType = resolveMimeType(cellValue = cellValue)
+    val value = resolveStringValue(cellValue = cellValue)
     return DataCell.newBuilder()
       .setName(cellName)
       .setValue(ByteBuffer.wrap(value.toString().toByteArray()))
       .setContentType(mimeType)
       .build()
+  }
+
+  /** Maps a cell value's Kotlin type to the Continuum MIME type string. */
+  private fun resolveMimeType(cellValue: Any): String = when {
+    cellValue is Document && isSvgDocument(cellValue) -> MIME_SVG
+    cellValue is String -> "application/vnd.continuum.x-string"
+    cellValue is Int -> "application/vnd.continuum.x-int"
+    cellValue is Long -> "application/vnd.continuum.x-long"
+    cellValue is Float -> "application/vnd.continuum.x-float"
+    cellValue is Double -> "application/vnd.continuum.x-double"
+    cellValue is Boolean -> "application/vnd.continuum.x-boolean"
+    cellValue is List<*> -> "application/json"
+    cellValue is Map<*, *> -> "application/json"
+    else -> throw IllegalArgumentException("Unsupported type: ${cellValue::class.java.name}")
+  }
+
+  /** Serialises a cell value to the string representation stored in the Parquet cell. */
+  private fun resolveStringValue(cellValue: Any): String = when {
+    cellValue is Document && isSvgDocument(cellValue) -> serializeSvgDocument(cellValue)
+    cellValue is String -> cellValue
+    cellValue is Int -> cellValue.toString()
+    cellValue is Long -> "$cellValue"
+    cellValue is Float -> "$cellValue"
+    cellValue is Double -> cellValue.toString()
+    cellValue is Boolean -> cellValue.toString()
+    cellValue is List<*> -> objectMapper.writeValueAsString(cellValue)
+    cellValue is Map<*, *> -> objectMapper.writeValueAsString(cellValue)
+    else -> throw IllegalArgumentException("Unsupported type: ${cellValue::class.java.name}")
   }
 
   /**

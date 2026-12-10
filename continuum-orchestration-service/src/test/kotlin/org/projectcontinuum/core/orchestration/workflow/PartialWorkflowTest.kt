@@ -28,6 +28,7 @@ import kotlin.test.assertTrue
  * else untouched and rejects a request that cannot be honoured, all inside one Temporal test environment with fake
  * node activities that record what they were dispatched with.
  */
+@Suppress("LargeClass")
 class PartialWorkflowTest {
 
   private fun data(value: String): PortData = PortData(status = PortDataStatus.SUCCESS, contentType = "text/plain", tableSpec = emptyList(), data = value)

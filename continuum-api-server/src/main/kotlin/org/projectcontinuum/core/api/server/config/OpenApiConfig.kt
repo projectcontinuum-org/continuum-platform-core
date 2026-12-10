@@ -36,6 +36,8 @@ import org.springframework.http.HttpStatus
  * `docs/api/CONVENTIONS.md`. Everything here is off when `springdoc.api-docs.enabled=false`
  * (`CONTINUUM_API_DOCS_ENABLED`), which the Helm chart sets in production.
  */
+// LargeClass/SpreadOperator/TooManyFunctions: OpenAPI group and schema bean configuration; each bean is distinct and spread is needed for Java vararg APIs.
+@Suppress("LargeClass", "SpreadOperator", "TooManyFunctions")
 @Configuration
 @ConditionalOnBooleanProperty(name = ["springdoc.api-docs.enabled"], matchIfMissing = true)
 class OpenApiConfig(
@@ -68,73 +70,76 @@ class OpenApiConfig(
   fun continuumApiServerOpenApi(buildProperties: ObjectProvider<BuildProperties>): OpenAPI {
     val platformVersion = buildProperties.ifAvailable?.version ?: "dev"
     return OpenAPI()
-      .info(
-        Info()
-          .title("Continuum API Server")
-          .version(platformVersion)
-          .description(
-            """
-            REST API of the Continuum workflow platform. It starts, schedules, stops and inspects runs of workflows
-            authored in the Continuum workbench (`.cwf` files), serves the node registry (the palette of nodes that
-            feature workers registered) and pages through node output tables stored as Parquet in S3/MinIO.
-
-            Runs execute as Temporal workflows (`continuum-orchestration-service`) whose nodes run on feature workers.
-            Live run status is not polled here: it streams over MQTT on `continuum/workflow/execution/{workflowId}/update`
-            and is mirrored into the run endpoints of this API.
-
-            **Identity.** Continuum has no built-in authentication. The caller is the `x-continuum-user-id` header,
-            set by the trusted reverse proxy in front of the platform; every user-scoped endpoint only sees the
-            caller's own runs and schedules. Without the header the caller is `anonymous` (local development).
-
-            **Errors** are RFC 9457 problem details (`application/problem+json`).
-
-            The same server also exposes the node registry to AI agents as an MCP server at `/mcp` (not described here).
-            """.trimIndent(),
-          )
-          .license(License().name("Apache 2.0").url("https://www.apache.org/licenses/LICENSE-2.0"))
-          .contact(Contact().name("Project Continuum").url("https://github.com/projectcontinuum-org/continuum-platform-core")),
-      )
+      .info(openApiInfo(version = platformVersion))
       .externalDocs(ExternalDocumentation().description("Continuum documentation").url("https://docs.projectcontinuum.org"))
-      .tags(
-        listOf(
-          Tag().name(ApiTags.WORKFLOWS).description("Start, validate, stop and query workflow runs through Temporal."),
-          Tag().name(ApiTags.WORKFLOW_RUNS).description(
-            "Run history from the database: one row per run, kept up to date by the message bridge from the run's events.",
-          ),
-          Tag().name(ApiTags.WORKFLOW_SCHEDULES).description("Cron schedules (Temporal schedules) that start a workflow repeatedly."),
-          Tag().name(ApiTags.NODE_OUTPUTS).description("Paged reads of node output tables (Parquet in S3/MinIO)."),
-          Tag().name(ApiTags.NODE_EXPLORER).description(
-            "The node registry: nodes that feature workers registered, their documentation and task queues. Not user-scoped.",
-          ),
-          // The Administration tag is only added to the internal group: the public spec must not hint that it exists.
-        ),
-      )
-      .components(
-        Components()
-          .addSecuritySchemes(
-            USER_ID_SECURITY_SCHEME,
-            SecurityScheme()
-              .type(SecurityScheme.Type.APIKEY)
-              .`in`(SecurityScheme.In.HEADER)
-              .name("x-continuum-user-id")
-              .description(
-                "Caller identity (owner of runs and schedules). Continuum has no built-in authentication: this header " +
-                  "is set by the trusted reverse proxy in front of the service from the authenticated user, and the " +
-                  "proxy must strip any value sent by the client. Without it the caller is `anonymous` " +
-                  "(local development only).",
-              ),
-          )
-          .addSchemas(PROBLEM_DETAIL_SCHEMA, problemDetailSchema())
-          .addSchemas(WORKFLOW_ISSUE_SCHEMA, workflowIssueSchema())
-          .addSchemas(WORKFLOW_VALIDATION_PROBLEM_SCHEMA, workflowValidationProblemSchema()),
-      )
+      .tags(openApiTags())
+      .components(openApiComponents())
   }
+
+  /** The `info` section of the OpenAPI document. */
+  private fun openApiInfo(version: String): Info = Info()
+    .title("Continuum API Server")
+    .version(version)
+    .description(
+      """
+      REST API of the Continuum workflow platform. It starts, schedules, stops and inspects runs of workflows
+      authored in the Continuum workbench (`.cwf` files), serves the node registry (the palette of nodes that
+      feature workers registered) and pages through node output tables stored as Parquet in S3/MinIO.
+
+      Runs execute as Temporal workflows (`continuum-orchestration-service`) whose nodes run on feature workers.
+      Live run status is not polled here: it streams over MQTT on `continuum/workflow/execution/{workflowId}/update`
+      and is mirrored into the run endpoints of this API.
+
+      **Identity.** Continuum has no built-in authentication. The caller is the `x-continuum-user-id` header,
+      set by the trusted reverse proxy in front of the platform; every user-scoped endpoint only sees the
+      caller's own runs and schedules. Without the header the caller is `anonymous` (local development).
+
+      **Errors** are RFC 9457 problem details (`application/problem+json`).
+
+      The same server also exposes the node registry to AI agents as an MCP server at `/mcp` (not described here).
+      """.trimIndent(),
+    )
+    .license(License().name("Apache 2.0").url("https://www.apache.org/licenses/LICENSE-2.0"))
+    .contact(Contact().name("Project Continuum").url("https://github.com/projectcontinuum-org/continuum-platform-core"))
+
+  /** The top-level tags shown in Swagger UI. The admin tag is intentionally omitted from the public spec. */
+  private fun openApiTags(): List<Tag> = listOf(
+    Tag().name(ApiTags.WORKFLOWS).description("Start, validate, stop and query workflow runs through Temporal."),
+    Tag().name(ApiTags.WORKFLOW_RUNS).description(
+      "Run history from the database: one row per run, kept up to date by the message bridge from the run's events.",
+    ),
+    Tag().name(ApiTags.WORKFLOW_SCHEDULES).description("Cron schedules (Temporal schedules) that start a workflow repeatedly."),
+    Tag().name(ApiTags.NODE_OUTPUTS).description("Paged reads of node output tables (Parquet in S3/MinIO)."),
+    Tag().name(ApiTags.NODE_EXPLORER).description(
+      "The node registry: nodes that feature workers registered, their documentation and task queues. Not user-scoped.",
+    ),
+  )
+
+  /** The shared component schemas and security schemes referenced by every operation. */
+  private fun openApiComponents(): Components = Components()
+    .addSecuritySchemes(
+      USER_ID_SECURITY_SCHEME,
+      SecurityScheme()
+        .type(SecurityScheme.Type.APIKEY)
+        .`in`(SecurityScheme.In.HEADER)
+        .name("x-continuum-user-id")
+        .description(
+          "Caller identity (owner of runs and schedules). Continuum has no built-in authentication: this header " +
+            "is set by the trusted reverse proxy in front of the service from the authenticated user, and the " +
+            "proxy must strip any value sent by the client. Without it the caller is `anonymous` " +
+            "(local development only).",
+        ),
+    )
+    .addSchemas(PROBLEM_DETAIL_SCHEMA, problemDetailSchema())
+    .addSchemas(WORKFLOW_ISSUE_SCHEMA, workflowIssueSchema())
+    .addSchemas(WORKFLOW_VALIDATION_PROBLEM_SCHEMA, workflowValidationProblemSchema())
 
   @Bean
   fun publicApiGroup(): GroupedOpenApi = GroupedOpenApi.builder()
     .group(PUBLIC_GROUP)
     .displayName("Continuum API Server")
     .pathsToMatch("/api/**")
+    // The spread is needed because pathsToExclude takes varargs.
     .pathsToExclude(*INTERNAL_PATHS)
     .build()
 
@@ -143,6 +148,7 @@ class OpenApiConfig(
   fun internalApiGroup(): GroupedOpenApi = GroupedOpenApi.builder()
     .group(INTERNAL_GROUP)
     .displayName("Continuum API Server (internal)")
+    // The spread is needed because pathsToMatch takes varargs.
     .pathsToMatch(*INTERNAL_PATHS)
     .addOpenApiCustomizer { openApi ->
       // The groups header is only read by the administration endpoints, so only the internal spec describes it.

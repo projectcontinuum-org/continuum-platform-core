@@ -57,7 +57,7 @@ class TimerWorkflowStopSchedulerTest {
 
     scheduler.schedule(delayMillis = 0L) {
       failingStopRan.countDown()
-      throw IllegalStateException("The workflow could not be stopped")
+      error("The workflow could not be stopped")
     }
     assertTrue(
       actual = failingStopRan.await(MAX_WAIT_SECONDS, TimeUnit.SECONDS),

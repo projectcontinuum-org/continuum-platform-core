@@ -51,6 +51,9 @@ class BuiltinNodeRegistrationSender(
   private val streamBridge: StreamBridge,
 ) : RegistrationSender {
 
+  // A broad catch is intentional here: this sender must never throw, so every exception type is caught and returned
+  // as a Failed result for the caller (retry or heartbeat) to decide what to do with it.
+  @Suppress("TooGenericExceptionCaught")
   override fun send(
     definition: BuiltinNodeDefinition,
     workerId: String,
@@ -73,7 +76,7 @@ class BuiltinNodeRegistrationSender(
     val accepted = streamBridge.send(Channels.CONTINUUM_FEATURE_REGISTRATION_OUTPUT, message)
     if (accepted) RegistrationSendResult.Sent else RegistrationSendResult.NotAccepted
   } catch (exception: Exception) {
-    // Never throw: the caller (retry or heartbeat) decides what a failure means.
+    // Never throw: the caller (retry or heartbeat) decides what a failure means, so every exception type is caught here.
     RegistrationSendResult.Failed(exception = exception)
   }
 }

@@ -19,5 +19,5 @@ class BrokenNodeModel : ContinuumNodeModel {
   override val documentationMarkdown: String? = null
   override val categories: List<String> = emptyList()
   override val metadata: ContinuumWorkflowModel.NodeData
-    get() = throw IllegalStateException("metadata is not available")
+    get() = error("metadata is not available")
 }

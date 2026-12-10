@@ -11,7 +11,6 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.mockito.kotlin.any
-import org.mockito.kotlin.anyOrNull
 import org.mockito.kotlin.argumentCaptor
 import org.mockito.kotlin.doThrow
 import org.mockito.kotlin.eq
@@ -20,6 +19,7 @@ import org.mockito.kotlin.never
 import org.mockito.kotlin.times
 import org.mockito.kotlin.verify
 import org.mockito.kotlin.whenever
+import org.projectcontinuum.core.bridge.model.NodeRegistration
 import org.projectcontinuum.core.bridge.registration.RegistrationExpiryPolicy
 import org.projectcontinuum.core.bridge.registration.RegistrationExpiryProperties
 import org.projectcontinuum.core.bridge.service.NodeTreeSyncService
@@ -58,27 +58,17 @@ class FeatureRegistrationHandlerTest {
   /** Hands the handler one message with the given time to live and record timestamp. */
   private fun accept(ttlSeconds: Int?, recordTimestamp: Instant?) {
     val request = RegistrationMessages.request(ttlSeconds = ttlSeconds)
-    handler.featureRegistrationHandler().accept(RegistrationMessages.message(request = request, recordTimestamp = recordTimestamp))
+    handler.handleRegistration().accept(RegistrationMessages.message(request = request, recordTimestamp = recordTimestamp))
   }
 
-  /** Verifies that `sync` was called [expectedCalls] times and returns the expiry argument of each call. */
+  /** Verifies that `sync` was called [expectedCalls] times and returns the expiry of each call. */
   private fun capturedExpiries(expectedCalls: Int): List<Instant?> {
-    val expiries = argumentCaptor<Instant>()
+    val registrations = argumentCaptor<NodeRegistration>()
     verify(mock = syncService, mode = times(numInvocations = expectedCalls)).sync(
-      nodeId = any(),
-      name = any(),
-      taskQueue = any(),
-      workerId = any(),
-      featureId = any(),
-      nodeManifest = any(),
-      documentationMarkdown = any(),
+      registration = registrations.capture(),
       categories = any(),
-      extensions = any(),
-      registeredAt = any(),
-      lastSeenAt = any(),
-      expiresAt = expiries.capture(),
     )
-    return expiries.allValues
+    return registrations.allValues.map { it.expiresAt }
   }
 
   @Test
@@ -97,20 +87,21 @@ class FeatureRegistrationHandlerTest {
     // last-seen time is the handler's processing time.
     accept(ttlSeconds = 180, recordTimestamp = now)
 
+    val registrations = argumentCaptor<NodeRegistration>()
     verify(mock = syncService).sync(
-      nodeId = eq(value = "org.example.node.SampleNodeModel"),
-      name = eq(value = "Sample"),
-      taskQueue = eq(value = "QUEUE"),
-      workerId = eq(value = "worker-1"),
-      featureId = eq(value = "org.example"),
-      nodeManifest = any(),
-      documentationMarkdown = eq(value = "# Sample"),
+      registration = registrations.capture(),
       categories = eq(value = listOf("Analytics")),
-      extensions = any(),
-      registeredAt = eq(value = Instant.parse("2026-06-01T11:59:00Z")),
-      lastSeenAt = eq(value = now),
-      expiresAt = anyOrNull(),
     )
+    val passed = registrations.firstValue
+    // JUnit assertEquals is a Java-declared API, so positional arguments are used here.
+    assertEquals("org.example.node.SampleNodeModel", passed.nodeId)
+    assertEquals("Sample", passed.name)
+    assertEquals("QUEUE", passed.taskQueue)
+    assertEquals("worker-1", passed.workerId)
+    assertEquals("org.example", passed.featureId)
+    assertEquals("# Sample", passed.documentationMarkdown)
+    assertEquals(Instant.parse("2026-06-01T11:59:00Z"), passed.registeredAt)
+    assertEquals(now, passed.lastSeenAt)
   }
 
   @Test
@@ -129,18 +120,8 @@ class FeatureRegistrationHandlerTest {
     accept(ttlSeconds = 180, recordTimestamp = now.minusSeconds(600))
 
     verify(mock = syncService, mode = never()).sync(
-      nodeId = any(),
-      name = any(),
-      taskQueue = any(),
-      workerId = any(),
-      featureId = any(),
-      nodeManifest = any(),
-      documentationMarkdown = any(),
+      registration = any(),
       categories = any(),
-      extensions = any(),
-      registeredAt = any(),
-      lastSeenAt = any(),
-      expiresAt = anyOrNull(),
     )
   }
 
@@ -192,18 +173,8 @@ class FeatureRegistrationHandlerTest {
     // then the exception does not escape the consumer and exactly one error is logged.
     whenever(
       methodCall = syncService.sync(
-        nodeId = any(),
-        name = any(),
-        taskQueue = any(),
-        workerId = any(),
-        featureId = any(),
-        nodeManifest = any(),
-        documentationMarkdown = any(),
+        registration = any(),
         categories = any(),
-        extensions = any(),
-        registeredAt = any(),
-        lastSeenAt = any(),
-        expiresAt = anyOrNull(),
       ),
     ).doThrow(t = IllegalStateException("database down"))
 

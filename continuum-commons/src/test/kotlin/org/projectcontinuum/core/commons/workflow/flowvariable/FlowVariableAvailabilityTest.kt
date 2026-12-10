@@ -18,6 +18,7 @@ import kotlin.test.assertTrue
  * could read as input, before it has run) and the Node Outputs Flow Variables tab (what a node has, after running:
  * its own values plus what it inherited, told apart).
  */
+@Suppress("LargeClass")
 class FlowVariableAvailabilityTest {
 
   private val dataPort = PortData(status = PortDataStatus.SUCCESS, contentType = "text/plain", tableSpec = emptyList(), data = "x")

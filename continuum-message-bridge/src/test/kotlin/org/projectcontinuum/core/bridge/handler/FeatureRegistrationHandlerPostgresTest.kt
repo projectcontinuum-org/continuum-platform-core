@@ -39,7 +39,7 @@ class FeatureRegistrationHandlerPostgresTest {
       properties = RegistrationExpiryProperties(minTtlSeconds = 30, maxTtlSeconds = 3600),
     ),
     clock = Clock.fixed(processingTime, ZoneOffset.UTC),
-  ).featureRegistrationHandler()
+  ).handleRegistration()
 
   /** Delivers one registration of the sample node (placed under categories `a` and `b`) to the handler. */
   private fun deliver(processingTime: Instant, ttlSeconds: Int?, recordTimestamp: Instant?) {

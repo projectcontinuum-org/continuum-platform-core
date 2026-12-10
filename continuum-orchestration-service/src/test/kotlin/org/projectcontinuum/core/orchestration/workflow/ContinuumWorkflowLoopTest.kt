@@ -23,6 +23,7 @@ import kotlin.test.assertTrue
  * failures, non-boolean results and nested loops behave as the Loop documentation says. The condition outcomes are
  * scripted, so these tests do not depend on the CEL engine.
  */
+@Suppress("LargeClass")
 class ContinuumWorkflowLoopTest {
 
   private val members = listOf("fetch", "parse", "append")

@@ -26,11 +26,20 @@ class WorkflowExecutionSnapshotToDbSyncHandler(
     private val logger = LoggerFactory.getLogger(WorkflowExecutionSnapshotToDbSyncHandler::class.java)
   }
 
+  /**
+   * Builds the consumer bean Spring Cloud Stream binds to the workflow snapshot topic. The bean name (the [Bean]
+   * annotation value) is what Spring Cloud Stream's function definition references; the method name is kept different
+   * from the class name to avoid confusion.
+   */
   @Bean("continuum-core-event-WorkflowExecutionSnapshotToDbSync-input")
-  fun workflowExecutionSnapshotToDbSyncHandler(): Consumer<Message<WorkflowUpdateEvent>> = Consumer { message ->
+  // A consumer boundary catch-all: any failure in one message must not stop the consumer. Catching the broad
+  // Exception base is intentional here — this is the last line of defence before the Kafka consumer loop.
+  @Suppress("TooGenericExceptionCaught")
+  fun handleSnapshotToDb(): Consumer<Message<WorkflowUpdateEvent>> = Consumer { message ->
     try {
       handle(message)
     } catch (e: Exception) {
+      // A consumer boundary catch-all: any failure in one message must not stop the consumer.
       logger.error("Error occurred in WorkflowExecutionSnapshot consumer.", e)
     }
   }

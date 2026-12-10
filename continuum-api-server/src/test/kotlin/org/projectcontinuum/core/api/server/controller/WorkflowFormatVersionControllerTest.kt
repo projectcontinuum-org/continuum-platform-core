@@ -38,10 +38,11 @@ import org.projectcontinuum.core.commons.model.ContinuumWorkflowModel
 import org.projectcontinuum.core.commons.model.PortData
 import org.projectcontinuum.core.commons.model.WorkflowVersionNotIntegerException
 import org.projectcontinuum.core.commons.workflow.IContinuumWorkflow
-import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest
 import org.springframework.context.annotation.Import
 import org.springframework.http.MediaType
+import org.springframework.test.context.TestConstructor
+import org.springframework.test.context.TestConstructor.AutowireMode
 import org.springframework.test.context.bean.override.mockito.MockitoBean
 import org.springframework.test.web.servlet.MockMvc
 import org.springframework.test.web.servlet.ResultActions
@@ -65,25 +66,18 @@ import java.time.Instant
  */
 @WebMvcTest(controllers = [WorkflowController::class, WorkflowScheduleController::class])
 @Import(WorkflowService::class, WorkflowScheduleService::class, TimerWorkflowStopScheduler::class, ApiExceptionHandler::class)
-class WorkflowFormatVersionControllerTest {
-
-  @Autowired
-  private lateinit var mockMvc: MockMvc
-
-  @MockitoBean
-  private lateinit var workflowClient: WorkflowClient
-
-  @MockitoBean
-  private lateinit var workflowRunRepository: WorkflowRunRepository
-
-  @MockitoBean
-  private lateinit var scheduleClient: ScheduleClient
-
-  @MockitoBean
-  private lateinit var workflowScheduleRepository: WorkflowScheduleRepository
-
-  @MockitoBean
-  private lateinit var nodeExplorerService: NodeExplorerService
+@TestConstructor(autowireMode = AutowireMode.ALL)
+@Suppress("LargeClass")
+class WorkflowFormatVersionControllerTest(
+  private val mockMvc: MockMvc,
+  @MockitoBean private val workflowClient: WorkflowClient,
+  @MockitoBean private val workflowRunRepository: WorkflowRunRepository,
+  @MockitoBean private val scheduleClient: ScheduleClient,
+  @MockitoBean private val workflowScheduleRepository: WorkflowScheduleRepository,
+  // Required in the Spring context (WorkflowService depends on it) but not referenced directly in tests.
+  @Suppress("UnusedPrivateProperty")
+  @MockitoBean private val nodeExplorerService: NodeExplorerService,
+) {
 
   /**
    * An empty workflow body (no nodes, so the registry is never asked), with [versionMember] as its version member,

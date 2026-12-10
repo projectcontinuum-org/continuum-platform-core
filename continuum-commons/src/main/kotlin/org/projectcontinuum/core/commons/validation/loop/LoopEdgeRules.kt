@@ -52,14 +52,25 @@ internal object LoopEdgeRules {
     edges: List<GraphEdge>,
   ): Map<String, List<String>> {
     val successors = vertices.associateWith { mutableListOf<String>() }
-    for (edge in edges) {
-      val from = scopes.directChildIn(scope = scope, key = edge.from ?: continue) ?: continue
-      val to = scopes.directChildIn(scope = scope, key = edge.to ?: continue) ?: continue
-      if (from == to) continue
-      val fromSuccessors = successors[from] ?: continue
-      if (to !in fromSuccessors) fromSuccessors += to
+    // Map each edge to its collapsed (from, to) pair inside this scope, dropping edges that
+    // have a null endpoint, an endpoint outside the scope, or are self-edges.
+    val collapsedEdges = edges.mapNotNull { edge -> collapsedEdgePair(scope = scope, scopes = scopes, edge = edge) }
+    // Add each collapsed target to its source's successor list, deduplicated.
+    for ((from, to) in collapsedEdges) {
+      val fromSuccessors = successors[from]
+      if (fromSuccessors != null && to !in fromSuccessors) fromSuccessors += to
     }
     return successors
+  }
+
+  /** The (from, to) pair of an edge as direct children of [scope], or null when it should be skipped. */
+  private fun collapsedEdgePair(scope: String?, scopes: LoopScopes, edge: GraphEdge): Pair<String, String>? {
+    // Both endpoints must be present; null ones are skipped (the edge is malformed elsewhere).
+    val from = scopes.directChildIn(scope = scope, key = edge.from ?: return null) ?: return null
+    val to = scopes.directChildIn(scope = scope, key = edge.to ?: return null) ?: return null
+    // Drop self-edges: a node is never its own successor.
+    if (from == to) return null
+    return from to to
   }
 }
 

@@ -84,6 +84,10 @@ class ContinuumWorkflowRun {
    * @return Map of node IDs to their output port data (the seeded outputs included)
    * @throws ApplicationFailure if any node failed during execution (non-retriable)
    */
+  // The catch-all for Exception is intentional: a workflow-level error that is neither a cancellation nor an
+  // ActivityFailure must be caught and reported as a FAILED status rather than crashing the workflow task, so the
+  // run record and search attribute reflect the failure before the method returns.
+  @Suppress("TooGenericExceptionCaught")
   fun execute(
     continuumWorkflow: ContinuumWorkflowModel,
     seededOutputs: Map<String, Map<String, PortData>> = emptyMap(),
@@ -126,23 +130,32 @@ class ContinuumWorkflowRun {
       handleCancellation(e = e)
       throw e
     } catch (e: ActivityFailure) {
+      // Activity failures that wrap a cancellation are treated as cancellation; all other activity failures are
+      // unexpected workflow-level failures. Node-level activity failures are already caught and converted to node
+      // error outputs by the DAG executor, so this branch handles only workflow-level activities.
       if (e.cause is CanceledFailure) {
-        // The activity was cancelled as part of workflow cancellation/termination
-        // propagating down to it, not an actual node failure.
         handleCancellation(e = e)
-        throw e
+      } else {
+        handleUnexpectedFailure(e = e)
       }
-      // Handle activity-level failures at the workflow level (e.g., initialization failures)
-      // Note: Node-level activity failures are now caught and converted to node errors,
-      // so this catch block should rarely be reached except for workflow-level activities
-      handleUnexpectedFailure(e = e)
       throw e
     } catch (e: Exception) {
-      // Handle unexpected workflow-level errors
+      // Handle unexpected workflow-level errors; do not rethrow so a non-cancellation failure is reported as
+      // a FAILED status, and the ApplicationFailure below carries the node errors if any.
       handleUnexpectedFailure(e = e)
     }
 
     // If any nodes failed, throw an ApplicationFailure with details
+    throwIfNodesFailed()
+    return nodeToOutputsMap
+  }
+
+  /**
+   * Throws a non-retryable `WorkflowExecutionFailed` when any node or loop failed during the run. Called at the end of
+   * [execute] so the run record and search attribute already say FAILED; the failure is the signal the api-server
+   * and Temporal use to mark the run as failed.
+   */
+  private fun throwIfNodesFailed() {
     if (nodeErrorsMap.isNotEmpty()) {
       throw ApplicationFailure
         .newNonRetryableFailure(
@@ -154,7 +167,6 @@ class ContinuumWorkflowRun {
           ),
         )
     }
-    return nodeToOutputsMap
   }
 
   /**

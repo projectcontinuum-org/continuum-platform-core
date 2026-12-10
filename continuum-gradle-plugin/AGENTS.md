@@ -13,7 +13,9 @@ Core platform team. Published to Maven Central as `org.projectcontinuum.core:con
 - `org.projectcontinuum.feature.java` (`ContinuumFeatureJavaPlugin`) — same as feature but for Java (no Kotlin compiler setup).
 - `org.projectcontinuum.worker.java` (`ContinuumWorkerJavaPlugin`) — worker variant for Java.
 - `ContinuumExtension` — DSL block `continuum { }` exposing: `continuumVersion`, `continuumGroup`, `springBootVersion`, `springCloudVersion`, `temporalVersion`, `awsSdkVersion`, `jacksonVersion`, `publishToMavenCentral`.
+- `ContinuumPublishingConfig` — Maven publishing and JReleaser configuration (POM metadata, local staging, Sonatype Snapshots, signing/deploy); extracted from `ContinuumFeatureBase`.
 - `ValidateContinuumNodeAnnotationTask` — wired before `classes` task. Scans compiled `.class` files for `ProcessNodeModel`/`TriggerNodeModel` subclasses missing `@ContinuumNode`. Fails the build if any are found.
+- `NodeValidationMessageBuilder` — builds the Gradle failure message listing classes missing `@ContinuumNode`; extracted from `ValidateContinuumNodeAnnotationTask`.
 - Publishing target: Maven Central via JReleaser (staging to `build/staging-deploy`, then JReleaser deploy). SNAPSHOT versions also publish to Sonatype Snapshots.
 - Container images: Jib to `docker.io/{repoName}:{version}`. `repoName` from `GITHUB_REPOSITORY` env or `gradle.properties`.
 

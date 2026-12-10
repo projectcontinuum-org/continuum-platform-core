@@ -74,7 +74,12 @@ object DefaultFlowVariables {
   /**
    * Builds one node run's default variables, named under [prefix]. [inputRowCounts] and [outputRowCounts] are left
    * out when null; [errorMessage] only when [failed].
+   *
+   * The parameter list is intentionally wide: every parameter is a distinct piece of run metadata that the worker
+   * already holds and passes positionally by name. Grouping them would force a new data class on every caller
+   * (the worker starter and tests) for no readability gain.
    */
+  @Suppress("LongParameterList")
   fun build(
     prefix: String,
     failed: Boolean,

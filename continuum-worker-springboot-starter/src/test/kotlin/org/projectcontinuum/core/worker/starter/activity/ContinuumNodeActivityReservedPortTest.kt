@@ -53,7 +53,7 @@ class ContinuumNodeActivityReservedPortTest {
       outputs = metadataOutputs,
     )
 
-    override fun execute(properties: Map<String, Any>?, nodeOutputWriter: NodeOutputWriter) {}
+    override fun execute(properties: Map<String, Any>?, nodeOutputWriter: NodeOutputWriter) { /* no-op: this trigger node only needs to exist for the port-id test */ }
   }
 
   private fun initActivity(

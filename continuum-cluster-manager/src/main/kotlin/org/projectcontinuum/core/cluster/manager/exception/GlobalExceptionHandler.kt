@@ -55,6 +55,12 @@ class GlobalExceptionHandler : ResponseEntityExceptionHandler() {
     return respond(problem(status = HttpStatus.BAD_GATEWAY, detail = "Failed to fetch data from external service"))
   }
 
+  @ExceptionHandler(DockerHubFetchException::class)
+  fun handleDockerHubFetchError(ex: DockerHubFetchException): ResponseEntity<ProblemDetail> {
+    log.error("Docker Hub fetch failed", ex)
+    return respond(problem(status = HttpStatus.BAD_GATEWAY, detail = "Failed to fetch data from external service"))
+  }
+
   @ExceptionHandler(Exception::class)
   fun handleGenericError(ex: Exception): ResponseEntity<ProblemDetail> {
     log.error("Unexpected error", ex)

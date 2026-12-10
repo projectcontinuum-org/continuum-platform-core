@@ -47,8 +47,8 @@ class NodeOutputCachePruner(
       if (deleted > 0) {
         logger.info("Pruned {} node output cache file(s) older than {}", deleted, maxAge)
       }
-    } catch (e: Exception) {
-      // A failed round must not stop the next one
+    } catch (@Suppress("TooGenericExceptionCaught") e: Exception) {
+      // A failed round must not stop the next one; any exception (I/O, security, etc.) is handled the same way.
       logger.warn("Pruning the node output cache failed", e)
     }
   }
@@ -66,16 +66,18 @@ class NodeOutputCachePruner(
       entries
         .filter { entry -> entry.isRegularFile(LinkOption.NOFOLLOW_LINKS) }
         .filter { file -> Files.getLastModifiedTime(file, LinkOption.NOFOLLOW_LINKS) < cutoff }
-        .forEach { file ->
-          try {
-            if (Files.deleteIfExists(file)) deleted++
-          } catch (e: IOException) {
-            logger.debug("Could not prune '{}'", file, e)
-          }
-        }
+        .forEach { file -> deleted += deleteIfOlder(file = file) }
     }
     deleteEmptyFolders(folder = cacheRoot, isRoot = true)
     return deleted
+  }
+
+  /** Deletes [file] if it still exists; returns 1 when it was deleted, 0 otherwise. */
+  private fun deleteIfOlder(file: Path): Int = try {
+    if (Files.deleteIfExists(file)) 1 else 0
+  } catch (e: IOException) {
+    logger.debug("Could not prune '{}'", file, e)
+    0
   }
 
   /** Deletes the empty folders below [folder], deepest first; the cache root itself is kept. */

@@ -31,6 +31,8 @@ import org.springframework.web.bind.annotation.RestController
 import java.util.UUID
 import io.swagger.v3.oas.annotations.parameters.RequestBody as OpenApiRequestBody
 
+// LargeClass: OpenAPI annotation boilerplate; springdoc does not support extracting annotations from handler methods.
+@Suppress("LargeClass")
 @RestController
 @RequestMapping("/api/v1/workflow/schedule", produces = ["application/json"])
 @Tag(name = ApiTags.WORKFLOW_SCHEDULES)

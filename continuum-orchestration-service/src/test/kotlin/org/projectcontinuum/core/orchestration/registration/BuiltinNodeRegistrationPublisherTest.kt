@@ -25,6 +25,7 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 /** The orchestration service registers the built-in Loop in the node registry at start-up, and a failed send never stops it. */
+@Suppress("LargeClass")
 class BuiltinNodeRegistrationPublisherTest {
 
   /** Reads the manifest the way the message bridge does (Jackson 3 into the commons model). */

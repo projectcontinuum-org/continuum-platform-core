@@ -9,6 +9,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 
 /** Backtracking rules of [PartialRunPlanner], as a pure function: no Temporal involved. */
+@Suppress("LargeClass")
 class PartialRunPlannerTest {
 
   private val planner = PartialRunPlanner()

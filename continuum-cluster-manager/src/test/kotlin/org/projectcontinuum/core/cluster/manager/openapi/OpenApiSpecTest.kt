@@ -6,11 +6,11 @@ import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNotEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
-import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.beans.factory.annotation.Qualifier
 import org.springframework.boot.test.context.SpringBootTest
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc
 import org.springframework.test.context.ActiveProfiles
+import org.springframework.test.context.TestConstructor
 import org.springframework.test.context.bean.override.mockito.MockitoBean
 import org.springframework.test.web.servlet.MockMvc
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get
@@ -42,9 +42,18 @@ import java.io.File
     "continuum.core.api-docs.server-url=/",
   ],
 )
+@TestConstructor(autowireMode = TestConstructor.AutowireMode.ALL)
 @AutoConfigureMockMvc
 @ActiveProfiles("test")
-class OpenApiSpecTest {
+class OpenApiSpecTest(
+  // Mocked so the real Kubernetes client is not instantiated during the spec test.
+  @Suppress("UnusedPrivateProperty")
+  @MockitoBean
+  private val kubernetesClient: KubernetesClient,
+  private val mockMvc: MockMvc,
+  @Qualifier("requestMappingHandlerMapping")
+  private val handlerMapping: RequestMappingHandlerMapping,
+) {
 
   companion object {
     /** `src/test/resources/application.yml` shadows the main one, so the real springdoc/server settings are imported. */
@@ -53,16 +62,6 @@ class OpenApiSpecTest {
     private val INTERNAL_PATHS = setOf("/api/v1/workbench/authorize")
     private val HTTP_METHODS = setOf("get", "put", "post", "delete", "patch", "head", "options", "trace")
   }
-
-  @MockitoBean
-  lateinit var kubernetesClient: KubernetesClient
-
-  @Autowired
-  private lateinit var mockMvc: MockMvc
-
-  @Autowired
-  @Qualifier("requestMappingHandlerMapping")
-  private lateinit var handlerMapping: RequestMappingHandlerMapping
 
   private val objectMapper = ObjectMapper()
 

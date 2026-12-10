@@ -10,9 +10,9 @@ import org.projectcontinuum.core.credentials.exception.CredentialTypeNotFoundExc
 import org.projectcontinuum.core.credentials.model.CredentialCreateRequest
 import org.projectcontinuum.core.credentials.model.CredentialResponse
 import org.projectcontinuum.core.credentials.service.CredentialService
-import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest
 import org.springframework.http.MediaType
+import org.springframework.test.context.TestConstructor
 import org.springframework.test.context.bean.override.mockito.MockitoBean
 import org.springframework.test.web.servlet.MockMvc
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete
@@ -21,20 +21,15 @@ import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
 import tools.jackson.databind.ObjectMapper
-import tools.jackson.module.kotlin.jacksonObjectMapper
 import java.time.Instant
 
 @WebMvcTest(CredentialController::class)
-class CredentialControllerTest {
-
-  @Autowired
-  private lateinit var mockMvc: MockMvc
-
-  @Autowired
-  private lateinit var objectMapper: ObjectMapper
-
-  @MockitoBean
-  private lateinit var credentialService: CredentialService
+@TestConstructor(autowireMode = TestConstructor.AutowireMode.ALL)
+class CredentialControllerTest(
+  private val mockMvc: MockMvc,
+  private val objectMapper: ObjectMapper,
+  @MockitoBean private val credentialService: CredentialService,
+) {
 
   private val userId = "user-1"
   private val now = Instant.parse("2024-01-01T00:00:00Z")

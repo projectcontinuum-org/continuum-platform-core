@@ -153,10 +153,12 @@ class ApiExceptionHandler : ResponseEntityExceptionHandler() {
 
   /** Unknown workflow, or one the caller does not own: the same 404, so ids of other tenants cannot be probed. */
   @ExceptionHandler(WorkflowNotFoundException::class)
+  @Suppress("UNUSED_PARAMETER")
   fun handleWorkflowNotFound(e: WorkflowNotFoundException): ProblemDetail = ProblemDetail.forStatusAndDetail(HttpStatus.NOT_FOUND, "Workflow not found")
 
   /** Unknown schedule, or one the caller does not own: the same 404. The owner is not echoed back. */
   @ExceptionHandler(WorkflowScheduleNotFoundException::class)
+  @Suppress("UNUSED_PARAMETER")
   fun handleScheduleNotFound(e: WorkflowScheduleNotFoundException): ProblemDetail = ProblemDetail.forStatusAndDetail(HttpStatus.NOT_FOUND, "Schedule not found")
 
   /**

@@ -97,12 +97,11 @@ Read-only and idempotent: nothing is stored, started or changed.""",
   )
   fun getFlowVariables(
     @Parameter(hidden = true)
+    // The caller is accepted but unused today (no stored data is read or written); kept on the signature so every
+    // workflow endpoint has it, matching the convention the validate endpoint already follows.
+    @Suppress("UNUSED_PARAMETER")
     @RequestHeader("x-continuum-user-id", required = false, defaultValue = "anonymous") ownedBy: String,
     @RequestBody
     request: FlowVariablesRequest,
-  ): FlowVariablesResponse {
-    // The caller is accepted but unused today (no stored data is read or written); kept on the signature so every
-    // workflow endpoint has it, matching the convention the validate endpoint already follows.
-    return flowVariablesService.availableVariables(request = request)
-  }
+  ): FlowVariablesResponse = flowVariablesService.availableVariables(request = request)
 }

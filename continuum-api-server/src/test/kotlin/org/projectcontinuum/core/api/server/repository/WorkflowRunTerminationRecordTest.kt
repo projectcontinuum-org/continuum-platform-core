@@ -6,9 +6,10 @@ import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.ValueSource
 import org.projectcontinuum.core.api.server.openapi.FullContextWithoutExternalSystems
 import org.projectcontinuum.core.api.server.repository.jpa.WorkflowRunRepository
-import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.context.SpringBootTest
 import org.springframework.jdbc.core.JdbcTemplate
+import org.springframework.test.context.TestConstructor
+import org.springframework.test.context.TestConstructor.AutowireMode
 import java.sql.Timestamp
 import java.time.Instant
 import kotlin.test.assertEquals
@@ -32,13 +33,11 @@ import kotlin.test.assertEquals
     FullContextWithoutExternalSystems.TEMPORAL_TARGET,
   ],
 )
-class WorkflowRunTerminationRecordTest : FullContextWithoutExternalSystems() {
-
-  @Autowired
-  private lateinit var workflowRunRepository: WorkflowRunRepository
-
-  @Autowired
-  private lateinit var jdbcTemplate: JdbcTemplate
+@TestConstructor(autowireMode = AutowireMode.ALL)
+class WorkflowRunTerminationRecordTest(
+  private val workflowRunRepository: WorkflowRunRepository,
+  private val jdbcTemplate: JdbcTemplate,
+) : FullContextWithoutExternalSystems() {
 
   private val lastEventAt: Instant = Instant.parse("2026-11-26T06:41:05Z")
   private val snapshot = """{"workflowSnapshot":{"version":1,"name":"loops.cwf"},"nodeToOutputMap":{"L1":{}}}"""

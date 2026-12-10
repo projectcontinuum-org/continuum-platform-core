@@ -11,9 +11,9 @@ import org.mockito.kotlin.whenever
 import org.projectcontinuum.core.credentials.model.CredentialTypeResponse
 import org.projectcontinuum.core.credentials.service.CredentialService
 import org.projectcontinuum.core.credentials.service.CredentialTypeService
-import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest
 import org.springframework.http.MediaType
+import org.springframework.test.context.TestConstructor
 import org.springframework.test.context.bean.override.mockito.MockitoBean
 import org.springframework.test.web.servlet.MockMvc
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post
@@ -28,17 +28,14 @@ import java.time.Instant
  * credentials server's problem shape (`detail`, the legacy `error`, plus `pointer`). Runs without Docker; the real
  * database effect is pinned by [NulCharacterRequestBodyPostgresTest].
  */
+@Suppress("LargeClass")
 @WebMvcTest(controllers = [CredentialController::class, CredentialTypeController::class])
-class NulCharacterRequestBodyAdviceTest {
-
-  @Autowired
-  private lateinit var mockMvc: MockMvc
-
-  @MockitoBean
-  private lateinit var credentialService: CredentialService
-
-  @MockitoBean
-  private lateinit var credentialTypeService: CredentialTypeService
+@TestConstructor(autowireMode = TestConstructor.AutowireMode.ALL)
+class NulCharacterRequestBodyAdviceTest(
+  private val mockMvc: MockMvc,
+  @MockitoBean private val credentialService: CredentialService,
+  @MockitoBean private val credentialTypeService: CredentialTypeService,
+) {
 
   /** The message the client gets for a NUL at [pointer]. */
   private fun expectedDetail(pointer: String): String = "The request body contains a NUL character (\\u0000) at '$pointer'. " +

@@ -26,6 +26,10 @@ import tools.jackson.module.kotlin.jacksonObjectMapper
 import java.time.Instant
 import java.util.UUID
 
+// The test covers the full create/read/update/delete surface of CredentialService as one coherent narrative
+// of the schema-validation, encryption and tenancy rules. Each test is small; the class size comes from keeping
+// the whole behaviour together rather than splitting it across files.
+@Suppress("LargeClass")
 class CredentialServiceTest {
 
   private lateinit var credentialRepository: CredentialRepository

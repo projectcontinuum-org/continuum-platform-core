@@ -42,10 +42,12 @@ class RetryingRegistrationTest {
   }
 
   private fun registration(sender: RegistrationSender, scheduler: RetryScheduler, logger: Logger) = RetryingRegistration(
-    definition = BuiltinNodes.loop,
-    workerId = "orchestration-fixed",
-    registeredAt = Instant.EPOCH,
-    ttlSeconds = 180,
+    identity = RegistrationIdentity(
+      definition = BuiltinNodes.loop,
+      workerId = "orchestration-fixed",
+      registeredAt = Instant.EPOCH,
+      ttlSeconds = 180,
+    ),
     sender = sender,
     scheduler = scheduler,
     logger = logger,

@@ -9,9 +9,10 @@ import org.projectcontinuum.core.api.server.controller.WorkflowRunController
 import org.projectcontinuum.core.api.server.controller.WorkflowScheduleController
 import org.projectcontinuum.core.api.server.service.WorkflowRunService
 import org.projectcontinuum.core.api.server.service.WorkflowScheduleService
-import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest
 import org.springframework.http.MediaType
+import org.springframework.test.context.TestConstructor
+import org.springframework.test.context.TestConstructor.AutowireMode
 import org.springframework.test.context.bean.override.mockito.MockitoBean
 import org.springframework.test.web.servlet.MockMvc
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get
@@ -23,16 +24,12 @@ import java.util.UUID
 
 /** Every error of the API server is an `application/problem+json` body, including those that used to be empty. */
 @WebMvcTest(WorkflowRunController::class, WorkflowScheduleController::class)
-class ProblemDetailContractTest {
-
-  @Autowired
-  private lateinit var mockMvc: MockMvc
-
-  @MockitoBean
-  private lateinit var workflowRunService: WorkflowRunService
-
-  @MockitoBean
-  private lateinit var workflowScheduleService: WorkflowScheduleService
+@TestConstructor(autowireMode = AutowireMode.ALL)
+class ProblemDetailContractTest(
+  private val mockMvc: MockMvc,
+  @MockitoBean private val workflowRunService: WorkflowRunService,
+  @MockitoBean private val workflowScheduleService: WorkflowScheduleService,
+) {
 
   @Test
   fun `unknown run is a 404 problem`() {

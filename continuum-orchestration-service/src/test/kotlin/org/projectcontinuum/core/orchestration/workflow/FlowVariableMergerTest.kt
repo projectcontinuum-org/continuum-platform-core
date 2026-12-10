@@ -10,6 +10,7 @@ import org.projectcontinuum.core.commons.workflow.flowvariable.FlowVariableMerge
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
+@Suppress("LargeClass")
 class FlowVariableMergerTest {
 
   private val textPort = ContinuumWorkflowModel.NodePort(name = "table", contentType = "text/plain")

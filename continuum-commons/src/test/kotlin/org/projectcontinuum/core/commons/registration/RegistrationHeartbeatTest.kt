@@ -131,6 +131,8 @@ class RegistrationHeartbeatTest {
       scheduler = scheduler,
       beat = {
         calls++
+        // This is a simulated failure, not a precondition check, so check()/error() do not apply.
+        @Suppress("UseCheckOrError")
         throw IllegalStateException("always")
       },
       onBeatFailure = { throw IllegalStateException("handler") },

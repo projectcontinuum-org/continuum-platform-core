@@ -6,8 +6,10 @@ import org.springframework.data.web.config.EnableSpringDataWebSupport
 
 @EnableSpringDataWebSupport(pageSerializationMode = EnableSpringDataWebSupport.PageSerializationMode.VIA_DTO)
 @SpringBootApplication
-class Main
+class App
 
 fun main(args: Array<String>) {
-  runApplication<Main>(*args)
+  // The spread operator is the standard Spring Boot Kotlin entry point; runApplication takes varargs.
+  @Suppress("SpreadOperator")
+  runApplication<App>(*args)
 }

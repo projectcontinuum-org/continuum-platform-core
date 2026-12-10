@@ -20,7 +20,7 @@ Core platform team. Container image: `projectcontinuum/continuum-credentials-ser
 - Every credential read (list, by type, by name) writes `lastAccessedAt`; reads are not side-effect free.
 - OpenAPI: follow `docs/api/CONVENTIONS.md` and `docs/api/ENDPOINT_INVENTORY.md`, and keep both in sync with every API change, in the same change (root `AGENTS.md`, "Rule for AI agents", steps 1 and 2). springdoc comes from `libs.springdoc.openapi.starter.webmvc.ui`, with `com.fasterxml.jackson.module:jackson-module-kotlin` at runtime so non-null Kotlin fields are `required`.
   - Settings in `application.yml`: `CONTINUUM_API_DOCS_ENABLED` (default `true`, Helm `false`), `CONTINUUM_API_DOCS_SERVER_URL`, `server.forward-headers-strategy: framework`.
-  - `config.OpenApiConfig` owns the metadata, the single `public` group (no internal endpoints), the `continuumUserId` security scheme, the `ProblemDetail` schema and the shared 400/406/500 responses.
+  - `config.OpenApiConfig` owns the metadata, the single `public` group (no internal endpoints), the `continuumUserId` security scheme, the `ProblemDetail` schema and the shared 400/406/500 responses. The schema and the per-operation error-response builder live in its collaborator `config.ProblemDetailResponses`.
   - Tags: "Credentials" (user-scoped), "Credential types" (not user-scoped). Request examples live in `controller.CredentialApiExamples`. `UiFallbackController` is `@Hidden`.
 
 ## Work Guidance

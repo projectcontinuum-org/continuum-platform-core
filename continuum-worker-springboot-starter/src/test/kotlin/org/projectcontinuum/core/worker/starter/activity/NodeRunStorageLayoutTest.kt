@@ -21,6 +21,7 @@ import java.nio.file.Path
  * (`<workflowId>/<nodeId>/<executionFolder>/...`); a workflow id or combined folder name that could leave the cache
  * folder is refused, and a node id must follow the platform's node id rule.
  */
+@Suppress("LargeClass") // many parameterized tests covering the storage layout's safety checks
 class NodeRunStorageLayoutTest {
 
   @TempDir

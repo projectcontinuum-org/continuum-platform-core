@@ -23,6 +23,7 @@ import kotlin.test.assertTrue
  * listed, with the categories that hold one; looking a node up by its exact id ignores expiry.
  */
 @Testcontainers(disabledWithoutDocker = true)
+@Suppress("LargeClass")
 class NodeTreeEntryRepositoryVisibilityPostgresTest {
 
   private val future: Instant = Instant.now().plus(1, ChronoUnit.HOURS)

@@ -19,7 +19,7 @@ class NodeOutputWriter(
 
   fun getTableSpec(
     portId: String,
-  ): List<Map<String, String>> = outputPortWriter[portId]?.getTableSpec() ?: throw RuntimeException("No table spec for port $portId")
+  ): List<Map<String, String>> = outputPortWriter[portId]?.getTableSpec() ?: error("No table spec for port $portId")
 
   /** The output port ids a writer was created for in this attempt, in creation order. Only these are outputs. */
   fun getPortIds(): Set<String> = outputPortWriter.keys.toSet()

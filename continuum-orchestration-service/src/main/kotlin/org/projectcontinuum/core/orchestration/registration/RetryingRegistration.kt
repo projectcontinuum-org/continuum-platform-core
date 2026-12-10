@@ -11,6 +11,17 @@ fun interface RetryScheduler {
 }
 
 /**
+ * The static configuration of a [RetryingRegistration]: the definition, worker identity and time-to-live used for every
+ * announcement. Grouping these related values keeps the constructor parameter list short and readable.
+ */
+data class RegistrationIdentity(
+  val definition: BuiltinNodeDefinition,
+  val workerId: String,
+  val registeredAt: Instant,
+  val ttlSeconds: Int,
+)
+
+/**
  * Registers one built-in node at start-up, retrying with the [policy]'s backoff until a send succeeds or the attempts
  * are used up. Each failed attempt is logged at WARN with the attempt count; the last one at ERROR, naming the node and
  * the number of attempts. Nothing is sent after a success. Every attempt reuses the same worker id and registration
@@ -19,10 +30,7 @@ fun interface RetryScheduler {
  * gets through.
  */
 class RetryingRegistration(
-  private val definition: BuiltinNodeDefinition,
-  private val workerId: String,
-  private val registeredAt: Instant,
-  private val ttlSeconds: Int,
+  private val identity: RegistrationIdentity,
   private val sender: RegistrationSender,
   private val scheduler: RetryScheduler,
   private val policy: RegistrationRetryPolicy = RegistrationRetryPolicy(),
@@ -43,14 +51,14 @@ class RetryingRegistration(
   private fun attempt(attemptNumber: Int) {
     // Try to send the registration.
     val result = sender.send(
-      definition = definition,
-      workerId = workerId,
-      registeredAt = registeredAt,
-      ttlSeconds = ttlSeconds,
+      definition = identity.definition,
+      workerId = identity.workerId,
+      registeredAt = identity.registeredAt,
+      ttlSeconds = identity.ttlSeconds,
     )
     // Success: nothing more to do, no further attempt is scheduled.
     if (result == RegistrationSendResult.Sent) {
-      logger.info("Published built-in node registration '{}' (worker '{}', attempt {})", definition.nodeId, workerId, attemptNumber)
+      logger.info("Published built-in node registration '{}' (worker '{}', attempt {})", identity.definition.nodeId, identity.workerId, attemptNumber)
       return
     }
     // Failure: keep the reason (and the exception, if any) for the log line.
@@ -61,7 +69,7 @@ class RetryingRegistration(
       logger.error(
         "Built-in node registration '{}' failed after {} attempts ({}); the node is missing from the palette until a " +
           "later periodic registration gets through",
-        definition.nodeId,
+        identity.definition.nodeId,
         attemptNumber,
         reason,
         failure,
@@ -72,7 +80,7 @@ class RetryingRegistration(
     val nextDelay = policy.delayBeforeAttempt(attemptNumber = attemptNumber + 1)
     logger.warn(
       "Built-in node registration '{}' attempt {} of {} failed ({}); retrying in {} s",
-      definition.nodeId,
+      identity.definition.nodeId,
       attemptNumber,
       policy.maxAttempts,
       reason,

@@ -5,14 +5,10 @@ import io.spring.gradle.dependencymanagement.dsl.DependencyManagementExtension
 import org.gradle.api.Plugin
 import org.gradle.api.Project
 import org.gradle.api.plugins.JavaPluginExtension
-import org.gradle.api.publish.PublishingExtension
-import org.gradle.api.publish.maven.MavenPublication
 import org.gradle.api.tasks.testing.Test
 import org.gradle.jvm.toolchain.JavaLanguageVersion
 import org.gradle.kotlin.dsl.*
-import org.jreleaser.gradle.plugin.JReleaserExtension
 import org.jreleaser.gradle.plugin.JReleaserPlugin
-import org.jreleaser.model.Active
 
 /**
  * Shared base logic for both Kotlin and Java feature plugins.
@@ -153,93 +149,10 @@ object ContinuumFeatureBase {
   }
 
   /**
-   * Configure Maven publishing and JReleaser.
+   * Configure Maven publishing and JReleaser (delegates to [ContinuumPublishingConfig]).
    */
   fun configurePublishingAndRelease(project: Project, ext: ContinuumExtension) {
-    configurePublishing(project)
-    if (ext.publishToMavenCentral.get()) {
-      configureJReleaser(project)
-    }
-  }
-
-  private fun configurePublishing(project: Project) {
-    val repoName = System.getenv("GITHUB_REPOSITORY")
-      ?: project.findProperty("repoName")?.toString()
-      ?: ""
-
-    project.extensions.configure<PublishingExtension> {
-      publications {
-        create<MavenPublication>("mavenJava") {
-          from(project.components.getByName("java"))
-          groupId = project.group.toString()
-          version = project.version.toString()
-          pom {
-            name.set(project.name)
-            description.set(project.description)
-            url.set("https://github.com/$repoName")
-            licenses {
-              license {
-                name.set("The Apache License, Version 2.0")
-                url.set("https://www.apache.org/licenses/LICENSE-2.0.txt")
-              }
-            }
-            developers {
-              developer {
-                id.set("continuum-developer")
-                name.set("Continuum Developer")
-                email.set("projectdevcontinuum@gmail.com")
-              }
-            }
-            scm {
-              connection.set("scm:git:git://github.com/$repoName.git")
-              developerConnection.set("scm:git:ssh://github.com/$repoName.git")
-              url.set("https://github.com/$repoName")
-            }
-          }
-        }
-      }
-      repositories {
-        maven {
-          name = "localStaging"
-          url = project.uri(project.layout.buildDirectory.dir("staging-deploy"))
-        }
-        if (project.version.toString().endsWith("-SNAPSHOT")) {
-          maven {
-            name = "SonatypeSnapshots"
-            url = project.uri("https://central.sonatype.com/repository/maven-snapshots/")
-            credentials {
-              username = System.getenv("MAVEN_REPO_USERNAME") ?: ""
-              password = System.getenv("MAVEN_REPO_PASSWORD") ?: ""
-            }
-          }
-        }
-      }
-    }
-  }
-
-  private fun configureJReleaser(project: Project) {
-    project.extensions.configure<JReleaserExtension> {
-      signing {
-        active.set(Active.ALWAYS)
-        pgp {
-          armored.set(true)
-        }
-      }
-      deploy {
-        maven {
-          mavenCentral {
-            create("sonatype") {
-              active.set(Active.ALWAYS)
-              url.set("https://central.sonatype.com/api/v1/publisher")
-              stagingRepository("build/staging-deploy")
-              skipPublicationCheck.set(false)
-              retryDelay.set(0)
-              maxRetries.set(0)
-            }
-          }
-        }
-      }
-    }
+    ContinuumPublishingConfig.configure(project = project, ext = ext)
   }
 
   private fun registerNodeAnnotationValidation(project: Project) {

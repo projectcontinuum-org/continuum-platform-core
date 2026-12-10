@@ -1,5 +1,7 @@
 package org.projectcontinuum.core.commons.validation
 
+import java.util.Locale
+
 /**
  * The one rule for a node id (the node's key in a workflow, `nodes[].id`): 1 to 64 ASCII letters, digits or
  * underscores, `^[A-Za-z0-9_]{1,64}$`. A leading digit is allowed, so the workbench's numeric ids (`1`, `2`, ...)
@@ -55,7 +57,7 @@ object NodeIdRule {
     return buildString {
       shortened.forEach { character ->
         if (character.isISOControl()) {
-          append("\\u").append(String.format("%04X", character.code))
+          append("\\u").append(String.format(Locale.ROOT, "%04X", character.code))
         } else {
           append(character)
         }

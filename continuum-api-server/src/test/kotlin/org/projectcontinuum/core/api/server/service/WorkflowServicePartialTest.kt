@@ -32,6 +32,7 @@ import kotlin.test.assertSame
 import kotlin.test.assertTrue
 
 /** Tests `WorkflowService.startPartialWorkflow`: the stages run before anything is stored or started. */
+@Suppress("LargeClass")
 class WorkflowServicePartialTest {
 
   private lateinit var workflowClient: WorkflowClient

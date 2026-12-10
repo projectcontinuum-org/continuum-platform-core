@@ -58,6 +58,10 @@ interface NodeTreeEntryRepository : CrudRepository<NodeTreeEntryEntity, Long> {
    * listed (a legacy registration without a time to live clears an expiry that a newer worker set). Replicas of one
    * worker share the row (the conflict key is node id + parent), so the row's expiry is that of the latest message.
    */
+  // The parameters are SQL bind parameters, each mapping to a :named placeholder in the @Query above. Grouping them
+  // into a data class would require SpEL (#{} syntax) that the rest of the data layer does not use, so the
+  // parameter count is accepted here rather than hidden behind indirection.
+  @Suppress("LongParameterList")
   @Modifying
   @Query(
     """

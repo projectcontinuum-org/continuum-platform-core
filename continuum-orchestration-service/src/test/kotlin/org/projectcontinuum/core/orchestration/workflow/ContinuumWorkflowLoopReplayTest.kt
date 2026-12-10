@@ -27,6 +27,7 @@ import kotlin.test.assertTrue
  * validator or evaluator would now decide differently. The replay uses the harness's environment, whose data converter
  * knows the Kotlin model classes, as the orchestrator's does.
  */
+@Suppress("LargeClass")
 class ContinuumWorkflowLoopReplayTest {
 
   private val condition = "vars[\"page\"] < 3 && vars[\"hasMore\"]"

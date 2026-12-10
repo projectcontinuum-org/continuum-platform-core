@@ -14,9 +14,10 @@ import org.projectcontinuum.core.api.server.model.WorkflowScheduleResponse
 import org.projectcontinuum.core.api.server.service.WorkflowScheduleService
 import org.projectcontinuum.core.commons.model.ContinuumWorkflowModel
 import org.projectcontinuum.core.commons.model.WORKFLOW_SUPPORTED_VERSION_MAX
-import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest
 import org.springframework.http.MediaType
+import org.springframework.test.context.TestConstructor
+import org.springframework.test.context.TestConstructor.AutowireMode
 import org.springframework.test.context.bean.override.mockito.MockitoBean
 import org.springframework.test.web.servlet.MockMvc
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete
@@ -28,13 +29,12 @@ import java.time.Instant
 import java.util.UUID
 
 @WebMvcTest(WorkflowScheduleController::class)
-class WorkflowScheduleControllerTest {
-
-  @Autowired
-  private lateinit var mockMvc: MockMvc
-
-  @MockitoBean
-  private lateinit var workflowScheduleService: WorkflowScheduleService
+@TestConstructor(autowireMode = AutowireMode.ALL)
+@Suppress("LargeClass")
+class WorkflowScheduleControllerTest(
+  private val mockMvc: MockMvc,
+  @MockitoBean private val workflowScheduleService: WorkflowScheduleService,
+) {
 
   private fun response(scheduleId: UUID, ownedBy: String = "anonymous"): WorkflowScheduleResponse = WorkflowScheduleResponse(
     scheduleId = scheduleId,

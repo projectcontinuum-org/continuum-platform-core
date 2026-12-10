@@ -4,6 +4,7 @@ import com.fasterxml.jackson.annotation.JsonIgnoreProperties
 import com.fasterxml.jackson.annotation.JsonProperty
 import io.swagger.v3.oas.annotations.media.Schema
 import org.projectcontinuum.core.cluster.manager.config.WorkbenchProperties
+import org.projectcontinuum.core.cluster.manager.exception.DockerHubFetchException
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Service
 import org.springframework.web.client.RestClient
@@ -28,6 +29,7 @@ class DockerHubService(
   }
 
   fun getAvailableTags(): List<DockerHubTag> {
+    // Return the cached result when it is still within its time-to-live.
     cachedTags?.let { cached ->
       if (Duration.between(cached.fetchedAt, Instant.now()) < CACHE_TTL) {
         logger.debug("Returning cached Docker Hub tags ({} tags)", cached.tags.size)
@@ -40,7 +42,7 @@ class DockerHubService(
 
   @Synchronized
   private fun fetchAndCacheTags(): List<DockerHubTag> {
-    // Double-check after acquiring lock
+    // Double-check the cache after acquiring the lock, to avoid a redundant fetch.
     cachedTags?.let { cached ->
       if (Duration.between(cached.fetchedAt, Instant.now()) < CACHE_TTL) {
         return cached.tags
@@ -53,11 +55,12 @@ class DockerHubService(
     logger.info("Fetching Docker Hub tags from: {}", url)
 
     try {
+      // Fetch the tag list from the Docker Hub API.
       val response = restClient.get()
         .uri(url)
         .retrieve()
         .body(DockerHubTagsResponse::class.java)
-        ?: throw RuntimeException("Received null response from Docker Hub")
+        ?: throw DockerHubFetchException("Received null response from Docker Hub")
 
       val tags = response.results.map { result ->
         DockerHubTag(
@@ -67,14 +70,15 @@ class DockerHubService(
         )
       }
 
+      // Cache the freshly fetched tags.
       cachedTags = CachedResult(tags = tags, fetchedAt = Instant.now())
       logger.info("Cached {} Docker Hub tags for repository '{}'", tags.size, repository)
       return tags
     } catch (ex: RestClientException) {
+      // Log the failure; return the stale cache if available, otherwise propagate a specific exception.
       logger.error("Failed to fetch Docker Hub tags for repository '{}'", repository, ex)
-      // Return stale cache if available, otherwise propagate error
       cachedTags?.let { return it.tags }
-      throw RuntimeException("Failed to fetch Docker Hub tags: ${ex.message}", ex)
+      throw DockerHubFetchException(message = "Failed to fetch Docker Hub tags: ${ex.message}", cause = ex)
     }
   }
 

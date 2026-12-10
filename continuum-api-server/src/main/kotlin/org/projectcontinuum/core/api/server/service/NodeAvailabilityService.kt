@@ -66,13 +66,16 @@ class NodeAvailabilityService(
     if (nodeIds.size > MAX_NODE_IDS) {
       throw InvalidRequestException(message = "At most $MAX_NODE_IDS node ids may be requested at once, got ${nodeIds.size}")
     }
-    nodeIds.forEachIndexed { index, nodeId ->
-      if (nodeId.isBlank()) {
-        throw InvalidRequestException(message = "Node id at index $index must not be blank")
+    val badId = nodeIds.withIndex().firstOrNull { (index, nodeId) ->
+      nodeId.isBlank() || nodeId.length > MAX_NODE_ID_LENGTH
+    }
+    if (badId != null) {
+      val (index, nodeId) = badId
+      val reason = when {
+        nodeId.isBlank() -> "must not be blank"
+        else -> "is longer than $MAX_NODE_ID_LENGTH characters"
       }
-      if (nodeId.length > MAX_NODE_ID_LENGTH) {
-        throw InvalidRequestException(message = "Node id at index $index is longer than $MAX_NODE_ID_LENGTH characters")
-      }
+      throw InvalidRequestException(message = "Node id at index $index $reason")
     }
   }
 }

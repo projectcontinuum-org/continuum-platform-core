@@ -19,6 +19,7 @@ import kotlin.test.assertTrue
  * pool, a check turned away because every thread is held is retried instead of failing, and shutting the runner
  * down never waits for them.
  */
+@Suppress("LargeClass")
 class TimeBoxedConditionEvaluationRunnerTest {
 
   private val waitMillis = 100L

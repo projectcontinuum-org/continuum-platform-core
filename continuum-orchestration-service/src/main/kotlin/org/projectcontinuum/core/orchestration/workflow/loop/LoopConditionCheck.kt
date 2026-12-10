@@ -101,6 +101,9 @@ class LoopConditionCheck(
     return recorded.toOutcome()
   }
 
+  // The evaluator is not expected to throw, but a broad catch is intentional: any exception from the condition
+  // engine is turned into a failed check rather than a failed workflow task, so a replay records the failure outcome.
+  @Suppress("TooGenericExceptionCaught")
   private fun evaluateNeverThrowing(
     evaluator: LoopConditionEvaluator,
     compiled: CompiledLoopCondition,

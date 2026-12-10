@@ -1,11 +1,11 @@
 package org.projectcontinuum.core.cluster.manager.exception
 
 import org.junit.jupiter.api.Test
-import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.context.SpringBootTest
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc
 import org.springframework.http.MediaType
 import org.springframework.test.context.ActiveProfiles
+import org.springframework.test.context.TestConstructor
 import org.springframework.test.web.servlet.MockMvc
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch
@@ -20,12 +20,12 @@ import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
  * applies a scoped advice when a handler method was resolved. None of these requests reaches Kubernetes.
  */
 @SpringBootTest
+@TestConstructor(autowireMode = TestConstructor.AutowireMode.ALL)
 @AutoConfigureMockMvc
 @ActiveProfiles("test")
-class PreHandlerProblemDetailTest {
-
-  @Autowired
-  private lateinit var mockMvc: MockMvc
+class PreHandlerProblemDetailTest(
+  private val mockMvc: MockMvc,
+) {
 
   @Test
   fun `an unsupported method is a 405 problem with the legacy error text`() {

@@ -18,27 +18,39 @@ import java.util.concurrent.ThreadFactory
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.io.path.absolutePathString
 
+/**
+ * Published base for nodes that run a single KNIME node in batch mode. It starts KNIME with
+ * `ProcessBuilder(buildKnimeCommand(...))`: an argv list with no shell, so paths, node ids and port ids reach
+ * KNIME verbatim. Never reintroduce `bash -c` or string-joined commands.
+ *
+ * `run` reads the run's `info.workflowId` (never the run id), and `resolveWorkflowDir(workflowId, nodeId)`
+ * canonicalizes `{knimeWorkflowRootDir}/{workflowId}/{nodeId}` and throws a non-retriable [NodeRuntimeException]
+ * carrying that workflow id if it is the root itself or outside it.
+ *
+ * The rendering of KNIME workflow files is delegated to [KnimeTemplateRenderer]; the KNIME process execution
+ * is delegated to [KnimeProcessRunner]. This keeps the model class a thin run-and-execute shell. The remaining
+ * size comes from the five required abstract properties and the core run/execute/resolve methods that
+ * subclasses and tests depend on, so further splitting would scatter one coherent responsibility.
+ */
+@Suppress("LargeClass")
 abstract class KnimeNodeModel : ProcessNodeModel() {
   abstract val knimeExecutablePath: String
   abstract val knimeWorkspacesRoot: String
   abstract val knimeWorkflowRootDir: String
   abstract val knimeNodeFactoryClass: String
   abstract val knimeNodeName: String
+
+  /** FreeMarker template helper, shared with the renderer. */
   private val templateHelper = TemplateHelper()
 
+  /** Renders KNIME workflow files from FreeMarker templates. */
+  private val templateRenderer = KnimeTemplateRenderer(templateHelper = templateHelper)
+
   companion object {
-    private const val WORKFLOW_TEMPLATE_RESOURCE_ROOT = "knime-workflow-template"
-    private const val WORKFLOW_SET_TEMPLATE_FILE_NAME = "workflowset.meta.template"
-    private const val WORKFLOW_METADATA_XML_TEMPLATE_FILE_NAME = "workflow-metadata.xml.template"
-    private const val WORKFLOW_KNIME_TEMPLATE_FILE_NAME = "workflow.knime.template"
-    private const val WORKFLOW_INPUT_NODE_SETTINGS_TEMPLATE_FILE_NAME = "input-node-template/settings.xml.template"
-    private const val WORKFLOW_OUTPUT_NODE_SETTINGS_TEMPLATE_FILE_NAME = "output-node-template/settings.xml.template"
-    private const val WORKFLOW_PROCESSING_NODE_SETTINGS_TEMPLATE_FILE_NAME =
-      "processing-node-template/settings.xml.template"
     private val logger = LoggerFactory.getLogger(KnimeNodeModel::class.java)
     private val objectMapper = ObjectMapper()
 
-    // Create a new thread pool executor service
+    // A single-thread pool for running one KNIME process at a time per class loader.
     private val executor = Executors.newFixedThreadPool(
       1,
       ThreadFactory {
@@ -55,30 +67,31 @@ abstract class KnimeNodeModel : ProcessNodeModel() {
     nodeProgressCallback: NodeProgressCallback,
   ) {
     validatePropertiesOrFail(node)
+    // Catch every exception so it is logged with the node id before it propagates to Temporal
+    // as an activity failure. Any exception type can surface from template rendering, file I/O
+    // or the KNIME process.
+    @Suppress("TooGenericExceptionCaught")
     try {
-      // The working folder is keyed by the run's workflow id, the same id its node outputs are stored under
+      // The working folder is keyed by the run's workflow id, the same id its node outputs are stored under.
       val workflowId = Activity.getExecutionContext().info.workflowId
-      // Create temporary directory for the workflow
       val workflowDir = resolveWorkflowDir(workflowId = workflowId, nodeId = node.id)
 
       logger.info("Generating workflow at ${workflowDir.absolutePath}")
 
-      // Render the workflow
+      // Render the workflow files from templates.
       renderKnimeWorkflow(
-        workflowDir.toPath(),
-        node.data.properties!!,
+        workflowDir = workflowDir.toPath(),
+        nodeProperties = node.data.properties!!,
       )
 
-      // Execute the workflow
+      // Execute the KNIME batch process and wait for it to finish.
       executeKnimeWorkflow(
-        workflowDir.toPath(),
-        inputs,
-        nodeOutputWriter,
+        workflowPath = workflowDir.toPath(),
+        inputs = inputs,
+        nodeOutputWriter = nodeOutputWriter,
       ).get()
 
-      // clean up the workflow directory
-//            workflowDir.deleteRecursively()
-
+      // Let the subclass run its own execute() logic (node-specific post-processing).
       execute(
         node.data.properties,
         inputs,
@@ -91,62 +104,38 @@ abstract class KnimeNodeModel : ProcessNodeModel() {
     }
   }
 
-  // Starts knime as a process and attach to it stdio
+  /**
+   * Starts KNIME as a batch process and converts its output back to Continuum table format.
+   * Returns a [Future] so the caller can await completion.
+   */
   fun executeKnimeWorkflow(
     workflowPath: Path,
     inputs: Map<String, NodeInputReader>,
     nodeOutputWriter: NodeOutputWriter,
   ): Future<Int> {
+    // Build the per-port input option strings for the KNIME batch command.
     val inputOptions = prepareWorkflowInputOptions(
-      workflowPath,
-      inputs,
+      workflowPath = workflowPath,
+      inputs = inputs,
     )
     val outputOptions = outputPorts.keys.mapIndexed { index, portId ->
       val nodeId = inputPorts.size + index + 1
       "-option=$nodeId,outputPathOrUrl,${workflowPath.resolve("$portId.json").toFile().absolutePath},String"
     }
 
-    val workspaceDir = File(knimeWorkspacesRoot, "knime-workspace-${Thread.currentThread().threadId()}")
-    // read all the stdio of the process in a single thread
+    // Delegate the process execution to the runner collaborator.
+    val runner = KnimeProcessRunner(
+      knimeExecutablePath = knimeExecutablePath,
+      knimeWorkspacesRoot = knimeWorkspacesRoot,
+      outputPorts = outputPorts,
+    )
     return executor.submit<Int> {
-      val command = buildKnimeCommand(workflowPath, workspaceDir, inputOptions, outputOptions)
-
-      // argv list, no shell: paths, node ids and port ids reach KNIME verbatim and are never shell-parsed.
-      val processBuilder = ProcessBuilder(command)
-
-      processBuilder.redirectErrorStream(true)
-      val process = processBuilder.start()
-      logger.info("Starting KNIME process with command: {}", command)
-      process.inputStream.bufferedReader().use { reader ->
-        reader.lines().forEach { line ->
-          logger.debug("KNIME: $line")
-        }
-      }
-      process.waitFor()
-      logger.info("KNIME process finished with exit code ${process.exitValue()}")
-      if (process.exitValue() != 0) {
-        throw RuntimeException("KNIME process failed with exit code ${process.exitValue()}")
-      }
-
-      workspaceDir.deleteRecursively()
-
-      // convert the KNIME container output table to Continuum table
-      outputPorts.keys.forEachIndexed { index, portId ->
-        val outputFile = workflowPath.resolve("$portId.json").toFile()
-        if (outputFile.exists()) {
-          nodeOutputWriter.createOutputPortWriter(portId).use { writer ->
-            KnimeHelper.Companion.knimeContainerOutputTableToPortOutput(
-              outputFile,
-              writer,
-            )
-          }
-        } else {
-          logger.warn("Output file $portId.json not found")
-        }
-      }
-
-      logger.info("KNIME process finished successfully")
-      process.exitValue()
+      runner.run(
+        workflowPath = workflowPath,
+        inputOptions = inputOptions,
+        outputOptions = outputOptions,
+        nodeOutputWriter = nodeOutputWriter,
+      )
     }
   }
 
@@ -190,10 +179,10 @@ abstract class KnimeNodeModel : ProcessNodeModel() {
    * @return the canonical working folder (not created here)
    */
   fun resolveWorkflowDir(workflowId: String, nodeId: String): File {
-    // Canonicalize both, so `..` segments and symlinks are resolved before the containment check
+    // Canonicalize both, so `..` segments and symlinks are resolved before the containment check.
     val root = File(knimeWorkflowRootDir).canonicalFile
     val workflowDir = File(File(root, workflowId), nodeId).canonicalFile
-    // The folder must be strictly inside the root
+    // The folder must be strictly inside the root.
     if (workflowDir == root || !workflowDir.toPath().startsWith(root.toPath())) {
       throw NodeRuntimeException(
         isRetriable = false,
@@ -213,265 +202,42 @@ abstract class KnimeNodeModel : ProcessNodeModel() {
   fun prepareWorkflowInputs(
     workflowPath: Path,
     inputs: Map<String, NodeInputReader>,
-  ): String = prepareWorkflowInputOptions(workflowPath, inputs).joinToString(" ")
+  ): String = prepareWorkflowInputOptions(workflowPath = workflowPath, inputs = inputs).joinToString(" ")
 
   /** Writes each input port's table to `{portId}.json` and returns one KNIME `-option=...` argument per port. */
   fun prepareWorkflowInputOptions(
     workflowPath: Path,
     inputs: Map<String, NodeInputReader>,
-  ): List<String> {
-    // Prepare the inputs for the workflow
-
-    return inputPorts.keys.mapIndexed { index, portId ->
-      val inputFile = workflowPath.resolve("$portId.json")
-      val knimeInputsTable = KnimeHelper.Companion.continuumTableToKnimeContainerInputTable(
-        inputs[portId]!!,
-      )
-      val knimeInputsTableJson = objectMapper.writeValueAsString(knimeInputsTable)
-      inputFile.toFile().createNewFile()
-      inputFile.toFile().writeText(knimeInputsTableJson)
-
-      "-option=$index,inputPathOrUrl,${inputFile.toFile().absolutePath},String"
-    }
+  ): List<String> = inputPorts.keys.mapIndexed { index, portId ->
+    val inputFile = workflowPath.resolve("$portId.json")
+    val knimeInputsTable = KnimeHelper.continuumTableToKnimeContainerInputTable(
+      reader = inputs[portId]!!,
+    )
+    val knimeInputsTableJson = objectMapper.writeValueAsString(knimeInputsTable)
+    inputFile.toFile().createNewFile()
+    inputFile.toFile().writeText(knimeInputsTableJson)
+    "-option=$index,inputPathOrUrl,${inputFile.toFile().absolutePath},String"
   }
 
+  /**
+   * Renders all the KNIME workflow files (workflowset, metadata, workflow.knime, per-node settings) from
+   * FreeMarker templates, delegating to [templateRenderer].
+   */
   fun renderKnimeWorkflow(
     workflowDir: Path,
     nodeProperties: Map<String, Any>,
   ) {
-    // create all parent directories if not exists
-    if (!workflowDir.toFile().exists()) {
-      logger.info("Creating workflow directory at ${workflowDir.absolutePathString()}")
-      workflowDir.toFile().mkdirs()
-    }
-
-    // Render workflowset.meta file
-    renderWorkflowSet(
-      workflowDir,
-    )
-
-    // Render workflow.metadata.xml file
-    renderWorkflowMetadataXml(
-      workflowDir,
-    )
-
-    // Render workflow.knime file
-    renderWorkflowKnime(
-      workflowDir,
-      mapOf(
-        "inputPorts" to inputPorts,
-        "outputPorts" to outputPorts,
-      ),
-    )
-
-    // Render input node settings file
-    inputPorts.keys.forEach {
-      val inputNodeDir = workflowDir.resolve(it)
-      if (!inputNodeDir.toFile().exists()) {
-        logger.info("Creating input node directory at ${inputNodeDir.absolutePathString()}")
-        inputNodeDir.toFile().mkdirs()
-      }
-      renderInput(
-        inputNodeDir,
-      )
-    }
-
-    // Render processing node settings file
-    val processingNodeDir = workflowDir.resolve("processing-node")
-    if (!processingNodeDir.toFile().exists()) {
-      logger.info("Creating processing node directory at ${processingNodeDir.absolutePathString()}")
-      processingNodeDir.toFile().mkdirs()
-    }
-    renderProcessingNode(
-      processingNodeDir,
-      mapOf(
+    templateRenderer.renderAll(
+      workflowDir = workflowDir,
+      inputPorts = inputPorts,
+      outputPorts = outputPorts,
+      processingNodeModel = mapOf(
         "knimeNodeFactoryClass" to knimeNodeFactoryClass,
         "knimeNodeName" to knimeNodeName,
         "nodeDescription" to metadata.description,
         "nodeProperties" to nodeProperties,
       ),
     )
-
-    // Render output node settings file
-    outputPorts.keys.forEach {
-      val outputNodeDir = workflowDir.resolve(it)
-      if (!outputNodeDir.toFile().exists()) {
-        logger.info("Creating output node directory at ${outputNodeDir.absolutePathString()}")
-        outputNodeDir.toFile().mkdirs()
-      }
-      renderOutput(
-        outputNodeDir,
-      )
-    }
-  }
-
-  fun renderWorkflowSet(
-    workflowDir: Path,
-  ) {
-    // Load templates from jar resources
-    val workflowSetTemplate = this::class.java.classLoader
-      .getResourceAsStream(
-        listOf(
-          WORKFLOW_TEMPLATE_RESOURCE_ROOT,
-          WORKFLOW_SET_TEMPLATE_FILE_NAME,
-        ).joinToString(File.separator),
-      )
-      ?.bufferedReader()
-      ?.use { it.readText() }
-      ?: throw IllegalStateException("Workflow set template not found")
-    templateHelper.loadTemplate(WORKFLOW_SET_TEMPLATE_FILE_NAME, workflowSetTemplate)
-    val workflowSet = templateHelper.renderTemplate(WORKFLOW_SET_TEMPLATE_FILE_NAME, mapOf())
-    val workflowSetFileName = WORKFLOW_SET_TEMPLATE_FILE_NAME
-      .split(".")
-      .dropLast(1)
-      .joinToString(".")
-    val workflowSetFile = workflowDir.resolve(
-      workflowSetFileName,
-    ).toFile()
-    if (!workflowSetFile.exists()) {
-      workflowSetFile.createNewFile()
-    }
-    workflowSetFile.writeText(workflowSet)
-  }
-
-  fun renderWorkflowMetadataXml(
-    workflowDir: Path,
-  ) {
-    val workflowMetadataXmlTemplate = this::class.java.classLoader
-      .getResourceAsStream(
-        listOf(
-          WORKFLOW_TEMPLATE_RESOURCE_ROOT,
-          WORKFLOW_METADATA_XML_TEMPLATE_FILE_NAME,
-        ).joinToString(File.separator),
-      )
-      ?.bufferedReader()
-      ?.use { it.readText() }
-      ?: throw IllegalStateException("Workflow metadata xml template not found")
-
-    templateHelper.loadTemplate(WORKFLOW_METADATA_XML_TEMPLATE_FILE_NAME, workflowMetadataXmlTemplate)
-    val workflowMetadataXml = templateHelper.renderTemplate(WORKFLOW_METADATA_XML_TEMPLATE_FILE_NAME, mapOf())
-    val workflowMetadataXmlFileName = WORKFLOW_METADATA_XML_TEMPLATE_FILE_NAME
-      .split(".")
-      .dropLast(1)
-      .joinToString(".")
-    val workflowMetadataXmlFile = workflowDir.resolve(
-      workflowMetadataXmlFileName,
-    ).toFile()
-    if (!workflowMetadataXmlFile.exists()) {
-      workflowMetadataXmlFile.createNewFile()
-    }
-    workflowMetadataXmlFile.writeText(workflowMetadataXml)
-  }
-
-  fun renderWorkflowKnime(
-    workflowDir: Path,
-    model: Map<String, Any>,
-  ) {
-    val workflowKnimeTemplate = this::class.java.classLoader
-      .getResourceAsStream(
-        listOf(
-          WORKFLOW_TEMPLATE_RESOURCE_ROOT,
-          WORKFLOW_KNIME_TEMPLATE_FILE_NAME,
-        ).joinToString(File.separator),
-      )
-      ?.bufferedReader()
-      ?.use { it.readText() }
-      ?: throw IllegalStateException("Workflow knime template not found")
-
-    templateHelper.loadTemplate(WORKFLOW_KNIME_TEMPLATE_FILE_NAME, workflowKnimeTemplate)
-    val workflowKnime = templateHelper.renderTemplate(WORKFLOW_KNIME_TEMPLATE_FILE_NAME, model)
-    val workflowKnimeFileName = WORKFLOW_KNIME_TEMPLATE_FILE_NAME
-      .split(".")
-      .dropLast(1)
-      .joinToString(".")
-    val workflowKnimeFile = workflowDir.resolve(
-      workflowKnimeFileName,
-    ).toFile()
-    if (!workflowKnimeFile.exists()) {
-      workflowKnimeFile.createNewFile()
-    }
-    workflowKnimeFile.writeText(workflowKnime)
-  }
-
-  fun renderInput(
-    nodeDir: Path,
-  ) {
-    val inputNodeSettingsTemplate = this::class.java.classLoader
-      .getResourceAsStream(
-        listOf(
-          WORKFLOW_TEMPLATE_RESOURCE_ROOT,
-          WORKFLOW_INPUT_NODE_SETTINGS_TEMPLATE_FILE_NAME,
-        ).joinToString(File.separator),
-      )
-      ?.bufferedReader()
-      ?.use { it.readText() }
-      ?: throw IllegalStateException("Input node settings template not found")
-    templateHelper.loadTemplate(WORKFLOW_INPUT_NODE_SETTINGS_TEMPLATE_FILE_NAME, inputNodeSettingsTemplate)
-    val inputNodeSettings = templateHelper.renderTemplate(WORKFLOW_INPUT_NODE_SETTINGS_TEMPLATE_FILE_NAME, mapOf())
-    WORKFLOW_INPUT_NODE_SETTINGS_TEMPLATE_FILE_NAME
-      .split(".")
-      .dropLast(1)
-      .joinToString(".")
-    val inputNodeSettingsFile = nodeDir.resolve(
-      "settings.xml",
-    ).toFile()
-    if (!inputNodeSettingsFile.exists()) {
-      inputNodeSettingsFile.createNewFile()
-    }
-    inputNodeSettingsFile.writeText(inputNodeSettings)
-  }
-
-  fun renderOutput(
-    nodeDir: Path,
-  ) {
-    val outputNodeSettingsTemplate = this::class.java.classLoader
-      .getResourceAsStream(
-        listOf(
-          WORKFLOW_TEMPLATE_RESOURCE_ROOT,
-          WORKFLOW_OUTPUT_NODE_SETTINGS_TEMPLATE_FILE_NAME,
-        ).joinToString(File.separator),
-      )
-      ?.bufferedReader()
-      ?.use { it.readText() }
-      ?: throw IllegalStateException("Output node settings template not found")
-    templateHelper.loadTemplate(WORKFLOW_OUTPUT_NODE_SETTINGS_TEMPLATE_FILE_NAME, outputNodeSettingsTemplate)
-    val outputNodeSettings =
-      templateHelper.renderTemplate(WORKFLOW_OUTPUT_NODE_SETTINGS_TEMPLATE_FILE_NAME, mapOf())
-    WORKFLOW_OUTPUT_NODE_SETTINGS_TEMPLATE_FILE_NAME
-      .split(".")
-      .dropLast(1)
-      .joinToString(".")
-    val outputNodeSettingsFile = nodeDir.resolve(
-      "settings.xml",
-    ).toFile()
-    if (!outputNodeSettingsFile.exists()) {
-      outputNodeSettingsFile.createNewFile()
-    }
-    outputNodeSettingsFile.writeText(outputNodeSettings)
-  }
-
-  fun renderProcessingNode(
-    nodeDir: Path,
-    model: Map<String, Any>,
-  ) {
-    val processingNodeSettingsTemplate = getProcessingNodeSettingsTemplate()
-    templateHelper.loadTemplate(
-      WORKFLOW_PROCESSING_NODE_SETTINGS_TEMPLATE_FILE_NAME,
-      processingNodeSettingsTemplate,
-    )
-    val processingNodeSettings =
-      templateHelper.renderTemplate(WORKFLOW_PROCESSING_NODE_SETTINGS_TEMPLATE_FILE_NAME, model)
-    WORKFLOW_PROCESSING_NODE_SETTINGS_TEMPLATE_FILE_NAME
-      .split(".")
-      .dropLast(1)
-      .joinToString(".")
-    val processingNodeSettingsFile = nodeDir.resolve(
-      "settings.xml",
-    ).toFile()
-    if (!processingNodeSettingsFile.exists()) {
-      processingNodeSettingsFile.createNewFile()
-    }
-    processingNodeSettingsFile.writeText(processingNodeSettings)
   }
 
   abstract fun getProcessingNodeSettingsTemplate(): String

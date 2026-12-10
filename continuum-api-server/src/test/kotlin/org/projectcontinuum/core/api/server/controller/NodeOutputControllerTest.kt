@@ -8,8 +8,9 @@ import org.mockito.kotlin.whenever
 import org.projectcontinuum.core.api.server.exception.InvalidRequestException
 import org.projectcontinuum.core.api.server.exception.ResourceNotFoundException
 import org.projectcontinuum.core.api.server.service.NodeOutputService
-import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest
+import org.springframework.test.context.TestConstructor
+import org.springframework.test.context.TestConstructor.AutowireMode
 import org.springframework.test.context.bean.override.mockito.MockitoBean
 import org.springframework.test.web.servlet.MockMvc
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get
@@ -17,13 +18,11 @@ import org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPat
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
 
 @WebMvcTest(NodeOutputController::class)
-class NodeOutputControllerTest {
-
-  @Autowired
-  private lateinit var mockMvc: MockMvc
-
-  @MockitoBean
-  private lateinit var nodeOutputService: NodeOutputService
+@TestConstructor(autowireMode = AutowireMode.ALL)
+class NodeOutputControllerTest(
+  private val mockMvc: MockMvc,
+  @MockitoBean private val nodeOutputService: NodeOutputService,
+) {
 
   @Test
   fun `InvalidRequestException from validation maps to 400 problem detail`() {

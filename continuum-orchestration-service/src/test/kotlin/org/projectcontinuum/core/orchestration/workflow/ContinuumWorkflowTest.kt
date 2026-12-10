@@ -56,6 +56,7 @@ import kotlin.test.assertTrue
  * [WorkflowFixtures]; node execution is driven by [FakeContinuumNodeActivity] /
  * [FakeInitializeActivity] instead of real node business logic.
  */
+@Suppress("LargeClass")
 class ContinuumWorkflowTest {
 
   private val activityTaskQueue = "TEST_FAKE_CONTINUUM_NODE_ACTIVITY_TASK_QUEUE"

@@ -5,6 +5,7 @@ import tools.jackson.core.JsonParser
 import tools.jackson.core.JsonToken
 import tools.jackson.core.ObjectReadContext
 import tools.jackson.core.json.JsonFactory
+import java.util.Locale
 
 /**
  * Finds the first NUL character (`U+0000`) in a JSON document, in any string value or object key at any depth.
@@ -57,29 +58,34 @@ object JsonNulCharacterScanner {
    * Walks every token of the parser [openParser] creates and returns the printable pointer of the first key or string
    * value holding NUL. Malformed JSON gives null.
    */
-  private fun scan(openParser: () -> JsonParser): String? {
-    return try {
-      openParser().use { parser ->
-        // Walk every token; only keys and string values can carry text
-        var token = parser.nextToken()
-        while (token != null) {
-          val text = when (token) {
-            JsonToken.PROPERTY_NAME -> parser.currentName()
-            JsonToken.VALUE_STRING -> parser.getString()
-            else -> null
-          }
-          if (text != null && text.indexOf(char = NUL) >= 0) {
-            // The pointer of the current token names the key itself, or the value's place
-            return printable(location = parser.streamReadContext().pathAsPointer().toString())
-          }
-          token = parser.nextToken()
-        }
-        null
+  private fun scan(openParser: () -> JsonParser): String? = try {
+    openParser().use { parser -> scanTokens(parser = parser) }
+  } catch (@Suppress("SwallowedException") malformed: JacksonException) {
+    // Not valid JSON: leave it to the body converter, which answers with its usual 400. The scan is a
+    // pre-check only, so the malformed-JSON path is intentionally silent here.
+    null
+  }
+
+  /**
+   * Walks every token of [parser] and returns the printable pointer of the first key or string value holding NUL,
+   * or null if none is found.
+   */
+  private fun scanTokens(parser: JsonParser): String? {
+    // Walk every token; only keys and string values can carry text
+    var token = parser.nextToken()
+    while (token != null) {
+      val text = when (token) {
+        JsonToken.PROPERTY_NAME -> parser.currentName()
+        JsonToken.VALUE_STRING -> parser.getString()
+        else -> null
       }
-    } catch (malformed: JacksonException) {
-      // Not valid JSON: leave it to the body converter, which answers with its usual 400
-      null
+      if (text != null && text.indexOf(char = NUL) >= 0) {
+        // The pointer of the current token names the key itself, or the value's place
+        return printable(location = parser.streamReadContext().pathAsPointer().toString())
+      }
+      token = parser.nextToken()
     }
+    return null
   }
 
   /** [location] with control characters escaped and cut to [MAX_LOCATION_LENGTH] characters. */
@@ -91,7 +97,7 @@ object JsonNulCharacterScanner {
     return buildString {
       shortened.forEach { character ->
         if (character.isISOControl()) {
-          append("\\u").append(String.format("%04X", character.code))
+          append("\\u").append(String.format(Locale.ROOT, "%04X", character.code))
         } else {
           append(character)
         }

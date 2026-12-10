@@ -43,13 +43,14 @@ class NodeRegistrationSnapshots(
    *
    * @return one snapshot per readable node; a node that throws while being read is logged and left out.
    */
+  @Suppress("TooGenericExceptionCaught") // one broken node must not stop the others; any runtime error is logged
   fun capture(): List<NodeRegistrationSnapshot> {
     val snapshots = mutableListOf<NodeRegistrationSnapshot>()
     // Iterating the provider creates one instance of each prototype node bean, once per capture.
     nodeModels.forEach { nodeModel ->
       try {
         snapshots.add(element = snapshotOf(nodeModel = nodeModel))
-      } catch (e: Exception) {
+      } catch (e: RuntimeException) {
         // One broken node must not keep the rest of the worker's nodes out of the palette.
         logger.error("Could not read the registration data of node: ${nodeModel.javaClass.name}", e)
       }

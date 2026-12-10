@@ -8,6 +8,7 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
 
+@Suppress("LargeClass")
 class ExecutionContextTest {
 
   data class Threshold(val column: String, val limit: Int)

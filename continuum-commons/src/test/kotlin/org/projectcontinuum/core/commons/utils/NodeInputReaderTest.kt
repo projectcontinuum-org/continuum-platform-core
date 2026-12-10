@@ -10,6 +10,7 @@ import org.junit.jupiter.api.assertThrows
 import org.junit.jupiter.api.io.TempDir
 import java.nio.file.Path
 
+@Suppress("LargeClass")
 class NodeInputReaderTest {
 
   @TempDir

@@ -7,11 +7,11 @@ import org.mockito.kotlin.eq
 import org.mockito.kotlin.verify
 import org.mockito.kotlin.whenever
 import org.projectcontinuum.core.cluster.manager.service.WorkbenchService
-import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.context.SpringBootTest
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc
 import org.springframework.http.MediaType
 import org.springframework.test.context.ActiveProfiles
+import org.springframework.test.context.TestConstructor
 import org.springframework.test.context.bean.override.mockito.MockitoBean
 import org.springframework.test.web.servlet.MockMvc
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get
@@ -34,18 +34,18 @@ import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
     "spring.sql.init.schema-locations=classpath:schema-h2.sql",
   ],
 )
+@TestConstructor(autowireMode = TestConstructor.AutowireMode.ALL)
 @AutoConfigureMockMvc
 @ActiveProfiles("test")
-class ForwardedHeadersTest {
-
+class ForwardedHeadersTest(
+  private val mockMvc: MockMvc,
+  // Mocked so the real WorkbenchService (which needs Kubernetes and Postgres) is not instantiated.
+  @Suppress("UnusedPrivateProperty")
   @MockitoBean
-  lateinit var kubernetesClient: KubernetesClient
-
+  private val kubernetesClient: KubernetesClient,
   @MockitoBean
-  lateinit var workbenchService: WorkbenchService
-
-  @Autowired
-  private lateinit var mockMvc: MockMvc
+  private val workbenchService: WorkbenchService,
+) {
 
   @Test
   fun `authorize still receives X-Forwarded-Host and allows the owner`() {

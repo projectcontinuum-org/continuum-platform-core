@@ -2,7 +2,6 @@ package org.projectcontinuum.core.orchestration.registration
 
 import jakarta.annotation.PreDestroy
 import org.projectcontinuum.core.commons.registration.ExecutorDelayedTaskScheduler
-import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.context.event.ApplicationReadyEvent
 import org.springframework.cloud.stream.function.StreamBridge
 import org.springframework.context.event.EventListener
@@ -38,7 +37,7 @@ class BuiltinNodeRegistrationPublisher internal constructor(
 ) {
 
   /** Production wiring: the real sender and one daemon thread named `builtin-node-registration`. */
-  @Autowired
+  @org.springframework.beans.factory.annotation.Autowired
   constructor(streamBridge: StreamBridge, properties: BuiltinRegistrationProperties) : this(
     sender = BuiltinNodeRegistrationSender(streamBridge = streamBridge),
     executor = newRegistrationExecutor(),
@@ -91,10 +90,12 @@ class BuiltinNodeRegistrationPublisher internal constructor(
     // Start-up registration: every definition is sent with retries (Kafka or the schema registry may come up late).
     definitions.forEach { definition ->
       RetryingRegistration(
-        definition = definition,
-        workerId = workerId,
-        registeredAt = registeredAt,
-        ttlSeconds = ttlSeconds,
+        identity = RegistrationIdentity(
+          definition = definition,
+          workerId = workerId,
+          registeredAt = registeredAt,
+          ttlSeconds = ttlSeconds,
+        ),
         sender = sender,
         scheduler = scheduler,
         policy = retryPolicy,

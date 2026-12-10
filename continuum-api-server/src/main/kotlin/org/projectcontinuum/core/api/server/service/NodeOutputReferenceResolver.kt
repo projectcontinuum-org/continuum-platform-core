@@ -41,6 +41,7 @@ object NodeOutputReferenceResolver {
    * @param allowCrossRunReference Whether this run type may refer to a different producing workflow.
    * @return The location, or null for a missing, malformed or foreign reference.
    */
+  @Suppress("LongParameterList")
   fun resolve(
     workflowId: String,
     nodeId: String,

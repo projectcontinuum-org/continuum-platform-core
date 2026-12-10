@@ -81,7 +81,8 @@ object JsonBodyCharsets {
     // An empty, illegal or unknown name cannot be used to read the body
     return try {
       charsetName.isEmpty() || !Charset.isSupported(charsetName)
-    } catch (illegalName: IllegalCharsetNameException) {
+    } catch (@Suppress("SwallowedException") illegalName: IllegalCharsetNameException) {
+      // An illegal charset name is treated as unsupported; the caller refuses the body.
       true
     }
   }
@@ -116,8 +117,8 @@ object JsonBodyCharsets {
       .onUnmappableCharacter(CodingErrorAction.REPORT)
     return try {
       decoder.decode(ByteBuffer.wrap(body)).toString()
-    } catch (undecodable: CharacterCodingException) {
-      // The bytes do not form text in the declared charset
+    } catch (@Suppress("SwallowedException") undecodable: CharacterCodingException) {
+      // The bytes do not form text in the declared charset; the caller refuses the body.
       null
     }
   }

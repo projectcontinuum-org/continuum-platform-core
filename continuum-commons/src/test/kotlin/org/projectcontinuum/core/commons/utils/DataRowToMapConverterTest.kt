@@ -13,6 +13,7 @@ import javax.xml.transform.TransformerFactory
 import javax.xml.transform.dom.DOMSource
 import javax.xml.transform.stream.StreamResult
 
+@Suppress("LargeClass")
 class DataRowToMapConverterTest {
 
   private val converter = DataRowToMapConverter()

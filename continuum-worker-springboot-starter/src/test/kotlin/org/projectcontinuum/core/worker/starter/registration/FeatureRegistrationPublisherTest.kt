@@ -17,6 +17,7 @@ import java.time.Duration
 import java.time.Instant
 import java.util.stream.Stream
 
+@Suppress("LargeClass") // many test cases covering the registration heartbeat lifecycle
 class FeatureRegistrationPublisherTest {
 
   private val start = Instant.parse("2026-01-02T03:00:00Z")
@@ -203,7 +204,7 @@ class FeatureRegistrationPublisherTest {
     val throwingNodeId = DocumentedSampleNodeModel::class.java.name
     sendBehaviour = { request ->
       if (request.getNodeId() == throwingNodeId) {
-        throw IllegalStateException("sender bug")
+        error("sender bug")
       }
       FeatureRegistrationSendResult.Sent
     }
@@ -239,7 +240,7 @@ class FeatureRegistrationPublisherTest {
     var failRound = true
     sendBehaviour = { request ->
       if (failRound) {
-        throw IllegalStateException("kafka unavailable for ${request.getNodeId()}")
+        error("kafka unavailable for ${request.getNodeId()}")
       }
       FeatureRegistrationSendResult.Sent
     }

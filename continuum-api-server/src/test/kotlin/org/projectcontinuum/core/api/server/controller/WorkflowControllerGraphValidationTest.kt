@@ -23,10 +23,11 @@ import org.projectcontinuum.core.commons.model.ContinuumWorkflowModel
 import org.projectcontinuum.core.commons.model.LoopNode
 import org.projectcontinuum.core.commons.node.builtin.LoopNodeDescriptor
 import org.projectcontinuum.core.commons.validation.NodeIdRule
-import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest
 import org.springframework.context.annotation.Import
 import org.springframework.http.MediaType
+import org.springframework.test.context.TestConstructor
+import org.springframework.test.context.TestConstructor.AutowireMode
 import org.springframework.test.context.bean.override.mockito.MockitoBean
 import org.springframework.test.web.servlet.MockMvc
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post
@@ -43,19 +44,14 @@ import kotlin.test.assertFalse
  */
 @WebMvcTest(WorkflowController::class)
 @Import(WorkflowService::class, TimerWorkflowStopScheduler::class, ApiExceptionHandler::class)
-class WorkflowControllerGraphValidationTest {
-
-  @Autowired
-  private lateinit var mockMvc: MockMvc
-
-  @MockitoBean
-  private lateinit var workflowClient: WorkflowClient
-
-  @MockitoBean
-  private lateinit var workflowRunRepository: WorkflowRunRepository
-
-  @MockitoBean
-  private lateinit var nodeExplorerService: NodeExplorerService
+@TestConstructor(autowireMode = AutowireMode.ALL)
+@Suppress("LargeClass")
+class WorkflowControllerGraphValidationTest(
+  private val mockMvc: MockMvc,
+  @MockitoBean private val workflowClient: WorkflowClient,
+  @MockitoBean private val workflowRunRepository: WorkflowRunRepository,
+  @MockitoBean private val nodeExplorerService: NodeExplorerService,
+) {
 
   private val port = ContinuumWorkflowModel.NodePort(name = "table", contentType = "application/x-parquet")
 
@@ -374,7 +370,8 @@ class WorkflowControllerGraphValidationTest {
     ],
   )
   fun `a NUL anywhere in the start body is 400 before anything is saved or started`(
-    place: String,
+    // The first CSV column labels the test case for readability; it is not referenced in the body.
+    @Suppress("UNUSED_PARAMETER") place: String,
     propertiesJson: String,
     workflowName: String,
     edgeId: String,

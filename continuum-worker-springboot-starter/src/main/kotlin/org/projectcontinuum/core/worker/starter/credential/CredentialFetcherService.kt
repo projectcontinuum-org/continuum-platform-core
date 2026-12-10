@@ -55,6 +55,7 @@ class CredentialFetcherService(
    * @param ownerId The user ID for authentication
    * @return The credential's data map (key-value pairs), or null if the fetch fails
    */
+  @Suppress("TooGenericExceptionCaught") // credential fetch can fail for any client/runtime reason; null lets the node continue
   fun fetch(name: String, ownerId: String): Map<String, Any>? {
     // "." and ".." survive path-segment encoding (dots are unreserved) and would be normalized by the server
     // into a different path, so they can never name a credential.
@@ -87,7 +88,9 @@ class CredentialFetcherService(
         logger.warn("Server returned empty body for credential '$name'")
         null
       }
-    } catch (e: Exception) {
+    } catch (e: RuntimeException) {
+      // Any runtime error from RestTemplate (non-2xx response, connection refused, JSON parse failure)
+      // is logged and returns null so the node can continue without the credential.
       logger.error("Error fetching credential '$name' from server: ${e.message}", e)
       null
     }

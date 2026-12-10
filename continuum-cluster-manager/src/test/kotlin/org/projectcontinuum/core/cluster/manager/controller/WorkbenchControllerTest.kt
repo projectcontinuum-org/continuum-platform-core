@@ -1,6 +1,5 @@
 package org.projectcontinuum.core.cluster.manager.controller
 
-import com.fasterxml.jackson.module.kotlin.jacksonObjectMapper
 import io.fabric8.kubernetes.client.KubernetesClientException
 import org.junit.jupiter.api.Test
 import org.mockito.kotlin.any
@@ -17,9 +16,9 @@ import org.projectcontinuum.core.cluster.manager.service.DockerHubService
 import org.projectcontinuum.core.cluster.manager.service.DockerHubTag
 import org.projectcontinuum.core.cluster.manager.service.OverlayService
 import org.projectcontinuum.core.cluster.manager.service.WorkbenchService
-import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest
 import org.springframework.http.MediaType
+import org.springframework.test.context.TestConstructor
 import org.springframework.test.context.bean.override.mockito.MockitoBean
 import org.springframework.test.web.servlet.MockMvc
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete
@@ -31,22 +30,28 @@ import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
 import java.time.Instant
 import java.util.UUID
 
+// A slice test covering every endpoint of WorkbenchController with mocked service beans.
+// The class covers all CRUD operations, suspend/resume, liveness, tags and authorization;
+// each test is self-contained and the full set forms a single coherent narrative of the
+// controller contract. Splitting it would scatter that narrative without reducing the
+// overall test surface.
+@Suppress("LargeClass")
+@TestConstructor(autowireMode = TestConstructor.AutowireMode.ALL)
 @WebMvcTest(WorkbenchController::class)
-class WorkbenchControllerTest {
-
-  @Autowired
-  private lateinit var mockMvc: MockMvc
-
+class WorkbenchControllerTest(
+  private val mockMvc: MockMvc,
+  // Declared as a mock bean so the controller's constructor gets its dependency.
+  // Referenced by verify() in the tests below.
   @MockitoBean
-  private lateinit var workbenchService: WorkbenchService
-
+  private val workbenchService: WorkbenchService,
   @MockitoBean
-  private lateinit var dockerHubService: DockerHubService
-
+  private val dockerHubService: DockerHubService,
+  // Declared as a mock bean so Spring's context has the controller's overlay dependency.
+  // Not directly referenced by test methods; the mock is enough to satisfy the constructor.
+  @Suppress("UnusedPrivateProperty")
   @MockitoBean
-  private lateinit var overlayService: OverlayService
-
-  private val objectMapper = jacksonObjectMapper()
+  private val overlayService: OverlayService,
+) {
 
   private fun sampleResponse(
     instanceName: String = "my-workbench",

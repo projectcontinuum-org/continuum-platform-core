@@ -64,6 +64,7 @@ class StatusHelper(
      * @param workflowId The unique identifier of the workflow (used as Kafka message key)
      * @param workflowSnapshot The workflow update event containing current state
      */
+    @Suppress("TooGenericExceptionCaught")
     fun publishWorkflowSnapshot(
       workflowId: String,
       workflowSnapshot: WorkflowUpdateEvent,
@@ -80,7 +81,8 @@ class StatusHelper(
               .build(),
           )
         } catch (ex: RuntimeException) {
-          // Log error but don't fail the workflow - status updates are best-effort
+          // Log error but don't fail the workflow - status updates are best-effort. A broad catch is intentional so
+          // no send failure, whatever its type, can escape into the workflow thread.
           logger.error("Unable to send status", ex)
         }
       } else {

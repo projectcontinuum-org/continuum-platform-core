@@ -18,6 +18,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
+@Suppress("LargeClass")
 class NodeExplorerServiceTest {
 
   private lateinit var repository: NodeTreeEntryRepository
@@ -37,6 +38,7 @@ class NodeExplorerServiceTest {
 
   private fun categoryEntity(id: Long, parentId: Long?, name: String): NodeTreeEntryEntity = NodeTreeEntryEntity(id = id, parentId = parentId, type = NodeTreeEntryType.CATEGORY, name = name)
 
+  @Suppress("LongParameterList")
   private fun nodeEntity(
     id: Long,
     parentId: Long?,

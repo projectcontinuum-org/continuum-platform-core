@@ -28,6 +28,12 @@ import org.springframework.web.bind.annotation.RequestMapping
 import org.springframework.web.bind.annotation.RestController
 import io.swagger.v3.oas.annotations.parameters.RequestBody as OpenApiRequestBody
 
+// The controller is large because of the OpenAPI annotation boilerplate on each endpoint
+// (operation summaries, descriptions, parameter docs, response examples). The actual logic
+// is thin: each handler delegates to CredentialService in a single line. Extracting the
+// annotations into separate files is not supported by springdoc; the annotations must sit
+// on the handler methods.
+@Suppress("LargeClass")
 @RestController
 @RequestMapping("/api/v1/credentials", produces = ["application/json"])
 @Tag(name = OpenApiConfig.TAG_CREDENTIALS)

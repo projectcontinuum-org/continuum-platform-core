@@ -38,7 +38,7 @@ To run the full stack locally, use [continuum-local-setup](https://github.com/pr
 
 1. Fork the repository and create a branch from `main`.
 2. Keep each pull request focused on one change.
-3. Make sure the build and tests above pass locally, and add or update tests for behavior you change. Run `./gradlew spotlessApply` before pushing so `./gradlew spotlessCheck` passes (CI enforces it).
+3. Make sure the build and tests above pass locally, and add or update tests for behavior you change. Run `./gradlew spotlessApply` before pushing so `./gradlew spotlessCheck` passes, and run `./gradlew detekt` to catch code-quality issues (both are part of `./gradlew check`/`build` and CI).
 4. Write a clear commit message and pull request description: a short imperative summary line (for example "Fix retry config validation"), followed by the reason for the change.
 5. Open the pull request against `main` and respond to review feedback. A maintainer will merge it once it is approved and CI passes.
 

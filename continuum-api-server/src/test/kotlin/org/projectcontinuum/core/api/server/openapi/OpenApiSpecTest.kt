@@ -5,10 +5,11 @@ import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNotEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
-import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.beans.factory.annotation.Qualifier
 import org.springframework.boot.test.context.SpringBootTest
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc
+import org.springframework.test.context.TestConstructor
+import org.springframework.test.context.TestConstructor.AutowireMode
 import org.springframework.test.web.servlet.MockMvc
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
@@ -42,20 +43,18 @@ import java.io.File
   ],
 )
 @AutoConfigureMockMvc
-class OpenApiSpecTest : FullContextWithoutExternalSystems() {
+@Suppress("LargeClass")
+@TestConstructor(autowireMode = AutowireMode.ALL)
+class OpenApiSpecTest(
+  private val mockMvc: MockMvc,
+  @Qualifier("requestMappingHandlerMapping") private val handlerMapping: RequestMappingHandlerMapping,
+) : FullContextWithoutExternalSystems() {
 
   companion object {
     private const val CONTROLLER_PACKAGE = "org.projectcontinuum.core.api.server"
     private val INTERNAL_PATH_PREFIXES = listOf("/api/v1/admin")
     private val HTTP_METHODS = setOf("get", "put", "post", "delete", "patch", "head", "options", "trace")
   }
-
-  @Autowired
-  private lateinit var mockMvc: MockMvc
-
-  @Autowired
-  @Qualifier("requestMappingHandlerMapping")
-  private lateinit var handlerMapping: RequestMappingHandlerMapping
 
   private val objectMapper = ObjectMapper()
 

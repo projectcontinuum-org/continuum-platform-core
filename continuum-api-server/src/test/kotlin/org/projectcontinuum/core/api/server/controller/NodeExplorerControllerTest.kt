@@ -14,9 +14,10 @@ import org.projectcontinuum.core.api.server.model.NodeExplorerTreeItem
 import org.projectcontinuum.core.api.server.service.NodeAvailabilityService
 import org.projectcontinuum.core.api.server.service.NodeExplorerService
 import org.projectcontinuum.core.commons.model.ContinuumWorkflowModel
-import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest
 import org.springframework.http.MediaType
+import org.springframework.test.context.TestConstructor
+import org.springframework.test.context.TestConstructor.AutowireMode
 import org.springframework.test.context.bean.override.mockito.MockitoBean
 import org.springframework.test.web.servlet.MockMvc
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get
@@ -27,16 +28,13 @@ import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
 import kotlin.test.assertFalse
 
 @WebMvcTest(NodeExplorerController::class)
-class NodeExplorerControllerTest {
-
-  @Autowired
-  private lateinit var mockMvc: MockMvc
-
-  @MockitoBean
-  private lateinit var nodeExplorerService: NodeExplorerService
-
-  @MockitoBean
-  private lateinit var nodeAvailabilityService: NodeAvailabilityService
+@TestConstructor(autowireMode = AutowireMode.ALL)
+@Suppress("LargeClass")
+class NodeExplorerControllerTest(
+  private val mockMvc: MockMvc,
+  @MockitoBean private val nodeExplorerService: NodeExplorerService,
+  @MockitoBean private val nodeAvailabilityService: NodeAvailabilityService,
+) {
 
   @Test
   fun `GET children returns hierarchical tree`() {

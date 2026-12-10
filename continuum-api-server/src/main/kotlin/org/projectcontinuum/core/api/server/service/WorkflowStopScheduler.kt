@@ -32,7 +32,8 @@ class TimerWorkflowStopScheduler : WorkflowStopScheduler {
       override fun run() {
         try {
           stop()
-        } catch (e: Exception) {
+        } catch (@Suppress("TooGenericExceptionCaught") e: Exception) {
+          // Any exception from the stop callback must not kill the timer thread.
           logger.warn("A delayed workflow stop failed", e)
         }
       }

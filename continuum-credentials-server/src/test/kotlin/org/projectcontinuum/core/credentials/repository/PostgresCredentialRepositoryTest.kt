@@ -11,27 +11,21 @@ import org.projectcontinuum.core.credentials.config.H2JdbcConfig
 import org.projectcontinuum.core.credentials.entity.CredentialEntity
 import org.projectcontinuum.core.credentials.entity.CredentialTypeEntity
 import org.projectcontinuum.core.credentials.entity.JsonValue
-import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.context.SpringBootTest
 import org.springframework.context.annotation.Import
+import org.springframework.test.context.TestConstructor
 import java.time.Instant
 import java.util.UUID
 
 @SpringBootTest
 @Import(H2JdbcConfig::class)
-class PostgresCredentialRepositoryTest {
-
-  @Autowired
-  private lateinit var credentialRepository: CredentialRepository
-
-  @Autowired
-  private lateinit var credentialTypeRepository: CredentialTypeRepository
-
-  @Autowired
-  private lateinit var springDataCredentialRepository: SpringDataCredentialRepository
-
-  @Autowired
-  private lateinit var springDataCredentialTypeRepository: SpringDataCredentialTypeRepository
+@TestConstructor(autowireMode = TestConstructor.AutowireMode.ALL)
+class PostgresCredentialRepositoryTest(
+  private val credentialRepository: CredentialRepository,
+  private val credentialTypeRepository: CredentialTypeRepository,
+  private val springDataCredentialRepository: SpringDataCredentialRepository,
+  private val springDataCredentialTypeRepository: SpringDataCredentialTypeRepository,
+) {
 
   @BeforeEach
   fun setUp() {

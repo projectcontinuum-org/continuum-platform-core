@@ -176,14 +176,15 @@ class WorkflowService(
       stub.notifyCancelling(reason)
     } catch (e: WorkflowNotFoundException) {
       throw e
-    } catch (e: Exception) {
+    } catch (@Suppress("TooGenericExceptionCaught") e: Exception) {
+      // The signal is best-effort; the hard-stop cancel below still runs regardless.
       logger.warn("Failed to signal notifyCancelling for workflow $workflowId, proceeding with cancel anyway", e)
     }
     // Give the workflow a chance to process the signal before the hard-stop is issued.
     stopScheduler.schedule(delayMillis = STOP_SIGNAL_GRACE_PERIOD_MS) {
       try {
         workflowClient.newUntypedWorkflowStub(workflowId).cancel()
-      } catch (e: Exception) {
+      } catch (@Suppress("TooGenericExceptionCaught") e: Exception) {
         logger.warn("Failed to cancel workflow $workflowId", e)
       }
     }
@@ -196,7 +197,8 @@ class WorkflowService(
       stub.notifyTerminating(reason)
     } catch (e: WorkflowNotFoundException) {
       throw e
-    } catch (e: Exception) {
+    } catch (@Suppress("TooGenericExceptionCaught") e: Exception) {
+      // The signal is best-effort; the hard-stop terminate below still runs regardless.
       logger.warn("Failed to signal notifyTerminating for workflow $workflowId, proceeding with terminate anyway", e)
     }
     // Give the workflow a chance to process the signal before the hard-stop is issued.
@@ -218,10 +220,11 @@ class WorkflowService(
   private fun terminateAndRecord(ownedBy: String, workflowId: String, reason: String?) {
     try {
       workflowClient.newUntypedWorkflowStub(workflowId).terminate(reason ?: "Terminated via API")
-    } catch (e: WorkflowNotFoundException) {
+    } catch (@Suppress("SwallowedException") e: WorkflowNotFoundException) {
+      // The run ended before the hard stop; its record keeps the final status it reported.
       logger.info("Workflow $workflowId ended before it could be terminated; its run record keeps its final status")
       return
-    } catch (e: Exception) {
+    } catch (@Suppress("TooGenericExceptionCaught") e: Exception) {
       logger.warn("Failed to terminate workflow $workflowId", e)
       return
     }

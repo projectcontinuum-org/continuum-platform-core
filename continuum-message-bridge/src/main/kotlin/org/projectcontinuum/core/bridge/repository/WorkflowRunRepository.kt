@@ -24,6 +24,10 @@ interface WorkflowRunRepository : CrudRepository<WorkflowRunEntity, String> {
    *
    * @return the number of rows written (0 when the event was ignored)
    */
+  // The parameters are SQL bind parameters, each mapping to a :named placeholder in the @Query above. Grouping them
+  // into a data class would require SpEL (#{} syntax) that the rest of the data layer does not use, so the
+  // parameter count is accepted here rather than hidden behind indirection.
+  @Suppress("LongParameterList")
   @Modifying
   @Query(
     """

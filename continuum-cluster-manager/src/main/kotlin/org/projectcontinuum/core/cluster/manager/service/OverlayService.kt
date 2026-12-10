@@ -56,6 +56,11 @@ enum class ResourceType(
  * Error handling is fail-open: overlay failures degrade to the un-overlaid
  * base YAML rather than blocking workbench operations.
  */
+// The class is larger than the default threshold because it owns three tightly-coupled responsibilities:
+// overlay file resolution, FreeMarker rendering, and YAML deep-merge with protected-field enforcement.
+// Splitting them would require sharing the YAML mapper and protected-field snapshot types across files,
+// reducing the cohesion of a single overlay pipeline. The method count is modest for the complexity.
+@Suppress("LargeClass")
 @Service
 class OverlayService(
   private val overlayProperties: OverlayProperties,
@@ -118,6 +123,9 @@ class OverlayService(
       return emptyList()
     }
 
+    // Fail-open: any I/O or runtime error degrades to an empty variant list
+    // rather than blocking workbench catalog queries.
+    @Suppress("TooGenericExceptionCaught")
     return try {
       Files.list(overlayDir)
         .map { it.fileName.toString() }
@@ -160,6 +168,7 @@ class OverlayService(
    * disabled, no variant is specified, the overlay file is missing, or an
    * error occurs.
    */
+  @Suppress("ReturnCount")
   fun applyOverlay(
     baseYaml: String,
     resourceType: ResourceType,
@@ -202,7 +211,11 @@ class OverlayService(
       val mergedYaml = yamlMapper.writeValueAsString(baseTree)
       logger.info("Applied {} overlay (variant={}) from {}", resourceType.name, variant, overlayFile)
       mergedYaml
-    } catch (ex: Exception) {
+    } catch (@Suppress("TooGenericExceptionCaught") ex: Exception) {
+      // Fail-open: the merge involves YAML parsing, FreeMarker rendering and tree manipulation,
+      // each of which can throw different exception types (IOException, JsonProcessingException,
+      // TemplateException). Any failure degrades to the un-overlaid base YAML rather than
+      // blocking the workbench operation.
       logger.error("Failed to apply {} overlay (variant={}) from {}: {}", resourceType.name, variant, overlayFile, ex.message, ex)
       baseYaml
     }
@@ -238,7 +251,9 @@ class OverlayService(
     val writer = StringWriter()
     template.process(model, writer)
     writer.toString().trim().ifEmpty { null }
-  } catch (ex: Exception) {
+  } catch (@Suppress("TooGenericExceptionCaught") ex: Exception) {
+    // Fail-open: FreeMarker throws TemplateException, IOException and MalformedTemplateNameException
+    // for various rendering issues; any of them degrades to the base YAML (null return).
     logger.error(
       "Failed to render FreeMarker overlay template (variant={}, resource={}): {}",
       variant,
@@ -260,7 +275,7 @@ class OverlayService(
       val fieldName = fields.next()
       val baseVal = base.get(fieldName)
       val overlayVal = overlay.get(fieldName)
-      if (baseVal != null && baseVal.isObject && overlayVal != null && overlayVal.isObject) {
+      if (bothAreObjects(baseVal, overlayVal)) {
         deepMerge(baseVal as ObjectNode, overlayVal as ObjectNode)
       } else {
         base.set<JsonNode>(fieldName, overlayVal)
@@ -268,6 +283,12 @@ class OverlayService(
     }
     return base
   }
+
+  /**
+   * True when both [base] and [overlay] values are non-null JSON objects
+   * (so they should be merged recursively rather than replaced).
+   */
+  private fun bothAreObjects(base: JsonNode?, overlay: JsonNode?): Boolean = base != null && base.isObject && overlay != null && overlay.isObject
 
   /**
    * Snapshots the fields that must be preserved through the merge.

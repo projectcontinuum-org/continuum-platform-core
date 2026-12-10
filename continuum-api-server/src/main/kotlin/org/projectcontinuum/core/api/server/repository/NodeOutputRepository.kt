@@ -26,6 +26,8 @@ import java.util.UUID
 import java.util.concurrent.CompletionException
 
 @Repository
+// LargeClass: S3/Parquet I/O plus DuckDB query logic; splitting would scatter a cohesive data-access concern.
+@Suppress("LargeClass")
 class NodeOutputRepository(
   private val duckDBConnection: DuckDBConnection,
   private val s3TransferManager: S3TransferManager,
@@ -75,6 +77,7 @@ class NodeOutputRepository(
    *
    * @param executionFolder The execution folder named by the stored reference.
    */
+  @Suppress("LongParameterList")
   fun getOutput(
     workflowId: String,
     nodeId: String,
@@ -210,7 +213,8 @@ class NodeOutputRepository(
         .resolveSibling("${localCacheFile.name}.${UUID.randomUUID()}.fresh")
       try {
         downloadOutput(bucketKey = bucketKey, destination = privateFile)
-      } catch (e: Throwable) {
+      } catch (@Suppress("TooGenericExceptionCaught") e: Throwable) {
+        // Any failure (I/O, S3, interruption) must clean up the private download file.
         Files.deleteIfExists(privateFile)
         throw e
       }

@@ -91,7 +91,11 @@ class GlobalExceptionHandler : ResponseEntityExceptionHandler() {
   fun handleBadRequest(ex: IllegalArgumentException): ResponseEntity<ProblemDetail> = respond(problem(status = HttpStatus.BAD_REQUEST, detail = ex.message ?: "Bad request"))
 
   @ExceptionHandler(OptimisticLockingFailureException::class)
-  fun handleOptimisticLock(ex: OptimisticLockingFailureException): ResponseEntity<ProblemDetail> = respond(problem(status = HttpStatus.CONFLICT, detail = "Resource was modified concurrently, please retry"))
+  fun handleOptimisticLock(ex: OptimisticLockingFailureException): ResponseEntity<ProblemDetail> {
+    // The exception type selects this handler; its message is not surfaced, but it is logged at debug to help diagnose a retry loop.
+    log.debug("Optimistic locking conflict on a credential update", ex)
+    return respond(problem(status = HttpStatus.CONFLICT, detail = "Resource was modified concurrently, please retry"))
+  }
 
   @ExceptionHandler(Exception::class)
   fun handleGenericError(ex: Exception): ResponseEntity<ProblemDetail> {

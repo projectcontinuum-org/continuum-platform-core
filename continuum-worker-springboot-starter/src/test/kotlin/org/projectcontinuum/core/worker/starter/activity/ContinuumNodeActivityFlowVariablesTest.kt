@@ -65,6 +65,7 @@ import java.util.concurrent.atomic.AtomicReference
  * Flow variables at the activity level: `inputs["$variable"]` reaches the node through [ExecutionContext] and is never
  * downloaded; `outputs["$variable"]` carries only what the node set itself, within the configured size cap.
  */
+@Suppress("LargeClass") // comprehensive flow-variable test fixture with nested node models and a host workflow
 class ContinuumNodeActivityFlowVariablesTest {
 
   /** Records the inherited flow variables it received and sets [variablesToSet]. */
@@ -165,9 +166,9 @@ class ContinuumNodeActivityFlowVariablesTest {
     }
 
     override fun getWorkflowSnapshot(): WorkflowSnapshot = WorkflowSnapshot(nodeToOutputsMap = emptyMap())
-    override fun updateNodeProgressSignal(continuumNodeActivitySignal: ContinuumNodeActivitySignal) {}
-    override fun notifyCancelling(reason: String?) {}
-    override fun notifyTerminating(reason: String?) {}
+    override fun updateNodeProgressSignal(continuumNodeActivitySignal: ContinuumNodeActivitySignal) { /* no-op: test workflow ignores progress signals */ }
+    override fun notifyCancelling(reason: String?) { /* no-op: test workflow ignores cancellation */ }
+    override fun notifyTerminating(reason: String?) { /* no-op: test workflow ignores termination */ }
   }
 
   companion object {

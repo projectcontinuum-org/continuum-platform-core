@@ -23,7 +23,7 @@ class YamlPropertySourceFactory : PropertySourceFactory {
     val factory = YamlPropertiesFactoryBean()
     factory.setResources(resource.resource)
     val properties = factory.getObject()
-      ?: throw IllegalStateException("Could not load YAML properties from ${resource.resource.description}")
+      ?: error("Could not load YAML properties from ${resource.resource.description}")
     val sourceName = name ?: resource.resource.filename ?: "yamlPropertySource"
     return PropertiesPropertySource(sourceName, properties)
   }

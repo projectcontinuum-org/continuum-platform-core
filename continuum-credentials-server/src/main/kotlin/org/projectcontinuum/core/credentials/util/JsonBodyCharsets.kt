@@ -83,7 +83,8 @@ object JsonBodyCharsets {
     // An empty, illegal or unknown name cannot be used to read the body
     return try {
       charsetName.isEmpty() || !Charset.isSupported(charsetName)
-    } catch (illegalName: IllegalCharsetNameException) {
+    } catch (_: IllegalCharsetNameException) {
+      // An illegal charset name (for example one with spaces) is treated the same as an unsupported one.
       true
     }
   }
@@ -118,7 +119,7 @@ object JsonBodyCharsets {
       .onUnmappableCharacter(CodingErrorAction.REPORT)
     return try {
       decoder.decode(ByteBuffer.wrap(body)).toString()
-    } catch (undecodable: CharacterCodingException) {
+    } catch (_: CharacterCodingException) {
       // The bytes do not form text in the declared charset
       null
     }

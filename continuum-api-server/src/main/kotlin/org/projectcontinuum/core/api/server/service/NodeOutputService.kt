@@ -1,5 +1,6 @@
 package org.projectcontinuum.core.api.server.service
 
+import org.projectcontinuum.core.api.server.entity.jpa.WorkflowRunEntity
 import org.projectcontinuum.core.api.server.exception.ResourceNotFoundException
 import org.projectcontinuum.core.api.server.model.CellDto
 import org.projectcontinuum.core.api.server.model.Page
@@ -40,6 +41,7 @@ class NodeOutputService(
    * @param page zero-based page number
    * @param pageSize rows per page
    */
+  @Suppress("LongParameterList")
   fun getOutput(
     ownedBy: String,
     workflowId: String,
@@ -66,27 +68,45 @@ class NodeOutputService(
       fileExtension = nodeOutputRepository.dataFileExtension,
       nodeToOutputMap = run.data.nodeToOutputMap,
       allowCrossRunReference = run.workflowType == WorkflowService.PARTIAL_WORKFLOW_TYPE,
-    ) ?: throw ResourceNotFoundException(message = "Node output not found")
+    )
 
-    val producingRun = if (location.producerWorkflowId == workflowId) {
-      run
-    } else {
-      workflowRunRepository.findByWorkflowIdAndOwnedBy(
-        workflowId = location.producerWorkflowId,
-        ownedBy = ownedBy,
-      ) ?: throw ResourceNotFoundException(message = "Node output not found")
-    }
+    // A missing output and a foreign/missing producer run give the identical 404, so a tenant cannot probe
+    // for other tenants' ids.
+    val producingRun = resolveProducingRun(
+      location = location,
+      requestedWorkflowId = workflowId,
+      run = run,
+      ownedBy = ownedBy,
+    ) ?: throw ResourceNotFoundException(message = "Node output not found")
 
     // Read it. Only a final run is served from the shared cache: the cache file is never revalidated, and a run that
     // is still going may yet store a newer reference, so its output is read fresh (a conservative rule)
     return nodeOutputRepository.getOutput(
-      workflowId = location.producerWorkflowId,
+      workflowId = location!!.producerWorkflowId,
       nodeId = nodeId,
       outputId = outputId,
       page = page,
       pageSize = pageSize,
       cacheable = producingRun.status in WorkflowRunStatuses.TERMINAL,
       executionFolder = location.executionFolder,
+    )
+  }
+
+  /**
+   * Returns the run that produced the output, or null when the output reference is missing or the
+   * producing run does not belong to the caller.
+   */
+  private fun resolveProducingRun(
+    location: StoredOutputLocation?,
+    requestedWorkflowId: String,
+    run: WorkflowRunEntity,
+    ownedBy: String,
+  ): WorkflowRunEntity? {
+    if (location == null) return null
+    if (location.producerWorkflowId == requestedWorkflowId) return run
+    return workflowRunRepository.findByWorkflowIdAndOwnedBy(
+      workflowId = location.producerWorkflowId,
+      ownedBy = ownedBy,
     )
   }
 }

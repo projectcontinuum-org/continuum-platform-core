@@ -1,6 +1,5 @@
 package org.projectcontinuum.core.orchestration
 
-import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.cloud.stream.binder.test.InputDestination
 import org.springframework.cloud.stream.binder.test.OutputDestination
 import org.springframework.cloud.stream.binder.test.TestChannelBinderConfiguration
@@ -15,10 +14,14 @@ class TestHelper(
   private val environment: Environment,
 ) {
 
-  @Autowired
+  // Field injection is required here: the test channel binder sets these fields after construction, so they cannot be
+  // constructor parameters.
+  @org.springframework.beans.factory.annotation.Autowired
   lateinit var inputDestination: InputDestination
 
-  @Autowired
+  // Field injection is required here: the test channel binder sets these fields after construction, so they cannot be
+  // constructor parameters.
+  @org.springframework.beans.factory.annotation.Autowired
   lateinit var outputDestination: OutputDestination
 
   private fun getDestination(channelName: String) = environment.getProperty("spring.cloud.stream.bindings.$channelName.destination")

@@ -128,7 +128,7 @@ class BuiltinNodeRegistrationHeartbeatTest {
     var calls = 0
     val throwingOnce = RegistrationSender { _, _, _, _ ->
       calls++
-      if (calls == 1) throw IllegalStateException("unexpected")
+      if (calls == 1) error("unexpected")
       RegistrationSendResult.Sent
     }
 

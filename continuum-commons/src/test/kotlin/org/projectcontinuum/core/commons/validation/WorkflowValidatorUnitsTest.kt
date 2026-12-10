@@ -8,6 +8,7 @@ import org.projectcontinuum.core.commons.model.LoopNode
 import org.projectcontinuum.core.commons.validation.loop.LoopScopes
 
 /** The units the workflow validator delegates to, each checked on its own. */
+@Suppress("LargeClass")
 class WorkflowValidatorUnitsTest {
 
   private val table = ContinuumWorkflowModel.NodePort(name = "table", contentType = "application/x-parquet")

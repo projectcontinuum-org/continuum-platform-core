@@ -35,6 +35,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertSame
 import kotlin.test.assertTrue
 
+@Suppress("LargeClass")
 class WorkflowServiceTest {
 
   private lateinit var workflowClient: WorkflowClient

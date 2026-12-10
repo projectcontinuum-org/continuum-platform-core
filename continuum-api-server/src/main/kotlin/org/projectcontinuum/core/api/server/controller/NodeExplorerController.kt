@@ -28,6 +28,8 @@ import org.springframework.web.bind.annotation.RestController
 import io.swagger.v3.oas.annotations.parameters.RequestBody as OpenApiRequestBody
 
 /** The node registry. Not user-scoped: every caller sees the same nodes, so no operation carries a security requirement. */
+// LargeClass: OpenAPI annotation boilerplate; springdoc does not support extracting annotations from handler methods.
+@Suppress("LargeClass")
 @RestController
 @RequestMapping("/api/v1/node-explorer", produces = ["application/json"])
 @Tag(name = ApiTags.NODE_EXPLORER)

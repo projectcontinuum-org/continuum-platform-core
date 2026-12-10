@@ -1,5 +1,6 @@
 package org.projectcontinuum.core.bridge.handler
 
+import org.projectcontinuum.core.bridge.model.NodeRegistration
 import org.projectcontinuum.core.bridge.registration.ExpiryDecision
 import org.projectcontinuum.core.bridge.registration.KafkaRecordTimestamp
 import org.projectcontinuum.core.bridge.registration.RegistrationExpiryPolicy
@@ -37,14 +38,24 @@ class FeatureRegistrationHandler(
   }
 
   /**
-   * Builds the consumer bean Spring Cloud Stream binds to the feature registration topic. Failures are caught and
-   * logged so one bad message cannot stop the consumer; the worker repeats the announcement at its next interval.
+   * Builds the consumer bean Spring Cloud Stream binds to the feature registration topic. The bean name (the
+   * [Bean] annotation value) is what Spring Cloud Stream's function definition references; the method name is kept
+   * different from the class name to avoid confusion.
+   *
+   * Failures are caught and logged so one bad message cannot stop the consumer; the worker repeats the announcement
+   * at its next interval.
    */
   @Bean("continuum-core-event-FeatureRegistration-input")
-  fun featureRegistrationHandler(): Consumer<Message<FeatureRegistrationRequest>> = Consumer { message ->
+  // A consumer boundary catch-all: any failure in one message (bad payload, database down) must not stop the
+  // consumer, because the worker repeats the announcement at its next interval. Catching the broad Exception
+  // base is intentional here — this is the last line of defence before the Kafka consumer loop.
+  @Suppress("TooGenericExceptionCaught")
+  fun handleRegistration(): Consumer<Message<FeatureRegistrationRequest>> = Consumer { message ->
     try {
       handle(message = message)
     } catch (e: Exception) {
+      // A consumer boundary catch-all: any failure in one message (bad payload, database down) must not stop the
+      // consumer, because the worker repeats the announcement at its next interval.
       logger.error("Error processing feature registration message", e)
     }
   }
@@ -75,18 +86,20 @@ class FeatureRegistrationHandler(
     // Store the node under every category path of the message. A legacy message (no time to live) is stored with
     // no expiry, which keeps the node resolvable by id but unlisted.
     nodeTreeSyncService.sync(
-      nodeId = request.nodeId,
-      name = nodeData.title,
-      taskQueue = request.taskQueue,
-      workerId = request.workerId,
-      featureId = request.featureId,
-      nodeManifest = nodeManifest,
-      documentationMarkdown = request.documentationMarkdown.toString(),
+      registration = NodeRegistration(
+        nodeId = request.nodeId,
+        name = nodeData.title,
+        taskQueue = request.taskQueue,
+        workerId = request.workerId,
+        featureId = request.featureId,
+        nodeManifest = nodeManifest,
+        documentationMarkdown = request.documentationMarkdown.toString(),
+        extensions = request.extensions.toString(),
+        registeredAt = request.registeredAtTimestampUtc,
+        lastSeenAt = now,
+        expiresAt = (expiry as? ExpiryDecision.ExpiresAt)?.instant,
+      ),
       categories = request.categories.map { it.toString() },
-      extensions = request.extensions.toString(),
-      registeredAt = request.registeredAtTimestampUtc,
-      lastSeenAt = now,
-      expiresAt = (expiry as? ExpiryDecision.ExpiresAt)?.instant,
     )
 
     logger.debug(

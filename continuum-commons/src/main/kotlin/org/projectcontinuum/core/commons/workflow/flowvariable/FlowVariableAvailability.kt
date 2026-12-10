@@ -146,6 +146,46 @@ object FlowVariableAvailability {
     // The target's own cached output, read raw (not stripped of `iteration`): see KDoc above.
     val own = FlowVariables.extract(ports = nodeToOutputsMap[targetNodeId].orEmpty())
 
+    // Build the three kinds of variable rows (inherited, set-only, built-in) from the merge result and the
+    // target's own output, then assemble the final Availability.
+    val rows = buildVariableRows(
+      detailed = detailed,
+      own = own,
+      isLoopTarget = isLoopTarget,
+      targetNodeId = targetNodeId,
+      topology = topology,
+    )
+
+    val conflicts = detailed.conflicts.map { conflict ->
+      VariableConflict(name = conflict.key, keptFromNodeId = conflict.keptFromNodeId, ignoredFromNodeId = conflict.ignoredFromNodeId)
+    }
+    val onlyBuiltIn = rows.inheritedRows.isEmpty() && rows.setOnlyRows.isEmpty()
+    return Availability(
+      variables = rows.inheritedRows + rows.setOnlyRows + rows.builtinRows,
+      conflicts = conflicts,
+      onlyBuiltIn = onlyBuiltIn,
+      someAncestorNotRun = hasUncachedAncestor(workflow = workflow, topology = topology, targetNodeId = targetNodeId, nodeToOutputsMap = nodeToOutputsMap),
+    )
+  }
+
+  /** The three variable-row lists built from the merge result and the target's own output. */
+  private data class VariableRows(
+    val inheritedRows: List<AvailableVariable>,
+    val setOnlyRows: List<AvailableVariable>,
+    val builtinRows: List<AvailableVariable>,
+  )
+
+  /**
+   * Builds the inherited, set-only and built-in variable rows. Each row is an [AvailableVariable] with the
+   * right origin (INHERITED, OVERRIDDEN, SET or BUILTIN) and scope.
+   */
+  private fun buildVariableRows(
+    detailed: FlowVariableMerger.DetailedResult,
+    own: Map<String, Any>,
+    isLoopTarget: Boolean,
+    targetNodeId: String,
+    topology: LoopTopology,
+  ): VariableRows {
     // Every inherited name, folded with the target's own value where it set one too.
     val inheritedRows = detailed.variables.map { (name, sourced) ->
       val ownValue = own[name]
@@ -178,17 +218,7 @@ object FlowVariableAvailability {
         ),
       )
     }
-
-    val conflicts = detailed.conflicts.map { conflict ->
-      VariableConflict(name = conflict.key, keptFromNodeId = conflict.keptFromNodeId, ignoredFromNodeId = conflict.ignoredFromNodeId)
-    }
-    val onlyBuiltIn = inheritedRows.isEmpty() && setOnlyRows.isEmpty()
-    return Availability(
-      variables = inheritedRows + setOnlyRows + builtinRows,
-      conflicts = conflicts,
-      onlyBuiltIn = onlyBuiltIn,
-      someAncestorNotRun = hasUncachedAncestor(workflow = workflow, topology = topology, targetNodeId = targetNodeId, nodeToOutputsMap = nodeToOutputsMap),
-    )
+    return VariableRows(inheritedRows = inheritedRows, setOnlyRows = setOnlyRows, builtinRows = builtinRows)
   }
 
   private fun FlowVariableMerger.VariableOrigin.toScope(): VariableScope = when (this) {

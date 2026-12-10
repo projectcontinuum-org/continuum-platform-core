@@ -8,7 +8,6 @@ import org.projectcontinuum.core.commons.validation.WorkflowIssue
 import org.projectcontinuum.core.commons.validation.WorkflowValidator
 import org.projectcontinuum.core.commons.validation.loop.LoopConditionValidator
 import org.projectcontinuum.core.loopcondition.LoopConditionValidators
-import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.stereotype.Component
 
 /**
@@ -24,15 +23,9 @@ import org.springframework.stereotype.Component
 @Component
 class WorkflowSpecValidator(
   nodeExplorerService: NodeExplorerService,
-  conditionValidator: LoopConditionValidator,
+  /** The loop condition validator; defaults to the cel-java full-CEL validator. Tests may inject a fake. */
+  conditionValidator: LoopConditionValidator = LoopConditionValidators.default,
 ) {
-
-  /** Spring's constructor: loop conditions are checked by the cel-java validator. */
-  @Autowired
-  constructor(nodeExplorerService: NodeExplorerService) : this(
-    nodeExplorerService = nodeExplorerService,
-    conditionValidator = LoopConditionValidators.default,
-  )
 
   private val validator = WorkflowValidator(
     conditionValidator = conditionValidator,

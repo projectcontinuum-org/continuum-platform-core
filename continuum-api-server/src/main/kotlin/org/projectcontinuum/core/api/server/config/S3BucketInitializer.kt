@@ -80,8 +80,8 @@ class S3BucketInitializer(
           .build(),
       )
       logger.info("Bucket '$bucketName' already exists in MinIO")
-    } catch (e: NoSuchBucketException) {
-      // Create the bucket if it doesn't exist
+    } catch (@Suppress("SwallowedException") e: NoSuchBucketException) {
+      // The bucket does not exist; create it. The exception itself carries nothing useful to log.
       logger.info("Bucket '$bucketName' does not exist. Creating it...")
       s3Client.createBucket(
         CreateBucketRequest.builder()
@@ -89,7 +89,7 @@ class S3BucketInitializer(
           .build(),
       )
       logger.info("Bucket '$bucketName' created successfully in MinIO")
-    } catch (e: Exception) {
+    } catch (@Suppress("TooGenericExceptionCaught") e: Exception) {
       logger.error("Error checking/creating bucket '$bucketName': ${e.message}", e)
       throw e
     } finally {

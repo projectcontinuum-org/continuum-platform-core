@@ -8,6 +8,7 @@ import org.projectcontinuum.core.commons.model.LoopNode
 import org.projectcontinuum.core.commons.node.builtin.LoopNodeDescriptor
 
 /** Loop structure rules, loop property checks and the collapsed-graph cycle check of [WorkflowValidator]. */
+@Suppress("LargeClass")
 class WorkflowValidatorLoopStructureTest {
 
   private val table = ContinuumWorkflowModel.NodePort(name = "table", contentType = "application/x-parquet")

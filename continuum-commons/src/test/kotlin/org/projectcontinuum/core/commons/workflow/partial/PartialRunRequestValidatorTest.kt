@@ -10,6 +10,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 /** Request rules of [PartialRunRequestValidator]; pure, no Temporal involved. */
+@Suppress("LargeClass")
 class PartialRunRequestValidatorTest {
 
   private val validator = PartialRunRequestValidator()

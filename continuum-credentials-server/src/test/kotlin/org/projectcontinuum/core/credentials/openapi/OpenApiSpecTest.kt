@@ -6,11 +6,11 @@ import org.junit.jupiter.api.Assertions.assertNotEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.projectcontinuum.core.credentials.config.H2JdbcConfig
-import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.beans.factory.annotation.Qualifier
 import org.springframework.boot.test.context.SpringBootTest
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc
 import org.springframework.context.annotation.Import
+import org.springframework.test.context.TestConstructor
 import org.springframework.test.web.servlet.MockMvc
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
@@ -43,7 +43,11 @@ import java.io.File
 )
 @Import(H2JdbcConfig::class)
 @AutoConfigureMockMvc
-class OpenApiSpecTest {
+@TestConstructor(autowireMode = TestConstructor.AutowireMode.ALL)
+class OpenApiSpecTest(
+  private val mockMvc: MockMvc,
+  @param:Qualifier("requestMappingHandlerMapping") private val handlerMapping: RequestMappingHandlerMapping,
+) {
 
   companion object {
     /** `src/test/resources/application.yml` shadows the main one, so the real springdoc/server settings are imported. */
@@ -51,13 +55,6 @@ class OpenApiSpecTest {
     private const val CONTROLLER_PACKAGE = "org.projectcontinuum.core.credentials"
     private val HTTP_METHODS = setOf("get", "put", "post", "delete", "patch", "head", "options", "trace")
   }
-
-  @Autowired
-  private lateinit var mockMvc: MockMvc
-
-  @Autowired
-  @Qualifier("requestMappingHandlerMapping")
-  private lateinit var handlerMapping: RequestMappingHandlerMapping
 
   private val objectMapper = ObjectMapper()
 

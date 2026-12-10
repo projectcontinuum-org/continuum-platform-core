@@ -37,6 +37,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
+@Suppress("LargeClass")
 class WorkflowScheduleServiceTest {
 
   private lateinit var scheduleClient: ScheduleClient

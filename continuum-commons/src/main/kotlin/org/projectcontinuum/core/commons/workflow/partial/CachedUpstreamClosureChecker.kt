@@ -58,18 +58,27 @@ class CachedUpstreamClosureChecker {
 
     // Judge every edge once and record what it says about the cached nodes it feeds
     val findings = Findings()
-    for (edge in workflow.edges) {
-      // A loop unit is judged as a whole: any cached member means the unit's external inputs must be consistent
-      val cachedMembers = cachedMembersFed(edge = edge, graph = graph, reusableNodeIds = reusableNodeIds)
-      if (cachedMembers.isEmpty()) continue
-      val kind = findingOf(edge = edge, context = context) ?: continue
-      // A loop that runs again is named by its own id; any other provider by its node id
-      val providerId = if (kind == Finding.LOOP_RUNS_AGAIN) graph.unitIdOf(nodeId = edge.source) else edge.source
-      cachedMembers.forEach { nodeId -> findings.add(kind = kind, nodeId = nodeId, providerId = providerId) }
-    }
+    workflow.edges.forEach { edge -> processEdge(edge = edge, graph = graph, reusableNodeIds = reusableNodeIds, context = context, findings = findings) }
 
     // Report in `nodes` order so the messages are stable
     return findings.messages(nodeIdsInOrder = workflow.nodes.map { node -> node.id })
+  }
+
+  /** Processes one edge: finds cached members it feeds and records any finding against them. */
+  private fun processEdge(
+    edge: ContinuumWorkflowModel.Edge,
+    graph: PartialRunGraph,
+    reusableNodeIds: Set<String>,
+    context: EdgeContext,
+    findings: Findings,
+  ) {
+    // A loop unit is judged as a whole: any cached member means the unit's external inputs must be consistent.
+    val cachedMembers = cachedMembersFed(edge = edge, graph = graph, reusableNodeIds = reusableNodeIds)
+    if (cachedMembers.isEmpty()) return
+    val kind = findingOf(edge = edge, context = context) ?: return
+    // A loop that runs again is named by its own id; any other provider by its node id.
+    val providerId = if (kind == Finding.LOOP_RUNS_AGAIN) graph.unitIdOf(nodeId = edge.source) else edge.source
+    cachedMembers.forEach { nodeId -> findings.add(kind = kind, nodeId = nodeId, providerId = providerId) }
   }
 
   /**

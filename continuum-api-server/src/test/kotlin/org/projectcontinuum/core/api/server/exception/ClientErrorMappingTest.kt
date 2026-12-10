@@ -16,9 +16,10 @@ import org.projectcontinuum.core.api.server.controller.WorkflowRunController
 import org.projectcontinuum.core.api.server.entity.jpa.WorkflowRunSummaryEntity
 import org.projectcontinuum.core.api.server.service.WorkflowRunService
 import org.projectcontinuum.core.api.server.service.WorkflowService
-import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest
 import org.springframework.http.MediaType
+import org.springframework.test.context.TestConstructor
+import org.springframework.test.context.TestConstructor.AutowireMode
 import org.springframework.test.context.bean.override.mockito.MockitoBean
 import org.springframework.test.web.servlet.MockMvc
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get
@@ -29,16 +30,12 @@ import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
 
 /** Client mistakes (RSQL filters, requests Temporal rejects) are 400 problems, not 500s. */
 @WebMvcTest(WorkflowRunController::class, WorkflowController::class)
-class ClientErrorMappingTest {
-
-  @Autowired
-  private lateinit var mockMvc: MockMvc
-
-  @MockitoBean
-  private lateinit var workflowRunService: WorkflowRunService
-
-  @MockitoBean
-  private lateinit var workflowService: WorkflowService
+@TestConstructor(autowireMode = AutowireMode.ALL)
+class ClientErrorMappingTest(
+  private val mockMvc: MockMvc,
+  @MockitoBean private val workflowRunService: WorkflowRunService,
+  @MockitoBean private val workflowService: WorkflowService,
+) {
 
   private fun stubRunFilterFailure(failure: RuntimeException) {
     whenever(
