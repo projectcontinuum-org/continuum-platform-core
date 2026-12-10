@@ -1,0 +1,53 @@
+name: Changed Paths
+
+# Reusable workflow: tells the caller whether a pull request changes a file that matches a pattern.
+# The `main` ruleset requires the checks of pr-unit-tests.yml, openapi-spec-check.yml and pr-maven-central-check.yml.
+# A workflow skipped by a trigger-level `paths:` filter never reports its check, so a pull request that touches none
+# of those paths (docs, Renovate config, workflow-only changes) could never merge. Those workflows therefore always
+# run and gate their real job on this result: a job skipped by `if:` counts as passing for the ruleset.
+on:
+  workflow_call:
+    inputs:
+      pattern:
+        description: 'Extended regular expression (grep -E) matched against every changed file path'
+        required: true
+        type: string
+    outputs:
+      relevant:
+        description: "'true' when a changed file matches the pattern; always 'true' outside pull requests"
+        value: ${{ jobs.detect.outputs.relevant }}
+
+permissions:
+  contents: read
+  pull-requests: read
+
+jobs:
+  detect:
+    name: Detect changed paths
+    runs-on: ubuntu-latest
+    outputs:
+      relevant: ${{ steps.match.outputs.relevant }}
+    steps:
+      - name: Match changed files against the pattern
+        id: match
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT: ${{ github.event_name }}
+          REPO: ${{ github.repository }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          PATTERN: ${{ inputs.pattern }}
+        run: |
+          if [ "$EVENT" != "pull_request" ]; then
+            echo "relevant=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          files=$(gh api --paginate "repos/$REPO/pulls/$PR_NUMBER/files" --jq '.[].filename')
+          echo "Changed files:"
+          echo "$files"
+          # A here-string, not a pipe: grep -q closing the pipe early would fail the step under pipefail.
+          if grep -Eq "$PATTERN" <<< "$files"; then
+            echo "relevant=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "No changed file matches the pattern; the dependent jobs are skipped."
+            echo "relevant=false" >> "$GITHUB_OUTPUT"
+          fi

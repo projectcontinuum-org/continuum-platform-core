@@ -3,16 +3,10 @@ name: Maven Central Version Check
 # Warns (never fails) when platformVersion is already on Maven Central. A PR does not have to bump the version:
 # that happens at release time, and the release workflow runs the same script in fail mode before it publishes.
 # Every continuum-* module shares platformVersion (gradle.properties).
+# The workflow always starts on a pull request because the `main` ruleset requires the check; it runs only when the
+# pull request changes a file the pattern below matches, otherwise the job is skipped (= passing).
 on:
   pull_request:
-    paths:
-      - 'continuum-*/**'
-      - 'gradle.properties'
-      - 'settings.gradle.kts'
-      - 'build.gradle.kts'
-      - 'gradle/**'
-      - '.github/scripts/check-maven-central.js'
-      - '.github/workflows/pr-maven-central-check.yml'
 
 concurrency:
   group: maven-central-check-${{ github.event.pull_request.number }}
@@ -22,8 +16,19 @@ permissions:
   contents: read
 
 jobs:
+  changes:
+    name: Detect changed paths
+    permissions:
+      contents: read
+      pull-requests: read
+    uses: ./.github/workflows/changed-paths.yml
+    with:
+      pattern: '^(continuum-[^/]*/|gradle\.properties$|settings\.gradle\.kts$|build\.gradle\.kts$|gradle/|\.github/scripts/check-maven-central\.js$|\.github/workflows/(pr-maven-central-check|changed-paths)\.yml$)'
+
   check:
     name: Maven artifacts not yet published
+    needs: changes
+    if: needs.changes.outputs.relevant == 'true'
     runs-on: ubuntu-latest
     steps:
       # LFS: every checkout that builds modules fetches the bundled binaries (DuckDB extensions), not pointer files.

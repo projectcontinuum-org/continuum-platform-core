@@ -63,6 +63,7 @@ This release is a security and multi-tenancy hardening release. Every workflow, 
 - CONTNM-195: Code formatting: Spotless 8.12.0 + ktlint 1.8.0 for every module; `spotlessCheck` in `check`/`build` and CI; the whole code base reformatted once (formatting only, no behavior change)
 - Static analysis: Detekt 1.23.8 static code analysis with a Spring Boot best-practice config; 294 violations fixed across all modules; `detekt` in `check`/`build` and CI
 - CONTNM-206: Dependency updates and vulnerability checks: a Renovate config (`renovate.json`, on the org's shared preset) raises weekly grouped update PRs, a Dependency Submission workflow feeds the Gradle dependency graph to GitHub (Dependabot alerts), and a Dependency Review check fails a pull request that adds a high or critical vulnerability
+- CONTNM-206: CI: the checks the `main` ruleset requires (`Unit tests`, OpenAPI drift and lint, Maven Central version check) now always report on a pull request, skipped when no relevant file changed, so docs-only and Renovate pull requests can merge (details below).
 
 ## Details
 
@@ -406,6 +407,7 @@ These endpoints had no caller left in the workbench, the orchestration service, 
 - **`dependency-submission.yml`** submits the resolved Gradle dependency graph on every push to `main` and every pull request from this repository, so Dependabot alerts cover Gradle dependencies, not only npm.
 - **`dependency-review.yml`** fails a pull request from this repository that adds or upgrades a dependency with a high or critical known vulnerability. It waits up to 10 minutes for the graph of the pull request. Pull requests from forks are skipped, because a fork cannot submit a graph.
 - **Needs an org admin, outside this repository:** install the Renovate GitHub app on the org (`renovate.json` does nothing until then) and turn on Dependabot alerts and security updates.
+- **Required checks always report.** The `main` ruleset requires `Unit tests`, `Generated specs match docs/api`, `Lint committed specs (Redocly)` and `Maven artifacts not yet published`, but their workflows only started for code paths, so a pull request that touched none of them (docs, Renovate config, workflow-only changes) waited for them forever and could not merge. `pr-unit-tests.yml`, `openapi-spec-check.yml` and `pr-maven-central-check.yml` now always start on a pull request; the reusable `changed-paths.yml` checks the changed files against the same paths as before and skips the real jobs when nothing matches (a skipped job counts as passing). Code pull requests run the same checks as before.
 
 ### Removed modules
 
