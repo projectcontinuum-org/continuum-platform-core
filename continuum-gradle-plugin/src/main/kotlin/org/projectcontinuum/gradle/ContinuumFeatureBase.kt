@@ -21,13 +21,19 @@ object ContinuumFeatureBase {
   // Default versions — matching the current ecosystem
   const val DEFAULT_CONTINUUM_VERSION = "0.0.6"
   const val DEFAULT_CONTINUUM_GROUP = "org.projectcontinuum.core"
-  const val DEFAULT_SPRING_BOOT_VERSION = "4.0.6"
-  const val DEFAULT_SPRING_CLOUD_VERSION = "2025.1.1"
-  const val DEFAULT_TEMPORAL_VERSION = "1.28.0"
+  const val DEFAULT_SPRING_BOOT_VERSION = "4.2.0"
+  const val DEFAULT_SPRING_CLOUD_VERSION = "2026.0.0"
+  const val DEFAULT_TEMPORAL_VERSION = "1.42.0"
   const val DEFAULT_AWS_SDK_VERSION = "2.30.7"
-  const val DEFAULT_JACKSON_VERSION = "3.1.2"
-  const val DEFAULT_KOTLIN_VERSION = "2.2.21"
-  const val DEFAULT_JIB_FROM_IMAGE = "eclipse-temurin:21-jre"
+  const val DEFAULT_JACKSON_VERSION = "3.1.8"
+  const val DEFAULT_KOTLIN_VERSION = "2.4.21"
+  const val DEFAULT_JIB_FROM_IMAGE = "eclipse-temurin:25-jre"
+
+  /** protobuf-java line workers stay on (Temporal, Parquet and Hadoop are built against it); the Boot BOM would give 4.x. */
+  const val PROTOBUF_JAVA_VERSION = "3.25.8"
+
+  /** Java version of the toolchain every feature and worker module compiles and runs tests with. */
+  const val JAVA_TOOLCHAIN_VERSION = 25
 
   /**
    * Creates and configures the shared ContinuumExtension if it doesn't already exist.
@@ -69,7 +75,7 @@ object ContinuumFeatureBase {
     // Configure Java toolchain
     project.extensions.configure<JavaPluginExtension> {
       toolchain {
-        languageVersion.set(JavaLanguageVersion.of(21))
+        languageVersion.set(JavaLanguageVersion.of(JAVA_TOOLCHAIN_VERSION))
       }
       withJavadocJar()
       withSourcesJar()
@@ -109,6 +115,11 @@ object ContinuumFeatureBase {
     if (isKotlin) {
       project.extensions.extraProperties["kotlin.version"] = ext.kotlinVersion.get()
     }
+
+    // The Spring Boot 4.2 BOM manages protobuf-java 4.x, but Temporal, Parquet and Hadoop (and so every worker) are
+    // built against protobuf-java 3.25.x. The property must be set before the BOM is imported so the dependency
+    // management plugin resolves 3.25.8 instead of overriding the starter's own version with 4.x.
+    project.extensions.extraProperties["protobuf-java.version"] = PROTOBUF_JAVA_VERSION
 
     // Import BOMs via Spring dependency management
     project.extensions.configure<DependencyManagementExtension> {

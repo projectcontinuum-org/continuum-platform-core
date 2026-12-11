@@ -2,9 +2,9 @@ plugins {
   kotlin("jvm")
   kotlin("plugin.spring")
   kotlin("plugin.jpa")
-  id("org.springframework.boot") version "4.0.6"
+  id("org.springframework.boot") version "4.2.0"
   id("io.spring.dependency-management") version "1.1.7"
-  id("com.google.cloud.tools.jib") version "3.4.4"
+  id("com.google.cloud.tools.jib") version "3.5.5"
 }
 
 group = "org.projectcontinuum.core"
@@ -13,7 +13,7 @@ version = property("platformVersion").toString()
 
 java {
   toolchain {
-    languageVersion = JavaLanguageVersion.of(21)
+    languageVersion = JavaLanguageVersion.of(25)
   }
 }
 
@@ -40,7 +40,7 @@ dependencies {
     }
   }
 
-  // Swagger-UI Dependencies (springdoc 3.0.x = Spring Boot 4.0.x; version in gradle/libs.versions.toml)
+  // Swagger-UI Dependencies (springdoc 3.2.x = Spring Boot 4.2.x; version in gradle/libs.versions.toml)
   implementation(libs.springdoc.openapi.starter.webmvc.ui)
   // springdoc/swagger-core read models with Jackson 2. Its Kotlin module makes non-null fields `required`
   // (version from the Spring Boot BOM; the app itself serializes with Jackson 3, tools.jackson).
@@ -104,9 +104,9 @@ springBoot {
 
 dependencyManagement {
   imports {
-    mavenBom("io.temporal:temporal-bom:1.28.0")
+    mavenBom("io.temporal:temporal-bom:1.42.0")
     mavenBom("software.amazon.awssdk:bom:2.30.7")
-    mavenBom("org.springframework.ai:spring-ai-bom:2.0.0")
+    mavenBom("org.springframework.ai:spring-ai-bom:2.1.0")
   }
 }
 
@@ -145,7 +145,7 @@ apply(from = rootProject.file("gradle/openapi-spec.gradle.kts"))
 
 jib {
   from {
-    image = "eclipse-temurin:21-jre"
+    image = "eclipse-temurin:25-jre"
   }
 
   to {

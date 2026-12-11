@@ -3,7 +3,11 @@ server:
   port: 8080
   # Honour X-Forwarded-Prefix/Host/Proto from the proxy (Traefik stripPrefix /credentials-manager), so Swagger UI and
   # the / -> /ui/ redirect keep the external prefix.
-  forward-headers-strategy: framework
+  request:
+    header:
+      forwarded:
+        strategy: framework
+        use-prefix: true
   error:
     include-message: always
     include-stacktrace: on_param

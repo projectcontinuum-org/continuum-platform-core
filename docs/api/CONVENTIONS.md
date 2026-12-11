@@ -6,8 +6,8 @@ The drift test in each service (`OpenApiSpecTest`) enforces most of them.
 ## Library and versions
 
 - `springdoc-openapi-starter-webmvc-ui` comes from the version catalog `gradle/libs.versions.toml`
-  (`implementation(libs.springdoc.openapi.starter.webmvc.ui)`). springdoc 3.0.x matches Spring Boot 4.0.x. Bump both together.
-- springdoc 3.0.x / swagger-core 2.2.x still introspect models with **Jackson 2** (`com.fasterxml`), while the services
+  (`implementation(libs.springdoc.openapi.starter.webmvc.ui)`). springdoc 3.2.x matches Spring Boot 4.2.x. Bump both together.
+- springdoc 3.2.x / swagger-core 2.2.x/3.0 still introspect models with **Jackson 2** (`com.fasterxml`), while the services
   serialize with Jackson 3 (`tools.jackson`). Both are on the classpath on purpose; the split goes away only when
   swagger-core moves to Jackson 3. For Kotlin nullability (non-null = `required`), each service needs
   `com.fasterxml.jackson.module:jackson-module-kotlin` (`runtimeOnly`, version from the Boot BOM) and `kotlin-reflect`.
@@ -23,7 +23,11 @@ The drift test in each service (`OpenApiSpecTest`) enforces most of them.
 
 ```yaml
 server:
-  forward-headers-strategy: framework   # keep X-Forwarded-Prefix/Host/Proto in Swagger redirects and server URLs
+  request:
+    header:
+      forwarded:
+        strategy: framework   # keep X-Forwarded-Prefix/Host/Proto in Swagger redirects and server URLs
+        use-prefix: true      # Spring Boot 4.2: the prefix is only honoured when asked for explicitly
 springdoc:
   api-docs:
     enabled: ${CONTINUUM_API_DOCS_ENABLED:true}
@@ -44,7 +48,7 @@ continuum.core.api-docs:
   the filter removes those headers from the request.
 - `springdoc.override-with-generic-response: false`: operations document their own errors; the advice's handlers must
   not be attached to every operation.
-- Server URL: by default springdoc derives it from the request. With `forward-headers-strategy: framework` that includes
+- Server URL: by default springdoc derives it from the request. With `server.request.header.forwarded.strategy: framework` and `use-prefix: true` that includes
   `X-Forwarded-Prefix` (Traefik `stripPrefix` sets it for `/api-server` and `/credentials-manager`), so the URL is absolute
   and right for direct access, the workbench prefixes and openapi-generator. `CONTINUUM_API_DOCS_SERVER_URL`, when set,
   replaces it with one fixed absolute URL (`OpenApiCustomizer`).
@@ -81,6 +85,8 @@ continuum.core.api-docs:
   phantom `200` springdoc adds (declare all responses explicitly on the operation).
 - One error contract for all services: RFC 9457 `ProblemDetail`, media type `application/problem+json`.
   - Shared component schema `ProblemDetail` (`type`, `title`, `status`, `detail`, `instance`; `type` is `about:blank` unless set).
+    `instance` is the request path: each service's `config.ProblemDetailInstanceConfig` (an `ErrorResponse.Interceptor`) sets it
+    when the handler did not, because Spring Framework 7.1 no longer does.
   - api-server only: `WorkflowValidationProblem` = `ProblemDetail` + `errors` and `warnings` (arrays of `WorkflowIssue`).
   - Services migrating from `Map<String,String>` bodies keep an `error` property with the same text (documented as
     deprecated) so existing clients that read `.error` keep working.

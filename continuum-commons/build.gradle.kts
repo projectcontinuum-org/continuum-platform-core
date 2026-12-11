@@ -12,7 +12,7 @@ version = property("platformVersion").toString()
 
 java {
   toolchain {
-    languageVersion = JavaLanguageVersion.of(21)
+    languageVersion = JavaLanguageVersion.of(25)
   }
   withJavadocJar()
   withSourcesJar()
@@ -76,11 +76,11 @@ dependencies {
 
 // Test-only builders (e.g. LoopWorkflowBuilder) are shared with other modules' tests through this jar. It is a
 // plain consumable configuration, so it is NOT part of the published library.
-val testClassesJar by tasks.registering(Jar::class) {
+val testClassesJar = tasks.register<Jar>(name = "testClassesJar") {
   archiveClassifier.set("test-classes")
   from(sourceSets.test.get().output)
 }
-val testClassesElements by configurations.creating {
+val testClassesElements = configurations.create("testClassesElements") {
   isCanBeConsumed = true
   isCanBeResolved = false
 }
@@ -88,11 +88,16 @@ artifacts {
   add("testClassesElements", testClassesJar)
 }
 
+// Keep protobuf-java on 3.25.x. The Spring Boot BOM manages protobuf-java 4.x (the line cel-java needs), but Temporal's
+// serviceclient, Parquet/Hadoop and the feature workers are built against 3.25.x, so this module must not pull 4.x in.
+// The `protobuf-java.version` property is read by the dependency-management plugin and overrides the BOM's version.
+extra["protobuf-java.version"] = "3.25.8"
+
 dependencyManagement {
   imports {
-    mavenBom("org.springframework.boot:spring-boot-dependencies:4.0.6")
-    mavenBom("org.springframework.cloud:spring-cloud-dependencies:2025.0.0")
-    mavenBom("io.temporal:temporal-bom:1.28.0")
+    mavenBom("org.springframework.boot:spring-boot-dependencies:4.2.0")
+    mavenBom("org.springframework.cloud:spring-cloud-dependencies:2026.0.0")
+    mavenBom("io.temporal:temporal-bom:1.42.0")
   }
 }
 

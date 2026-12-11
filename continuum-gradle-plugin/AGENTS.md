@@ -23,7 +23,9 @@ Core platform team. Published to Maven Central as `org.projectcontinuum.core:con
 
 - README: every change here updates the repository root `README.md` (module table, plugin ids and defaults) in the same change (root `AGENTS.md`, "User Preferences").
 - The plugin uses `afterEvaluate` to read `continuum { }` extension values — changes to extension defaults take effect in the next evaluation, not immediately in `apply()`.
-- `DEFAULT_*` constants define current ecosystem defaults. Update them when bumping platform-wide versions.
+- `DEFAULT_*` constants define current ecosystem defaults. Update them when bumping platform-wide versions. Current defaults: Spring Boot 4.2.0, Spring Cloud 2026.0.0, Temporal 1.42.0, Kotlin 2.4.21, Jackson 3.1.8, AWS SDK 2.30.7, Jib base image `eclipse-temurin:25-jre`, Java toolchain 25 (`JAVA_TOOLCHAIN_VERSION`). The plugin's own classpath carries Kotlin/allopen 2.4.21, the Spring Boot plugin 4.2.0 and Jib 3.5.5, and it is built with a Java 25 toolchain, so consumers need JDK 25 and Gradle 9.x.
+- `ContinuumFeatureBaseDefaultsTest` pins these defaults; change it with the constants.
+- The plugin sets `protobuf-java.version` to 3.25.8 (`PROTOBUF_JAVA_VERSION`) before it imports the Spring Boot BOM, so feature workers stay on protobuf-java 3.25.x (the Boot 4.2 BOM manages 4.x, and the dependency-management plugin would otherwise override the starter's version). The property must stay ahead of the `imports` block; `ContinuumProtobufPinTest` guards it.
 - Tests (`ContinuumFeaturePluginTest`, `ContinuumWorkerPluginTest`) use Gradle TestKit — they apply the plugin to a temporary project and verify task outcomes.
 
 ## Verification

@@ -13,7 +13,7 @@ version = property("platformVersion").toString()
 
 java {
   toolchain {
-    languageVersion = JavaLanguageVersion.of(21)
+    languageVersion = JavaLanguageVersion.of(25)
   }
   withJavadocJar()
   withSourcesJar()
@@ -42,7 +42,7 @@ dependencies {
   implementation(project(":continuum-commons"))
   implementation(project(":continuum-avro-schemas"))
 
-  // Jackson dependencies (Jackson 3.x for Spring Boot 4.0)
+  // Jackson dependencies (Jackson 3.x for Spring Boot 4.x)
   implementation("tools.jackson.module:jackson-module-kotlin")
   // Jackson 2.x module needed by Temporal SDK (which still uses Jackson 2.x internally)
   implementation("com.fasterxml.jackson.module:jackson-module-kotlin:2.21.2")
@@ -70,11 +70,16 @@ dependencies {
   testImplementation("org.springframework.cloud:spring-cloud-stream-test-binder")
 }
 
+// Keep protobuf-java on 3.25.x. The Spring Boot BOM manages protobuf-java 4.x (the line cel-java needs), but Temporal's
+// serviceclient, Parquet/Hadoop and the feature workers are built against 3.25.x, so this module must not pull 4.x in.
+// The `protobuf-java.version` property is read by the dependency-management plugin and overrides the BOM's version.
+extra["protobuf-java.version"] = "3.25.8"
+
 dependencyManagement {
   imports {
-    mavenBom("org.springframework.boot:spring-boot-dependencies:4.0.6")
-    mavenBom("org.springframework.cloud:spring-cloud-dependencies:2025.1.1")
-    mavenBom("io.temporal:temporal-bom:1.28.0")
+    mavenBom("org.springframework.boot:spring-boot-dependencies:4.2.0")
+    mavenBom("org.springframework.cloud:spring-cloud-dependencies:2026.0.0")
+    mavenBom("io.temporal:temporal-bom:1.42.0")
     mavenBom("software.amazon.awssdk:bom:2.30.7")
   }
 }

@@ -111,7 +111,8 @@ internal class NodeStorageTransfer(
         if (IContinuumNodeActivity.NodeOutputSystemPort.isSystemPort(portId)) {
           throw NodeRuntimeException(
             isRetriable = false,
-            workflowId = Activity.getExecutionContext().info.workflowId,
+            // The workflow id is nullable in Temporal 1.42 (absent only for standalone activities); report it as empty then.
+            workflowId = Activity.getExecutionContext().info.workflowId ?: "",
             nodeId = nodeId,
             message = "Node '$nodeId' wrote output port '$portId'. Port ids starting with " +
               "'${IContinuumNodeActivity.NodeOutputSystemPort.SYSTEM_PORT_PREFIX}' are reserved for system keys " +

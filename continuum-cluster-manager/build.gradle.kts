@@ -3,9 +3,9 @@ import com.github.gradle.node.npm.task.NpmTask
 plugins {
   kotlin("jvm")
   kotlin("plugin.spring")
-  id("org.springframework.boot") version "4.0.6"
+  id("org.springframework.boot") version "4.2.0"
   id("io.spring.dependency-management") version "1.1.7"
-  id("com.google.cloud.tools.jib") version "3.4.4"
+  id("com.google.cloud.tools.jib") version "3.5.5"
   id("com.github.node-gradle.node") version "3.2.1"
 }
 
@@ -15,7 +15,7 @@ version = property("platformVersion").toString()
 
 java {
   toolchain {
-    languageVersion = JavaLanguageVersion.of(21)
+    languageVersion = JavaLanguageVersion.of(25)
   }
 }
 
@@ -29,7 +29,7 @@ dependencies {
   implementation("org.springframework.boot:spring-boot-starter-web")
   implementation("org.springframework.boot:spring-boot-starter-actuator")
 
-  // Swagger-UI Dependencies (springdoc 3.0.x = Spring Boot 4.0.x; version in gradle/libs.versions.toml)
+  // Swagger-UI Dependencies (springdoc 3.2.x = Spring Boot 4.2.x; version in gradle/libs.versions.toml)
   implementation(libs.springdoc.openapi.starter.webmvc.ui)
 
   // Kubernetes client
@@ -109,7 +109,7 @@ node {
 
 val frontendDist = file("frontend/dist")
 
-val frontendInstall by tasks.registering(NpmTask::class) {
+val frontendInstall = tasks.register<NpmTask>(name = "frontendInstall") {
   description = "Install frontend npm dependencies"
   group = "frontend"
   args.set(listOf("install"))
@@ -117,7 +117,7 @@ val frontendInstall by tasks.registering(NpmTask::class) {
   outputs.dir(file("frontend/node_modules"))
 }
 
-val frontendBuild by tasks.registering(NpmTask::class) {
+val frontendBuild = tasks.register<NpmTask>(name = "frontendBuild") {
   description = "Build the frontend (Vite + React)"
   group = "frontend"
   dependsOn(frontendInstall)
@@ -131,7 +131,7 @@ val frontendBuild by tasks.registering(NpmTask::class) {
   outputs.dir(frontendDist)
 }
 
-val copyFrontend by tasks.registering(Copy::class) {
+val copyFrontend = tasks.register<Copy>(name = "copyFrontend") {
   description = "Copy built frontend into Spring Boot static resources"
   group = "frontend"
   dependsOn(frontendBuild)
@@ -143,7 +143,7 @@ tasks.named("processResources") {
   dependsOn(copyFrontend)
 }
 
-val frontendClean by tasks.registering(Delete::class) {
+val frontendClean = tasks.register<Delete>(name = "frontendClean") {
   description = "Clean frontend build output"
   group = "frontend"
   delete(frontendDist)
@@ -155,7 +155,7 @@ tasks.named("clean") {
 
 jib {
   from {
-    image = "eclipse-temurin:21-jre"
+    image = "eclipse-temurin:25-jre"
   }
 
   to {

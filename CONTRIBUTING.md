@@ -12,7 +12,7 @@ By contributing, you agree that your contributions are licensed under the [Apach
 
 ## Development setup
 
-You will need **JDK 21** ([Eclipse Temurin](https://adoptium.net/) is recommended). Docker is needed to run the local stack.
+You will need **JDK 25** ([Eclipse Temurin](https://adoptium.net/) is recommended). Docker is needed to run the local stack.
 
 ```bash
 git clone https://github.com/<your-username>/continuum-platform-core.git
@@ -38,13 +38,13 @@ To run the full stack locally, use [continuum-local-setup](https://github.com/pr
 
 1. Fork the repository and create a branch from `main`.
 2. Keep each pull request focused on one change.
-3. Make sure the build and tests above pass locally, and add or update tests for behavior you change. Run `./gradlew spotlessApply` before pushing so `./gradlew spotlessCheck` passes, and run `./gradlew detekt` to catch code-quality issues (both are part of `./gradlew check`/`build` and CI).
+3. Make sure the build and tests above pass locally, and add or update tests for behavior you change. Run `./gradlew spotlessApply` before pushing so `./gradlew spotlessCheck` passes (part of `./gradlew check`/`build` and CI).
 4. Write a clear commit message and pull request description: a short imperative summary line (for example "Fix retry config validation"), followed by the reason for the change.
 5. Open the pull request against `main` and respond to review feedback. A maintainer will merge it once it is approved and CI passes.
 
 ## Dependency updates
 
-Renovate opens grouped dependency update PRs every Monday (settings in `renovate.json` and the org-wide preset in `projectcontinuum-org/.github`). Review them like any other PR. Minor and major updates of Spring Boot, springdoc, swagger-core, protobuf, cel-java, Detekt and Kotlin are held back until someone ticks them in the Dependency Dashboard issue, because their versions must match (see `gradle/libs.versions.toml`). A PR that adds a dependency with a high or critical known vulnerability fails the Dependency Review check.
+Renovate opens grouped dependency update PRs every Monday (settings in `renovate.json` and the org-wide preset in `projectcontinuum-org/.github`). Review them like any other PR. Minor and major updates of Spring Boot, springdoc, swagger-core, protobuf, cel-java and Kotlin are held back until someone ticks them in the Dependency Dashboard issue, because their versions must match (see `gradle/libs.versions.toml`). A PR that adds a dependency with a high or critical known vulnerability fails the Dependency Review check.
 
 ## Other Continuum repositories
 
