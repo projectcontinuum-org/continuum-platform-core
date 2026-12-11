@@ -68,6 +68,14 @@ dependencies {
   testImplementation("org.mockito.kotlin:mockito-kotlin:5.3.1")
   testImplementation("org.springframework.cloud:spring-cloud-stream-test-support")
   testImplementation("org.springframework.cloud:spring-cloud-stream-test-binder")
+
+  // ---------------------------------------------------------------------------------------------------------------
+  // Security (CVE) fixes. ALL direct dependencies added only to lift a vulnerable transitive dependency to a fixed
+  // version go in this section, and only here, each with its advisory id and the first fixed version. Remove an
+  // entry once the upstream dependency ships the fix.
+  // ---------------------------------------------------------------------------------------------------------------
+  // kafka-clients 4.4.0 declares lz4-java 1.11.2: GHSA-mcr4-qmvw-px4g (high) and two more, fixed in 1.11.4
+  implementation(libs.lz4.java)
 }
 
 // Keep protobuf-java on 3.25.x. The Spring Boot BOM manages protobuf-java 4.x (the line cel-java needs), but Temporal's

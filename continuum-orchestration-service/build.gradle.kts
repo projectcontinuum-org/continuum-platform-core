@@ -72,6 +72,14 @@ dependencies {
   testImplementation("org.springframework.cloud:spring-cloud-stream-test-binder")
   // spike.CelInWorkflowSpikeTest calls cel-java directly (in-workflow evaluation + replay regression test)
   testImplementation(libs.cel)
+
+  // ---------------------------------------------------------------------------------------------------------------
+  // Security (CVE) fixes. ALL direct dependencies added only to lift a vulnerable transitive dependency to a fixed
+  // version go in this section, and only here, each with its advisory id and the first fixed version. Remove an
+  // entry once the upstream dependency ships the fix.
+  // ---------------------------------------------------------------------------------------------------------------
+  // kafka-clients 4.4.0 declares lz4-java 1.11.2: GHSA-mcr4-qmvw-px4g (high) and two more, fixed in 1.11.4
+  implementation(libs.lz4.java)
 }
 
 dependencyManagement {

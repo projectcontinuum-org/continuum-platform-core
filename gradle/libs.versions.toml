@@ -14,6 +14,12 @@ cel = "0.15.0"
 # constraint in those two build files only; feature workers, continuum-commons and the worker starter stay on protobuf
 # 3.25.x because their build files override the Spring Boot BOM's protobuf-java.version.
 protobuf = "4.36.2"
+# lz4-java (at.yawk.lz4) comes in through kafka-clients 4.4.0, which declares 1.11.2; the Spring Boot BOM does not manage it.
+# 1.11.2 to 1.11.3 carry GHSA-mcr4-qmvw-px4g (high, native library extraction to a shared temp dir) and two more advisories,
+# all fixed in 1.11.4. Applied as a direct dependency in the "Security (CVE) fixes" section of every platform module that
+# resolves it (message-bridge, orchestration-service, worker starter); further CVE pins go in that section too. The Gradle plugin does not pin it: CVEs in a feature's own dependencies are the
+# feature developers' to manage. Drop the pins when kafka-clients declares 1.11.4 or later.
+lz4 = "1.11.4"
 # Code formatting (root build.gradle.kts): Spotless runs ktlint over every module's Kotlin sources and Gradle scripts.
 # ktlint rules and code style live in the root .editorconfig.
 spotless = "8.12.0"
@@ -24,6 +30,7 @@ springdoc-openapi-starter-webmvc-ui = { module = "org.springdoc:springdoc-openap
 swagger-annotations = { module = "io.swagger.core.v3:swagger-annotations", version.ref = "swagger" }
 cel = { module = "dev.cel:cel", version.ref = "cel" }
 protobuf-java-util = { module = "com.google.protobuf:protobuf-java-util", version.ref = "protobuf" }
+lz4-java = { module = "at.yawk.lz4:lz4-java", version.ref = "lz4" }
 
 [plugins]
 spotless = { id = "com.diffplug.spotless", version.ref = "spotless" }
