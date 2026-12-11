@@ -9,6 +9,7 @@ import org.gradle.api.tasks.InputDirectory
 import org.gradle.api.tasks.PathSensitive
 import org.gradle.api.tasks.PathSensitivity
 import org.gradle.api.tasks.TaskAction
+import org.gradle.work.DisableCachingByDefault
 import java.io.File
 import java.net.URLClassLoader
 
@@ -16,7 +17,11 @@ import java.net.URLClassLoader
  * Gradle task that validates all classes implementing ContinuumNodeModel
  * are annotated with @ContinuumNode. Runs after compilation to provide
  * a clear build-time error when the annotation is missing.
+ *
+ * The task produces no output files, so there is nothing to cache or restore; caching is disabled explicitly
+ * (Gradle 9 requires every task type to state its caching intent).
  */
+@DisableCachingByDefault(because = "Produces no outputs, it only validates compiled classes")
 abstract class ValidateContinuumNodeAnnotationTask : DefaultTask() {
 
   @get:InputDirectory

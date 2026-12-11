@@ -3039,7 +3039,6 @@ components:
       description: "One flow variable the target node has, and where it comes from."
       properties:
         inheritedValue:
-          type: "null"
           description: "Only present for `origin: overridden`: the value the target\
             \ would have inherited had it not set its own."
         name:
@@ -3283,6 +3282,7 @@ components:
             \ runs the node."
           example: org.projectcontinuum.feature.base.analytics.node.TextNormalizerNodeModel
         nodeProgress:
+          description: Latest progress reported by the worker during a run.
           oneOf:
           - $ref: "#/components/schemas/NodeProgress"
           - type: "null"
@@ -3313,6 +3313,7 @@ components:
           description: JSONForms UI schema the workbench renders the property dialog
             from. Not used by the backend.
         retryOptions:
+          description: Per-node override of the Temporal activity retry policy.
           oneOf:
           - $ref: "#/components/schemas/NodeRetryOptions"
           - type: "null"
@@ -3378,6 +3379,8 @@ components:
           description: Display name.
           example: Text Normalizer
         nodeInfo:
+          description: "For a node: its registered definition (ports, default properties,\
+            \ schemas). Null for categories."
           oneOf:
           - $ref: "#/components/schemas/NodeData"
           - type: "null"
@@ -3563,6 +3566,11 @@ components:
         totalPages:
           type: integer
           format: int64
+      required:
+      - number
+      - size
+      - totalElements
+      - totalPages
     PagedModelString:
       type: object
       properties:
@@ -3572,6 +3580,9 @@ components:
             type: string
         page:
           $ref: "#/components/schemas/PageMetadata"
+      required:
+      - content
+      - page
     PagedModelWorkflowRunSummary:
       type: object
       properties:
@@ -3581,6 +3592,9 @@ components:
             $ref: "#/components/schemas/WorkflowRunSummary"
         page:
           $ref: "#/components/schemas/PageMetadata"
+      required:
+      - content
+      - page
     PortData:
       type: object
       description: "One output of a node. A produced port references its Parquet file\
@@ -3769,6 +3783,8 @@ components:
             while data flows.
           example: false
         data:
+          description: Runtime state set by the orchestrator. Absent until the run
+            reaches this edge.
           oneOf:
           - $ref: "#/components/schemas/WorkflowEdgeData"
           - type: "null"
@@ -3887,6 +3903,7 @@ components:
           $ref: "#/components/schemas/CanvasPosition"
           description: Position of the node in the editor canvas.
         positionAbsolute:
+          description: Absolute canvas position (React Flow). Not used by the backend.
           oneOf:
           - $ref: "#/components/schemas/CanvasPosition"
           - type: "null"

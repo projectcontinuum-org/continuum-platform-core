@@ -34,7 +34,7 @@ abstract class ContinuumExtension {
   /** Whether to configure Maven Central publishing via JReleaser */
   abstract val publishToMavenCentral: Property<Boolean>
 
-  /** Jib `from` (base) image for worker container builds. Default: "eclipse-temurin:21-jre" */
+  /** Jib `from` (base) image for worker container builds. Default: "eclipse-temurin:25-jre" */
   abstract val jibFromImage: Property<String>
 
   /**

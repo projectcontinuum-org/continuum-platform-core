@@ -11,7 +11,7 @@ version = property("platformVersion").toString()
 
 java {
   toolchain {
-    languageVersion = JavaLanguageVersion.of(21)
+    languageVersion = JavaLanguageVersion.of(25)
   }
   withSourcesJar()
   withJavadocJar()
@@ -24,11 +24,11 @@ repositories {
 
 dependencies {
   // Plugin APIs — these are the plugins our convention plugins apply programmatically
-  implementation("org.jetbrains.kotlin:kotlin-gradle-plugin:2.2.0")
-  implementation("org.jetbrains.kotlin:kotlin-allopen:2.2.0")
+  implementation("org.jetbrains.kotlin:kotlin-gradle-plugin:2.4.21")
+  implementation("org.jetbrains.kotlin:kotlin-allopen:2.4.21")
   implementation("io.spring.gradle:dependency-management-plugin:1.1.7")
-  implementation("org.springframework.boot:spring-boot-gradle-plugin:4.0.6")
-  implementation("com.google.cloud.tools:jib-gradle-plugin:3.4.1")
+  implementation("org.springframework.boot:spring-boot-gradle-plugin:4.2.0")
+  implementation("com.google.cloud.tools:jib-gradle-plugin:3.5.5")
   implementation("org.jreleaser:jreleaser-gradle-plugin:1.23.0")
 
   // Test dependencies

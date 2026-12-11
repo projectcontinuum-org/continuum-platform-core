@@ -19,8 +19,8 @@
       "dependencyDashboardApproval": true
     },
     {
-      "description": "Detekt 1.23.8 is built against the Kotlin 2.0.21 compiler pinned in the root build.gradle.kts; Kotlin and Detekt minor or major steps need that pin reviewed",
-      "matchPackageNames": ["/^io\\.gitlab\\.arturbosch\\.detekt/", "/^org\\.jetbrains\\.kotlin/"],
+      "description": "Kotlin follows the version managed by the Spring Boot BOM; a minor or major step is a deliberate, tested bump",
+      "matchPackageNames": ["/^org\\.jetbrains\\.kotlin/"],
       "matchUpdateTypes": ["minor", "major"],
       "dependencyDashboardApproval": true
     }

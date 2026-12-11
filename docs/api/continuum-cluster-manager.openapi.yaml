@@ -1043,6 +1043,7 @@ components:
             \ or suspended) workbenches."
           example: analysis
         resources:
+          description: Compute and storage; defaults apply when omitted.
           oneOf:
           - $ref: "#/components/schemas/WorkbenchResources"
           - type: "null"
@@ -1195,6 +1196,7 @@ components:
           description: New container image (must start with an allowed image prefix).
           example: projectcontinuum/continuum-workbench:0.0.15
         resources:
+          description: New compute and storage values; only the given fields change.
           oneOf:
           - $ref: "#/components/schemas/WorkbenchResourcesUpdate"
           - type: "null"

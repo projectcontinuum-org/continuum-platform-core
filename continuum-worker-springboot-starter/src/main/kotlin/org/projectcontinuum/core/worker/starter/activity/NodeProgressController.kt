@@ -59,12 +59,15 @@ internal class NodeProgressController(
     private var interrupted = false
 
     /** Records [e]; with [interrupt], interrupts the activity thread unless the activity already finished. */
-    fun cancel(e: ActivityCompletionException, interrupt: Boolean) = synchronized(lock) {
-      if (closed || exception != null) return
-      exception = e
-      if (interrupt) {
-        interrupted = true
-        activityThread.interrupt()
+    fun cancel(e: ActivityCompletionException, interrupt: Boolean) {
+      synchronized(lock) {
+        // Only the first cancellation counts, and nothing happens once the activity has finished.
+        if (closed || exception != null) return
+        exception = e
+        if (interrupt) {
+          interrupted = true
+          activityThread.interrupt()
+        }
       }
     }
 

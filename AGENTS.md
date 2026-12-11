@@ -83,7 +83,7 @@ When the user requests a durable behavior change, record it here or in the relev
 - Every API change keeps `docs/api/ENDPOINT_INVENTORY.md` and `docs/api/CONVENTIONS.md` in sync with the code, in the same change: the inventory always matches what the endpoints do today, and CONVENTIONS.md always matches how the specs are built today (steps 1 and 2 of "Rule for AI agents" below). Never leave either describing a removed endpoint, class, schema or rule
 - Every change updates the release notes in the same change: add it to `release_notes/RELEASE_NOTES_v<platformVersion>.md`, where `<platformVersion>` is the current value in `gradle.properties` (the version being prepared). Never edit the file of a version that has already been released (a `release/<version>` tag exists); if the current version is already released, bump `platformVersion` or ask first. Put it under the matching module section in "Details", add a line to "Highlights" or "Upgrade notes" when it is client-visible or breaking, and correct any existing line the change makes untrue. Report the task as not done while the release notes are stale
 - Every change to a module updates the README.md that documents it, in the same change: the module's own README.md if it has one, otherwise the repository root README.md. Keep what a reader runs or relies on true: module lists and tables, setup and run commands, ports, configuration and environment variables, endpoints, node lists, versions and badges, and project-structure trees. Remove what the change deleted, add what it introduced, and correct anything it made untrue. If no README section is affected, say so in the report instead of skipping the check. Report the task as not done while a README is stale
-- Code style and static analysis are enforced: Spotless/ktlint for formatting, Detekt for code quality; both are part of `check`/`build`; run `./gradlew spotlessApply` to reformat and `./gradlew detekt` to analyze; no wildcard imports (except `org.gradle.kotlin.dsl.*`); long lines are allowed (`max-line-length` disabled)
+- Code style and static analysis are enforced: Spotless/ktlint for formatting (part of `check`/`build`); run `./gradlew spotlessApply` to reformat; there is no Detekt (it does not support the Kotlin 2.4 compiler); no wildcard imports (except `org.gradle.kotlin.dsl.*`); long lines are allowed (`max-line-length` disabled)
 
 ## API Documentation Contract
 
@@ -113,7 +113,7 @@ If any step cannot be done (for example the lint cannot run), say so in the repo
 
 ### Reference
 - Errors are RFC 9457 `ProblemDetail` (`application/problem+json`). Identity headers are documented as security schemes, never as parameters. Internal endpoints (operator, ForwardAuth) belong to the `internal` spec group only.
-- `springdoc` comes from `gradle/libs.versions.toml` and tracks the Spring Boot line (springdoc 3.0.x for Boot 4.0.x); upgrade both together.
+- `springdoc` comes from `gradle/libs.versions.toml` and tracks the Spring Boot line (springdoc 3.2.x for Boot 4.2.x); upgrade both together.
 - Each documented service (api-server, cluster-manager, credentials-server) has `OpenApiSpecTest`, which fails when the generated spec differs from the committed `docs/api/<module>.openapi.yaml`. CI (`.github/workflows/openapi-spec-check.yml`) repeats that check, fails on an unreviewed spec diff, and lints the specs with Redocly (`redocly.yaml`).
 
 ## Project Reference
@@ -138,13 +138,6 @@ If any step cannot be done (for example the lint cannot run), say so in the repo
 ```
 
 Run `spotlessApply` before reporting any Kotlin or Gradle-script change as done. The ktlint rules live in `ktlintRules` in the root `build.gradle.kts`; versions are `spotless` and `ktlint` in `gradle/libs.versions.toml`; keep the root `.editorconfig` in line with the rules for IDEs.
-
-**Run static analysis:**
-```bash
-./gradlew detekt   # run static analysis; part of check/build and CI
-```
-
-The Detekt rules are in `config/detekt/detekt.yml`; the version is `detekt` in `gradle/libs.versions.toml`. Run `./gradlew detekt` before reporting any Kotlin change as done. Fix violations in the code, or adjust the config in `detekt.yml` if a rule is a false positive — never suppress with `@Suppress` without an explanatory comment.
 
 **Run tests (all):**
 ```bash
@@ -290,12 +283,14 @@ Flow variables (small JSON key/value pairs) travel beside the data ports under t
 
 | | Version |
 |-|---------|
-| Kotlin | 2.2.0 |
-| Spring Boot | 4.0.6 |
-| JDK | 21 (Eclipse Temurin) |
-| Temporal BOM | 1.28.0 (orchestration uses 1.35.0) |
+| Kotlin | 2.4.21 |
+| Spring Boot | 4.2.0 |
+| JDK / Java toolchain | 25 (Eclipse Temurin; images `eclipse-temurin:25-jre`) |
+| Gradle | 9.9.4 (wrapper; Gradle 8.14 cannot run on JDK 25) |
+| Temporal BOM | 1.42.0 (`continuum-knime-base` still 1.28.0) |
 | AWS SDK BOM | 2.30.7 |
-| Spring Cloud | 2025.1.1 |
+| Spring Cloud | 2026.0.0 |
+| protobuf-java | `continuum-commons`, the worker starter and every feature worker (the Gradle plugin sets `protobuf-java.version` before importing the Boot BOM) pin 3.25.8; loop-condition, orchestration and api-server use the Boot BOM's 4.x |
 | cel-java (`dev.cel:cel`) | 0.15.0 (`gradle/libs.versions.toml` alias `cel`; only in `continuum-loop-condition`, so only orchestration and api-server get it and its protobuf-java 4.36.2 / guava 33.7.2-jre; commons and workers stay on protobuf-java 3.25.x) |
 | protobuf-java-util (orchestration, api-server) | 4.36.2 (catalog `protobuf-java-util`, a dependency constraint in those two build files: matches the protobuf-java 4.36.2 that cel-java brings, instead of Temporal's 3.25.x; bump it together with cel-java's protobuf-java) |
 | `platformVersion` | 0.0.23 (in `gradle.properties`) |

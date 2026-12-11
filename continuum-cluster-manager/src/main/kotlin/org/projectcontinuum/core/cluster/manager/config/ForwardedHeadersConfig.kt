@@ -10,7 +10,7 @@ import org.springframework.web.filter.ForwardedHeaderFilter
 
 /**
  * Honours `X-Forwarded-Prefix/Host/Proto` from the reverse proxy, so redirects (`/` → `/ui/`, Swagger UI) and the
- * OpenAPI server URL keep the external prefix. This is what `server.forward-headers-strategy=framework` would
+ * OpenAPI server URL keep the external prefix. This is what `server.request.header.forwarded.strategy=framework` would
  * register, with one exception: `GET /api/v1/workbench/authorize`.
  *
  * Traefik ForwardAuth calls `/authorize` with the original request's host in `X-Forwarded-Host`, and the endpoint

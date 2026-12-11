@@ -215,7 +215,7 @@ git lfs pull
 cd docker
 docker compose up -d
 
-# Build & run the backend
+# Build & run the backend (needs JDK 25; the Gradle wrapper is 9.x)
 ./gradlew :continuum-api-server:bootRun --args='--server.port=8080'
 
 # (In another terminal) Build and run Message Bridge (Kafka → MQTT)
@@ -272,24 +272,6 @@ workflow, so a build or PR fails on any unformatted file.
 ./gradlew spotlessApply   # reformat every module's .kt and .gradle.kts files
 ./gradlew spotlessCheck   # verify; part of check/build, and run in CI
 ```
-
-### Static analysis (Detekt)
-
-Kotlin sources are also analyzed with **Detekt** 1.23.8 (`io.gitlab.arturbosch.detekt`, catalog alias `libs.plugins.detekt`)
-for code-quality issues (complexity, potential bugs, naming, exceptions, etc.). The `detekt-formatting` ruleset is
-not used — Spotless/ktlint owns formatting. The config is in `config/detekt/detekt.yml`, tuned for Spring Boot
-idioms (constructor injection preferred over `@Autowired`, `LargeClass` excludes test sources, `LongParameterList`
-thresholds accommodate Spring constructors and MVC controllers).
-
-`detekt` is part of `./gradlew check`/`build` and the Unit Tests CI workflow, so a PR fails on any violation. Run it
-on demand:
-
-```bash
-./gradlew detekt   # run static analysis; part of check/build and CI
-```
-
-Fix violations in the code, or adjust `config/detekt/detekt.yml` if a rule is a false positive. Never suppress with
-`@Suppress` without an explanatory comment.
 
 ### Node registration (heartbeat and expiry)
 

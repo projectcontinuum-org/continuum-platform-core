@@ -10,7 +10,7 @@ version = property("platformVersion").toString()
 
 java {
   toolchain {
-    languageVersion = JavaLanguageVersion.of(21)
+    languageVersion = JavaLanguageVersion.of(25)
   }
 }
 
@@ -18,8 +18,9 @@ repositories {
   mavenCentral()
 }
 
-// Not published. Only continuum-orchestration-service and continuum-api-server depend on this module: cel-java brings
-// protobuf-java 4.x and guava 33.x, which must not reach continuum-commons, feature workers or continuum-knime-base.
+// Not published. Only continuum-orchestration-service and continuum-api-server depend on this module: cel-java needs
+// protobuf-java 4.x (the version the Spring Boot BOM manages, so no override here) and guava 33.x, which must not reach
+// continuum-commons, feature workers or continuum-knime-base (those two pin protobuf-java to 3.25.x themselves).
 dependencies {
   // The contract this module implements (LoopConditionValidator, LoopConditionEvaluator, issue codes) is part of its API.
   api(project(":continuum-commons"))
@@ -36,9 +37,9 @@ dependencies {
 
 dependencyManagement {
   imports {
-    mavenBom("org.springframework.boot:spring-boot-dependencies:4.0.6")
+    mavenBom("org.springframework.boot:spring-boot-dependencies:4.2.0")
     // Versions of continuum-commons' own dependencies (Temporal), the same BOM commons builds with
-    mavenBom("io.temporal:temporal-bom:1.28.0")
+    mavenBom("io.temporal:temporal-bom:1.42.0")
   }
 }
 

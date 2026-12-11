@@ -72,7 +72,11 @@ springdoc:
 server:
   # Honour X-Forwarded-Prefix/Host/Proto from the proxy (Traefik stripPrefix /api-server, nginx), so Swagger UI
   # redirects and the generated server URL keep the external prefix.
-  forward-headers-strategy: framework
+  request:
+    header:
+      forwarded:
+        strategy: framework
+        use-prefix: true
 
 continuum.core.api-docs:
   # Adds the "internal" group (admin endpoints) to /v3/api-docs/internal and Swagger UI. Needs the docs enabled.
