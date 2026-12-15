@@ -5,14 +5,16 @@
 springdoc = "3.2.1"
 # swagger-core version that springdoc above is built against (springdoc-openapi parent POM `swagger-api.version`)
 swagger = "3.0.0"
-# Google cel-java: loop condition validator and evaluator (continuum-loop-condition only; it brings protobuf-java 4.x and
-# guava 33.x, so nothing that feature workers depend on may use it)
+# Google cel-java: loop condition validator and evaluator (continuum-loop-condition only, which only the orchestration
+# service and the api-server depend on; it brings guava 33.x, so keep it away from commons and the feature workers)
 cel = "0.15.0"
-# protobuf-java-util for the two services that get cel-java (orchestration-service, api-server): cel-java raises
-# protobuf-java to 4.36.2 there, while Temporal's serviceclient still declares protobuf-java-util 3.25.x. Keep the util
-# on the same version as protobuf-java (Temporal's own CI tests the pair together on 4.x). Applied as a dependency
-# constraint in those two build files only; feature workers, continuum-commons and the worker starter stay on protobuf
-# 3.25.x because their build files override the Spring Boot BOM's protobuf-java.version.
+# protobuf policy: protobuf-java and protobuf-java-util are on ONE line, 4.36.2, in every platform module and every feature
+# repo. The Spring Boot BOM manages it (property `protobuf-java.version`); the Gradle plugin constant
+# ContinuumFeatureBase.PROTOBUF_JAVA_VERSION must equal this value (ContinuumProtobufPinTest) and the root task
+# `verifyProtobufVersions` checks what every platform module resolves. Why: cel-java 0.15.0 (loop conditions) needs
+# protobuf-java 4.x, and a single line avoids an untested mix inside any JVM. Temporal 1.42 and gRPC still declare 3.25.x,
+# so Temporal runs outside its declared range: re-run the end-to-end system suites before every Temporal, gRPC, Boot or
+# protobuf bump, and revisit this decision once Temporal declares protobuf 4.x.
 protobuf = "4.36.2"
 # lz4-java (at.yawk.lz4) comes in through kafka-clients 4.4.0, which declares 1.11.2; the Spring Boot BOM does not manage it.
 # 1.11.2 to 1.11.3 carry GHSA-mcr4-qmvw-px4g (high, native library extraction to a shared temp dir) and two more advisories,
@@ -29,7 +31,6 @@ ktlint = "1.8.0"
 springdoc-openapi-starter-webmvc-ui = { module = "org.springdoc:springdoc-openapi-starter-webmvc-ui", version.ref = "springdoc" }
 swagger-annotations = { module = "io.swagger.core.v3:swagger-annotations", version.ref = "swagger" }
 cel = { module = "dev.cel:cel", version.ref = "cel" }
-protobuf-java-util = { module = "com.google.protobuf:protobuf-java-util", version.ref = "protobuf" }
 lz4-java = { module = "at.yawk.lz4:lz4-java", version.ref = "lz4" }
 
 [plugins]

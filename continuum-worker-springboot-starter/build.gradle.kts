@@ -78,11 +78,6 @@ dependencies {
   implementation(libs.lz4.java)
 }
 
-// Keep protobuf-java on 3.25.x. The Spring Boot BOM manages protobuf-java 4.x (the line cel-java needs), but Temporal's
-// serviceclient, Parquet/Hadoop and the feature workers are built against 3.25.x, so this module must not pull 4.x in.
-// The `protobuf-java.version` property is read by the dependency-management plugin and overrides the BOM's version.
-extra["protobuf-java.version"] = "3.25.8"
-
 dependencyManagement {
   imports {
     mavenBom("org.springframework.boot:spring-boot-dependencies:4.2.0")

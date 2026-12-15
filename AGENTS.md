@@ -290,9 +290,8 @@ Flow variables (small JSON key/value pairs) travel beside the data ports under t
 | Temporal BOM | 1.42.0 (`continuum-knime-base` still 1.28.0) |
 | AWS SDK BOM | 2.30.7 |
 | Spring Cloud | 2026.0.0 |
-| protobuf-java | `continuum-commons`, the worker starter and every feature worker (the Gradle plugin sets `protobuf-java.version` before importing the Boot BOM) pin 3.25.8; loop-condition, orchestration and api-server use the Boot BOM's 4.x |
-| cel-java (`dev.cel:cel`) | 0.15.0 (`gradle/libs.versions.toml` alias `cel`; only in `continuum-loop-condition`, so only orchestration and api-server get it and its protobuf-java 4.36.2 / guava 33.7.2-jre; commons and workers stay on protobuf-java 3.25.x) |
-| protobuf-java-util (orchestration, api-server) | 4.36.2 (catalog `protobuf-java-util`, a dependency constraint in those two build files: matches the protobuf-java 4.36.2 that cel-java brings, instead of Temporal's 3.25.x; bump it together with cel-java's protobuf-java) |
+| protobuf-java and protobuf-java-util | 4.36.2 in every module and every feature repo (one line, no pins): catalog entry `protobuf`, plugin constant `PROTOBUF_JAVA_VERSION`, managed by the Boot BOM. Guards: `ContinuumProtobufPinTest` (constant = catalog = default Boot BOM) and the root task `./gradlew verifyProtobufVersions` (part of `check`; resolves compile and runtime classpath of commons, starter, message-bridge, orchestration, api-server and loop-condition). Temporal 1.42 and gRPC declare 3.25.x, so re-run the system suites before every Temporal, gRPC, Boot or protobuf bump |
+| cel-java (`dev.cel:cel`) | 0.15.0 (`gradle/libs.versions.toml` alias `cel`; only in `continuum-loop-condition`, so only orchestration and api-server get it and its guava 33.7.2-jre; commons and workers stay free of it) |
 | `platformVersion` | 0.0.23 (in `gradle.properties`) |
 
 #### Infrastructure ports (docker-compose)
@@ -331,7 +330,7 @@ PRs that touch any `continuum-*` module or shared build files (`settings.gradle.
 - [continuum-worker-springboot-starter/AGENTS.md](continuum-worker-springboot-starter/AGENTS.md) — Spring Boot starter that wraps all workers: S3 I/O, Temporal activity, progress reporting, credential resolution
 - [continuum-orchestration-service/AGENTS.md](continuum-orchestration-service/AGENTS.md) — Temporal workflow + InitializeActivity; DAG parallel execution engine
 - [continuum-api-server/AGENTS.md](continuum-api-server/AGENTS.md) — REST API: workflow CRUD, node registry, execution trigger, DuckDB node output preview
-- [continuum-loop-condition/AGENTS.md](continuum-loop-condition/AGENTS.md) — cel-java Loop condition validator and evaluator behind the commons interfaces; dependency boundary for protobuf-java 4.x
+- [continuum-loop-condition/AGENTS.md](continuum-loop-condition/AGENTS.md) — cel-java Loop condition validator and evaluator behind the commons interfaces; dependency boundary for guava 33.x
 - [continuum-credentials-server/AGENTS.md](continuum-credentials-server/AGENTS.md) — AES-GCM encrypted credential store with embedded React UI
 - [continuum-cluster-manager/AGENTS.md](continuum-cluster-manager/AGENTS.md) — Kubernetes lifecycle manager for per-user workbench pods
 - [continuum-gradle-plugin/AGENTS.md](continuum-gradle-plugin/AGENTS.md) — convention plugins for feature modules and workers; @ContinuumNode annotation validator

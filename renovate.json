@@ -13,7 +13,7 @@
       "dependencyDashboardApproval": true
     },
     {
-      "description": "protobuf and cel-java must stay on matching lines (see gradle/libs.versions.toml)",
+      "description": "protobuf is managed through the Spring Boot BOM and the catalog entry; cel-java and protobuf are bumped together (see gradle/libs.versions.toml)",
       "matchPackageNames": ["/^com\\.google\\.protobuf:/", "/^dev\\.cel:/"],
       "matchUpdateTypes": ["minor", "major"],
       "dependencyDashboardApproval": true

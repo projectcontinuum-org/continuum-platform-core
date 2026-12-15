@@ -29,8 +29,13 @@ object ContinuumFeatureBase {
   const val DEFAULT_KOTLIN_VERSION = "2.4.21"
   const val DEFAULT_JIB_FROM_IMAGE = "eclipse-temurin:25-jre"
 
-  /** protobuf-java line workers stay on (Temporal, Parquet and Hadoop are built against it); the Boot BOM would give 4.x. */
-  const val PROTOBUF_JAVA_VERSION = "3.25.8"
+  /**
+   * The one protobuf-java line of the whole workspace. It must equal the `protobuf` entry of the platform's
+   * `gradle/libs.versions.toml` (ContinuumProtobufPinTest fails when either changes alone) and the value the default
+   * Spring Boot BOM manages. It is still set explicitly before the BOM import so a feature repository that overrides
+   * `springBootVersion` cannot silently move protobuf to another line.
+   */
+  const val PROTOBUF_JAVA_VERSION = "4.36.2"
 
   /** Java version of the toolchain every feature and worker module compiles and runs tests with. */
   const val JAVA_TOOLCHAIN_VERSION = 25
@@ -116,9 +121,9 @@ object ContinuumFeatureBase {
       project.extensions.extraProperties["kotlin.version"] = ext.kotlinVersion.get()
     }
 
-    // The Spring Boot 4.2 BOM manages protobuf-java 4.x, but Temporal, Parquet and Hadoop (and so every worker) are
-    // built against protobuf-java 3.25.x. The property must be set before the BOM is imported so the dependency
-    // management plugin resolves 3.25.8 instead of overriding the starter's own version with 4.x.
+    // The workspace runs one protobuf-java line. The property is read by the dependency management plugin when the
+    // BOM is imported, so it has to be set first; it keeps the line fixed even when a feature repository imports a
+    // different Spring Boot version.
     project.extensions.extraProperties["protobuf-java.version"] = PROTOBUF_JAVA_VERSION
 
     // Import BOMs via Spring dependency management
