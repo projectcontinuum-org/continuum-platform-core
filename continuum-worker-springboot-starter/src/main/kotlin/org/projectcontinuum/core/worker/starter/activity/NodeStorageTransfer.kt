@@ -1,12 +1,12 @@
 package org.projectcontinuum.core.worker.starter.activity
 
-import io.temporal.activity.Activity
 import org.projectcontinuum.core.commons.activity.IContinuumNodeActivity
 import org.projectcontinuum.core.commons.exception.NodeRuntimeException
 import org.projectcontinuum.core.commons.model.PortData
 import org.projectcontinuum.core.commons.model.PortDataStatus
 import org.projectcontinuum.core.commons.utils.NodeInputReader
 import org.projectcontinuum.core.commons.utils.NodeOutputWriter
+import org.projectcontinuum.core.commons.utils.requireWorkflowId
 import org.slf4j.LoggerFactory
 import software.amazon.awssdk.services.s3.model.GetObjectRequest
 import software.amazon.awssdk.services.s3.model.PutObjectRequest
@@ -111,8 +111,7 @@ internal class NodeStorageTransfer(
         if (IContinuumNodeActivity.NodeOutputSystemPort.isSystemPort(portId)) {
           throw NodeRuntimeException(
             isRetriable = false,
-            // The workflow id is nullable in Temporal 1.42 (absent only for standalone activities); report it as empty then.
-            workflowId = Activity.getExecutionContext().info.workflowId ?: "",
+            workflowId = requireWorkflowId(nodeId = nodeId, purpose = "the failing node's run"),
             nodeId = nodeId,
             message = "Node '$nodeId' wrote output port '$portId'. Port ids starting with " +
               "'${IContinuumNodeActivity.NodeOutputSystemPort.SYSTEM_PORT_PREFIX}' are reserved for system keys " +

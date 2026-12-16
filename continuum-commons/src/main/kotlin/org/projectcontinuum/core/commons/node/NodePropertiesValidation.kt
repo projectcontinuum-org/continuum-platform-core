@@ -29,7 +29,8 @@ internal fun ContinuumNodeModel.validatePropertiesOrFail(node: ContinuumWorkflow
 
 /**
  * The Temporal workflow id when called from an activity; empty outside one (e.g. in unit tests) and when Temporal
- * reports no id (its activity info declares the id nullable since 1.42).
+ * reports no id (its activity info declares the id nullable since 1.42). The id only labels the error here and keys
+ * no storage, so an empty one is harmless and deliberately not [requireWorkflowId][org.projectcontinuum.core.commons.utils.requireWorkflowId].
  */
 private fun currentWorkflowIdOrEmpty(): String = try {
   Activity.getExecutionContext().info.workflowId ?: ""

@@ -23,6 +23,7 @@ import org.projectcontinuum.core.commons.protocol.progress.NodeProgressCallback
 import org.projectcontinuum.core.commons.utils.DefaultFlowVariables
 import org.projectcontinuum.core.commons.utils.FlowVariables
 import org.projectcontinuum.core.commons.utils.NodeOutputWriter
+import org.projectcontinuum.core.commons.utils.requireWorkflowId
 import org.projectcontinuum.core.worker.starter.credential.CredentialFetcherService
 import org.slf4j.LoggerFactory
 import org.springframework.beans.factory.annotation.Value
@@ -324,15 +325,8 @@ class ContinuumNodeActivity(
     // Start a background heartbeat scheduler to keep the activity alive even when the node doesn't call
     // report() for extended periods (e.g., long model downloads or training steps).
     val activityContext = Activity.getExecutionContext()
-    // Node outputs are stored under the run's workflow id. Temporal 1.42 declares the id nullable (it is only absent
-    // for standalone activities, which this worker never runs); fail fast instead of keying storage by an empty id,
-    // which would let unrelated runs share one folder. Checked before the heartbeat scheduler starts.
-    val workflowId = activityContext.info.workflowId ?: throw NodeRuntimeException(
-      isRetriable = false,
-      workflowId = "",
-      nodeId = node.id,
-      message = "The activity has no workflow id; node outputs cannot be stored without one",
-    )
+    // Node outputs are stored under the run's workflow id; checked before the heartbeat scheduler starts.
+    val workflowId = requireWorkflowId(nodeId = node.id, purpose = "node outputs")
     val heartbeatScheduler = progressController.startHeartbeatScheduler(
       nodeId = node.id,
       activityContext = activityContext,
@@ -517,7 +511,7 @@ class ContinuumNodeActivity(
       logger.debug("Cannot serialize flow variables of node '${node.id}'", e)
       throw NodeRuntimeException(
         isRetriable = false,
-        workflowId = Activity.getExecutionContext().info.workflowId ?: "",
+        workflowId = requireWorkflowId(nodeId = node.id, purpose = "the failing node's run"),
         nodeId = node.id,
         message = "Flow variables of node '${node.id}' cannot be serialized to JSON: ${e.message}",
       )
@@ -525,7 +519,7 @@ class ContinuumNodeActivity(
     if (serializedSizeBytes > maxFlowVariablesSizeBytes) {
       throw NodeRuntimeException(
         isRetriable = false,
-        workflowId = Activity.getExecutionContext().info.workflowId ?: "",
+        workflowId = requireWorkflowId(nodeId = node.id, purpose = "the failing node's run"),
         nodeId = node.id,
         message = "Flow variables of node '${node.id}' are $serializedSizeBytes bytes, max $maxFlowVariablesSizeBytes " +
           "(continuum.core.worker.flow-variables.max-size-bytes)",

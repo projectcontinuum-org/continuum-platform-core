@@ -9,6 +9,7 @@ import org.projectcontinuum.core.commons.utils.KnimeHelper
 import org.projectcontinuum.core.commons.utils.NodeInputReader
 import org.projectcontinuum.core.commons.utils.NodeOutputWriter
 import org.projectcontinuum.core.commons.utils.TemplateHelper
+import org.projectcontinuum.core.commons.utils.requireWorkflowId
 import org.slf4j.LoggerFactory
 import java.io.File
 import java.nio.file.Path
@@ -73,14 +74,7 @@ abstract class KnimeNodeModel : ProcessNodeModel() {
     @Suppress("TooGenericExceptionCaught")
     try {
       // The working folder is keyed by the run's workflow id, the same id its node outputs are stored under.
-      // Temporal 1.42 declares the id nullable (absent only for standalone activities). Without an id the folder
-      // would be shared by unrelated runs, so fail fast instead of using an empty id.
-      val workflowId = Activity.getExecutionContext().info.workflowId ?: throw NodeRuntimeException(
-        isRetriable = false,
-        workflowId = "",
-        nodeId = node.id,
-        message = "The activity has no workflow id; the KNIME working folder cannot be resolved without one",
-      )
+      val workflowId = requireWorkflowId(nodeId = node.id, purpose = "the KNIME working folder")
       val workflowDir = resolveWorkflowDir(workflowId = workflowId, nodeId = node.id)
 
       logger.info("Generating workflow at ${workflowDir.absolutePath}")
