@@ -23,5 +23,4 @@ fun requireWorkflowId(workflowId: String?, nodeId: String, purpose: String): Str
 }
 
 /** [requireWorkflowId] for the activity running on the current thread. */
-fun requireWorkflowId(nodeId: String, purpose: String): String =
-  requireWorkflowId(Activity.getExecutionContext().info.workflowId, nodeId, purpose)
+fun requireWorkflowId(nodeId: String, purpose: String): String = requireWorkflowId(Activity.getExecutionContext().info.workflowId, nodeId, purpose)
