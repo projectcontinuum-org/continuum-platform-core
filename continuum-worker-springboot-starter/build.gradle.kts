@@ -44,8 +44,12 @@ dependencies {
 
   // Jackson dependencies (Jackson 3.x for Spring Boot 4.x)
   implementation("tools.jackson.module:jackson-module-kotlin")
-  // Jackson 2.x module needed by Temporal SDK (which still uses Jackson 2.x internally)
+  // Jackson 2.x module needed by Temporal SDK (which still uses Jackson 2.x internally). The explicit payload
+  // mapper built in TemporalPayloadMapperFactory registers these Jackson 2 modules directly, so they must be
+  // compile-scope (Temporal declares them as implementation, which hides them from this module's compile classpath).
   implementation("com.fasterxml.jackson.module:jackson-module-kotlin:2.21.2")
+  implementation("com.fasterxml.jackson.datatype:jackson-datatype-jsr310:2.21.2")
+  implementation("com.fasterxml.jackson.datatype:jackson-datatype-jdk8:2.21.2")
 
   // Temporal dependency
   implementation("io.temporal:temporal-sdk")

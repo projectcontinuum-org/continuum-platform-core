@@ -1,8 +1,6 @@
 package org.projectcontinuum.core.worker.starter.activity
 
-import com.fasterxml.jackson.module.kotlin.KotlinModule
 import io.temporal.activity.Activity
-import io.temporal.common.converter.JacksonJsonPayloadConverter
 import io.temporal.spring.boot.ActivityImpl
 import jakarta.annotation.PostConstruct
 import org.projectcontinuum.core.commons.activity.IContinuumNodeActivity
@@ -24,6 +22,7 @@ import org.projectcontinuum.core.commons.utils.DefaultFlowVariables
 import org.projectcontinuum.core.commons.utils.FlowVariables
 import org.projectcontinuum.core.commons.utils.NodeOutputWriter
 import org.projectcontinuum.core.commons.utils.requireWorkflowId
+import org.projectcontinuum.core.worker.starter.config.TemporalPayloadMapperFactory
 import org.projectcontinuum.core.worker.starter.credential.CredentialFetcherService
 import org.slf4j.LoggerFactory
 import org.springframework.beans.factory.annotation.Value
@@ -113,8 +112,7 @@ class ContinuumNodeActivity(
     const val DEFAULT_MAX_FLOW_VARIABLES_SIZE_BYTES = 65536L
 
     /** Same JSON mapping as the Temporal payload converter (see `AutoConfigure`), used to measure flow variables. */
-    private val FLOW_VARIABLES_MAPPER = JacksonJsonPayloadConverter.newDefaultObjectMapper()
-      .apply { registerModule(KotlinModule.Builder().build()) }
+    private val FLOW_VARIABLES_MAPPER = TemporalPayloadMapperFactory.createPayloadMapper()
   }
 
   /**

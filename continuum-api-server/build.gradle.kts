@@ -35,9 +35,6 @@ dependencies {
 
   // Swagger-UI Dependencies (springdoc 3.2.x = Spring Boot 4.2.x; version in gradle/libs.versions.toml)
   implementation(libs.springdoc.openapi.starter.webmvc.ui)
-  // springdoc/swagger-core read models with Jackson 2. Its Kotlin module makes non-null fields `required`
-  // (version from the Spring Boot BOM; the app itself serializes with Jackson 3, tools.jackson).
-  runtimeOnly("com.fasterxml.jackson.module:jackson-module-kotlin")
 
   // Temporal Dependencies
   implementation("io.temporal:temporal-sdk")

@@ -1,6 +1,5 @@
 package org.projectcontinuum.core.orchestration.workflow
 
-import com.fasterxml.jackson.module.kotlin.KotlinModule
 import io.temporal.api.enums.v1.EventType
 import io.temporal.api.enums.v1.IndexedValueType
 import io.temporal.client.WorkflowClient
@@ -30,6 +29,7 @@ import org.projectcontinuum.core.commons.protocol.progress.ContinuumNodeActivity
 import org.projectcontinuum.core.commons.protocol.progress.NodeProgress
 import org.projectcontinuum.core.commons.utils.FlowVariables
 import org.projectcontinuum.core.commons.workflow.IContinuumWorkflow
+import org.projectcontinuum.core.orchestration.config.TemporalPayloadMapperFactory
 import org.projectcontinuum.core.orchestration.utils.StatusHelper
 import org.projectcontinuum.core.orchestration.workflow.fixtures.FakeContinuumNodeActivity
 import org.projectcontinuum.core.orchestration.workflow.fixtures.FakeInitializeActivity
@@ -76,8 +76,8 @@ class ContinuumWorkflowTest {
   }
 
   private fun newEnv(dropOneNode: Boolean = false, initializeGate: CountDownLatch? = null): Env {
-    val mapper = JacksonJsonPayloadConverter.newDefaultObjectMapper()
-      .apply { registerModule(KotlinModule.Builder().build()) }
+    // Explicitly configured Temporal payload mapper (Jackson 2), matching the production DataConverterConfig.
+    val mapper = TemporalPayloadMapperFactory.createPayloadMapper()
     val dataConverter = DefaultDataConverter.newDefaultInstance()
       .withPayloadConverterOverrides(JacksonJsonPayloadConverter(mapper))
 

@@ -1,6 +1,5 @@
 package org.projectcontinuum.core.orchestration.config
 
-import com.fasterxml.jackson.module.kotlin.KotlinModule
 import io.temporal.client.WorkflowClientOptions
 import io.temporal.common.converter.DataConverter
 import io.temporal.common.converter.DefaultDataConverter
@@ -17,10 +16,9 @@ class DataConverterConfig {
   @Bean
   @Primary
   fun dataConverter(): DataConverter {
-    val mapper = JacksonJsonPayloadConverter.newDefaultObjectMapper()
-
-    val km = KotlinModule.Builder().build()
-    mapper.registerModule(km)
+    // The Temporal payload mapper is built explicitly and owned by the module so its Jackson 2 configuration
+    // (Temporal's JacksonJsonPayloadConverter uses Jackson 2, distinct from Spring's Jackson 3) is visible.
+    val mapper = TemporalPayloadMapperFactory.createPayloadMapper()
 
     val jacksonConverter = JacksonJsonPayloadConverter(mapper)
 

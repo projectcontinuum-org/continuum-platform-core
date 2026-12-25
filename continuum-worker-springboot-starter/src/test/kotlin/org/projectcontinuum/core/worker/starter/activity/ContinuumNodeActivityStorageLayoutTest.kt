@@ -1,6 +1,5 @@
 package org.projectcontinuum.core.worker.starter.activity
 
-import com.fasterxml.jackson.module.kotlin.KotlinModule
 import io.temporal.activity.ActivityOptions
 import io.temporal.client.WorkflowClient
 import io.temporal.client.WorkflowClientOptions
@@ -41,6 +40,7 @@ import org.projectcontinuum.core.commons.node.TriggerNodeModel
 import org.projectcontinuum.core.commons.protocol.progress.ContinuumNodeActivitySignal
 import org.projectcontinuum.core.commons.utils.NodeOutputWriter
 import org.projectcontinuum.core.commons.workflow.IContinuumWorkflow
+import org.projectcontinuum.core.worker.starter.config.TemporalPayloadMapperFactory
 import org.projectcontinuum.core.worker.starter.credential.CredentialFetcherService
 import org.springframework.context.ApplicationContext
 import software.amazon.awssdk.transfer.s3.S3TransferManager
@@ -185,8 +185,7 @@ class ContinuumNodeActivityStorageLayoutTest {
     recording = Recording(delegate = activity)
 
     // Same Kotlin-aware JSON converter as production, so PortData round-trips like it does between services
-    val mapper = JacksonJsonPayloadConverter.newDefaultObjectMapper()
-      .apply { registerModule(KotlinModule.Builder().build()) }
+    val mapper = TemporalPayloadMapperFactory.createPayloadMapper()
     val dataConverter = DefaultDataConverter.newDefaultInstance()
       .withPayloadConverterOverrides(JacksonJsonPayloadConverter(mapper))
     testEnv = TestWorkflowEnvironment.newInstance(

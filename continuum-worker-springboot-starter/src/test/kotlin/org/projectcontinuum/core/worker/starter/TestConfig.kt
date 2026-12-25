@@ -1,9 +1,9 @@
 package org.projectcontinuum.core.worker.starter
 
-import com.fasterxml.jackson.module.kotlin.KotlinModule
 import io.temporal.common.converter.DataConverter
 import io.temporal.common.converter.DefaultDataConverter
 import io.temporal.common.converter.JacksonJsonPayloadConverter
+import org.projectcontinuum.core.worker.starter.config.TemporalPayloadMapperFactory
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
 
@@ -11,9 +11,9 @@ import org.springframework.context.annotation.Configuration
 class TestConfig {
   @Bean
   fun testDataConverter(): DataConverter {
-    val mapper = JacksonJsonPayloadConverter.newDefaultObjectMapper()
-    val km = KotlinModule.Builder().build()
-    mapper.registerModule(km)
+    // Same explicitly configured Temporal payload mapper the production AutoConfigure uses, so tests
+    // serialize and deserialize payloads the same way the live worker does.
+    val mapper = TemporalPayloadMapperFactory.createPayloadMapper()
     val jacksonConverter = JacksonJsonPayloadConverter(mapper)
     return DefaultDataConverter.newDefaultInstance()
       .withPayloadConverterOverrides(jacksonConverter)

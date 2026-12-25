@@ -42,7 +42,13 @@ dependencies {
   // Jackson dependencies
   implementation("org.springframework.boot:spring-boot-starter-json")
   implementation("tools.jackson.module:jackson-module-kotlin")
-  implementation("com.fasterxml.jackson.module:jackson-module-kotlin") // TODO: Remove once Temporal supports the latest version of jackson-module-kotlin
+  // Temporal's JacksonJsonPayloadConverter uses Jackson 2 (com.fasterxml.jackson), distinct from Spring's Jackson 3
+  // (tools.jackson). The explicit payload mapper built in TemporalPayloadMapperFactory registers this Jackson 2
+  // Kotlin module directly, so it must be declared here as a compile-scope dependency. Remove this line once Temporal
+  // ships a Jackson 3 payload converter, collapsing the dual tools.jackson + com.fasterxml.jackson declaration.
+  implementation("com.fasterxml.jackson.module:jackson-module-kotlin")
+  implementation("com.fasterxml.jackson.datatype:jackson-datatype-jsr310")
+  implementation("com.fasterxml.jackson.datatype:jackson-datatype-jdk8")
 
   // Temporal dependencies
   implementation("io.temporal:temporal-sdk")

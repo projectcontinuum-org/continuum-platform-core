@@ -1,12 +1,12 @@
 package org.projectcontinuum.core.worker.starter
 
-import com.fasterxml.jackson.module.kotlin.KotlinModule
 import io.temporal.client.WorkflowClientOptions
 import io.temporal.common.converter.DataConverter
 import io.temporal.common.converter.DefaultDataConverter
 import io.temporal.common.converter.JacksonJsonPayloadConverter
 import io.temporal.spring.boot.TemporalOptionsCustomizer
 import org.projectcontinuum.core.commons.context.ContinuumContextPropagator
+import org.projectcontinuum.core.worker.starter.config.TemporalPayloadMapperFactory
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.ComponentScan
 import org.springframework.context.annotation.Configuration
@@ -31,13 +31,15 @@ import org.springframework.context.annotation.PropertySource
  * has been moved to the `continuum-orchestration-service` module for independent scaling.
  *
  * ## Temporal Data Converter Setup
- * Registers a custom Jackson-based data converter with Kotlin module support
- * to enable proper serialization/deserialization of Kotlin data classes in
- * Temporal workflows and activities.
+ * Registers an explicitly configured, Kotlin-aware Jackson 2 data converter as Temporal's global
+ * payload converter. The mapper is built by [TemporalPayloadMapperFactory], which sets the same
+ * features Temporal's own `newDefaultObjectMapper()` does (ISO dates, Java time and JDK 8 modules,
+ * field visibility) plus the Kotlin module, so the configuration is owned and visible rather than
+ * borrowed from a static factory. The Jackson 2 mapper is separate from Spring's Jackson 3 bean
+ * (the two versions coexist on the classpath) so activity payloads do not inherit Spring's settings.
  *
  * @author Continuum Team
  * @since 1.0.0
- * @see registerKotlinMapper
  */
 @Configuration
 @ComponentScan
@@ -45,28 +47,23 @@ import org.springframework.context.annotation.PropertySource
 class AutoConfigure {
 
   /**
-   *Registers a Kotlin-aware Jackson ObjectMapper as Temporal's global data converter.
-   * This bean configures Temporal to use Jackson with Kotlin module support for
-   * serializing and deserializing workflow inputs, outputs, and activity parameters.
-   * Without this configuration, Kotlin data classes may not serialize correctly.
-   * ## Configuration Details
-   * - Creates a new Jackson ObjectMapper with default Temporal settings
-   * - Registers the Kotlin module for proper Kotlin class support
-   * - Creates a new JacksonJsonPayloadConverter with the configured mapper
-   * - Overrides the default data converter globally for all Temporal operations
+   * Registers the explicitly configured, Kotlin-aware Jackson 2 `ObjectMapper` as Temporal's global data converter.
+   *
+   * Temporal's `JacksonJsonPayloadConverter` uses Jackson 2, while Spring REST and Kafka use Jackson 3
+   * (`tools.jackson`). The mapper is built by [TemporalPayloadMapperFactory] so the Jackson 2 configuration
+   * is explicit and owned by this starter, not built from `newDefaultObjectMapper()`. Without the Kotlin
+   * module, Kotlin data classes would not serialize correctly.
+   *
    * ## Thread Safety
    * This bean is thread-safe and will be managed by Spring's singleton scope.
    * It should only be initialized once during application startup.
-   * @see registerKotlinMapper
    */
   @Bean
   @Primary // this overrides Temporal's default
   fun dataConverter(): DataConverter {
-    val mapper = JacksonJsonPayloadConverter.newDefaultObjectMapper()
-
-    // Build and register Kotlin module for proper Kotlin class serialization
-    val km = KotlinModule.Builder().build()
-    mapper.registerModule(km)
+    // The Temporal payload mapper is built explicitly and owned by the starter so its Jackson 2 configuration
+    // (Temporal's JacksonJsonPayloadConverter uses Jackson 2, distinct from Spring's Jackson 3) is visible.
+    val mapper = TemporalPayloadMapperFactory.createPayloadMapper()
 
     // Create a payload converter using the Kotlin-aware mapper
     val jacksonConverter = JacksonJsonPayloadConverter(mapper)
