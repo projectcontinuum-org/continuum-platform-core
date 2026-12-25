@@ -13,10 +13,40 @@ services:
       - postgresql-data:/var/lib/postgresql/data
       - ./postgres/init-continuum-db.sh:/docker-entrypoint-initdb.d/init-continuum-db.sh
     restart: unless-stopped
+  temporal-db-setup:
+    container_name: temporal-db-setup
+    depends_on:
+      - postgresql
+    environment:
+      - SQL_PLUGIN=postgres12
+      - SQL_HOST=postgresql
+      - SQL_PORT=5432
+      - SQL_USER=temporal
+      - SQL_PASSWORD=temporal
+    image: temporalio/admin-tools:${TEMPORAL_ADMINTOOLS_VERSION}
+    networks:
+      - temporal-network
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        set -e
+        schema_root=/etc/temporal/schema/postgresql/v12
+        until temporal-sql-tool --db temporal create; do
+          echo "PostgreSQL not ready yet, waiting..."
+          sleep 3
+        done
+        temporal-sql-tool --db temporal setup-schema -v 0.0 || true
+        temporal-sql-tool --db temporal update-schema -d $$schema_root/temporal/versioned
+        temporal-sql-tool --db temporal_visibility create || true
+        temporal-sql-tool --db temporal_visibility setup-schema -v 0.0 || true
+        temporal-sql-tool --db temporal_visibility update-schema -d $$schema_root/visibility/versioned
+        echo "Temporal schemas are up to date."
+    restart: "no"
   temporal:
     container_name: temporal
     depends_on:
-      - postgresql
+      temporal-db-setup:
+        condition: service_completed_successfully
     environment:
       - DB=postgres12
       - DB_PORT=5432
@@ -24,7 +54,7 @@ services:
       - POSTGRES_PWD=temporal
       - POSTGRES_SEEDS=postgresql
       - DYNAMIC_CONFIG_FILE_PATH=/etc/temporal/config/dynamicconfig/development-sql.yaml
-    image: temporalio/auto-setup:${TEMPORAL_VERSION}
+    image: temporalio/server:${TEMPORAL_VERSION}
     networks:
       - temporal-network
     ports:
@@ -71,7 +101,8 @@ services:
           echo "Temporal not ready yet (attempt $$attempt/$$max_attempts), waiting..."
           sleep 5
         done
-        echo "Temporal cluster is healthy. Waiting for default namespace..."
+        echo "Temporal cluster is healthy. Ensuring default namespace..."
+        temporal operator namespace create --retention 72h default > /dev/null 2>&1 || true
         until temporal operator namespace describe default > /dev/null 2>&1; do
           echo "Default namespace not ready yet, waiting..."
           sleep 3
