@@ -1,6 +1,6 @@
 ## Purpose
 
-The cel-java implementation of the Loop condition contract defined in `continuum-commons` (`validation.loop`): the authoritative full-CEL validator (api-server start, validate and MCP tools; the orchestrator's re-check at loop start) and the evaluator the orchestration service runs inside workflow code. Keeps cel-java and its protobuf-java 4.x / guava 33.x off every classpath that feature workers share.
+The cel-java implementation of the Loop condition contract defined in `continuum-commons` (`validation.loop`): the authoritative full-CEL validator (api-server start, validate and MCP tools; the orchestrator's re-check at loop start) and the evaluator the orchestration service runs inside workflow code. Keeps cel-java and its guava 33.x off every classpath that feature workers share.
 
 ## Ownership
 
@@ -8,7 +8,7 @@ Core platform team. Library, not published; consumed only by `continuum-orchestr
 
 ## Local Contracts
 
-- Dependency boundary: only `continuum-orchestration-service` and `continuum-api-server` may depend on this module. Never add it (or `libs.cel`) to `continuum-commons`, `continuum-worker-springboot-starter`, `continuum-message-bridge`, `continuum-knime-base` or the Gradle plugin; check with `./gradlew :continuum-commons:dependencies --configuration runtimeClasspath` that `protobuf-java` stays on 3.25.x there. The two consumers pin `protobuf-java-util` to the protobuf-java version cel-java brings (catalog `protobuf-java-util`, a `constraints` block in their build files); when a cel-java upgrade moves protobuf-java, move the catalog `protobuf` version with it.
+- Dependency boundary: only `continuum-orchestration-service` and `continuum-api-server` may depend on this module. Never add it (or `libs.cel`) to `continuum-commons`, `continuum-worker-springboot-starter`, `continuum-message-bridge`, `continuum-knime-base` or the Gradle plugin; check with `./gradlew :continuum-commons:dependencies --configuration runtimeClasspath` that `guava` stays at the Boot/Temporal version there. protobuf is not part of the boundary: the whole platform runs one protobuf line (catalog `protobuf`, 4.36.2) and `./gradlew verifyProtobufVersions` checks it; when a cel-java upgrade moves protobuf-java, move the catalog `protobuf` version, the plugin constant and the Boot BOM with it.
 - Dependency inversion: `continuum-commons` owns the interfaces (`LoopConditionValidator`, `LoopConditionEvaluator`, `LoopConditionIssueCode`, `LoopConditionLimits`); this module only implements them. Commons never imports `org.projectcontinuum.core.loopcondition`. `api(project(":continuum-commons"))`; cel-java is `implementation` and its types never appear in a public signature.
 - One environment: `LoopCelEnvironment.shared` is the only place cel-java is configured for loops; the validator and the evaluator both use it, so what validates is evaluated with the same functions. It is part of the contract:
   - one declared variable `vars: map(string, dyn)`, empty container;

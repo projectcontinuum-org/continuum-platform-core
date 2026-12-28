@@ -262,6 +262,12 @@ without Docker they are skipped:
 ./gradlew :continuum-api-server:test
 ```
 
+### Protobuf version check
+
+Every module runs one protobuf-java / protobuf-java-util line (4.36.2, version catalog entry `protobuf`). `./gradlew verifyProtobufVersions`
+resolves the compile and runtime classpath of commons, the worker starter, the message bridge, the orchestration service,
+the api-server and loop-condition and fails when one resolves another version; it also runs as part of `check`.
+
 ### Code formatting
 
 Kotlin sources and Gradle scripts are formatted with **Spotless** + **ktlint** (versions in `gradle/libs.versions.toml`,

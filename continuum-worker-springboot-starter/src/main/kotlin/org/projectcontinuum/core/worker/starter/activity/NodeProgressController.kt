@@ -8,6 +8,7 @@ import org.projectcontinuum.core.commons.protocol.progress.ContinuumNodeActivity
 import org.projectcontinuum.core.commons.protocol.progress.NodeProgress
 import org.projectcontinuum.core.commons.protocol.progress.NodeProgressCallback
 import org.projectcontinuum.core.commons.protocol.progress.StageStatus
+import org.projectcontinuum.core.commons.utils.requireWorkflowId
 import org.projectcontinuum.core.commons.workflow.IContinuumWorkflow
 import org.slf4j.LoggerFactory
 import java.util.concurrent.Executors
@@ -206,7 +207,7 @@ internal class NodeProgressController(
     try {
       Activity.getExecutionContext().workflowClient.newWorkflowStub(
         IContinuumWorkflow::class.java,
-        Activity.getExecutionContext().info.workflowId,
+        requireWorkflowId(nodeId = nodeId, purpose = "the BUSY signal target"),
       ).updateNodeProgressSignal(
         ContinuumNodeActivitySignal(
           nodeId = nodeId,
@@ -224,7 +225,7 @@ internal class NodeProgressController(
   private fun sendProgressSignal(nodeId: String, nodeProgress: NodeProgress) {
     Activity.getExecutionContext().workflowClient.newWorkflowStub(
       IContinuumWorkflow::class.java,
-      Activity.getExecutionContext().info.workflowId,
+      requireWorkflowId(nodeId = nodeId, purpose = "the progress signal target"),
     ).updateNodeProgressSignal(
       continuumNodeActivitySignal = ContinuumNodeActivitySignal(
         nodeId = nodeId,

@@ -18,9 +18,9 @@ repositories {
   mavenCentral()
 }
 
-// Not published. Only continuum-orchestration-service and continuum-api-server depend on this module: cel-java needs
-// protobuf-java 4.x (the version the Spring Boot BOM manages, so no override here) and guava 33.x, which must not reach
-// continuum-commons, feature workers or continuum-knime-base (those two pin protobuf-java to 3.25.x themselves).
+// Not published. Only continuum-orchestration-service and continuum-api-server depend on this module: cel-java brings
+// guava 33.x, which must not reach continuum-commons or the feature workers. protobuf-java comes from the Spring Boot
+// BOM like in every other module (one line for the whole platform, see gradle/libs.versions.toml).
 dependencies {
   // The contract this module implements (LoopConditionValidator, LoopConditionEvaluator, issue codes) is part of its API.
   api(project(":continuum-commons"))

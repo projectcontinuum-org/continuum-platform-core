@@ -43,3 +43,7 @@ allprojects {
     }
   }
 }
+
+// One protobuf line for every platform module: the root task `verifyProtobufVersions` (part of `check`) resolves each
+// module's classpaths and fails on drift. See the protobuf entry of gradle/libs.versions.toml.
+apply(from = "gradle/protobuf-alignment.gradle.kts")

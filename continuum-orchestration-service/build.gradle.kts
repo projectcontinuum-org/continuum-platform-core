@@ -42,7 +42,13 @@ dependencies {
   // Jackson dependencies
   implementation("org.springframework.boot:spring-boot-starter-json")
   implementation("tools.jackson.module:jackson-module-kotlin")
-  implementation("com.fasterxml.jackson.module:jackson-module-kotlin") // TODO: Remove once Temporal supports the latest version of jackson-module-kotlin
+  // Temporal's JacksonJsonPayloadConverter uses Jackson 2 (com.fasterxml.jackson), distinct from Spring's Jackson 3
+  // (tools.jackson). The explicit payload mapper built in TemporalPayloadMapperFactory registers this Jackson 2
+  // Kotlin module directly, so it must be declared here as a compile-scope dependency. Remove this line once Temporal
+  // ships a Jackson 3 payload converter, collapsing the dual tools.jackson + com.fasterxml.jackson declaration.
+  implementation("com.fasterxml.jackson.module:jackson-module-kotlin")
+  implementation("com.fasterxml.jackson.datatype:jackson-datatype-jsr310")
+  implementation("com.fasterxml.jackson.datatype:jackson-datatype-jdk8")
 
   // Temporal dependencies
   implementation("io.temporal:temporal-sdk")
@@ -50,15 +56,8 @@ dependencies {
   implementation("io.temporal:temporal-spring-boot-starter")
 
   // Loop conditions: the cel-java validator and evaluator behind the continuum-commons interfaces. This
-  // module and continuum-api-server are the only ones that get cel-java (and with it protobuf-java 4.x, guava 33.x).
+  // module and continuum-api-server are the only ones that get cel-java (and with it guava 33.x).
   implementation(project(":continuum-loop-condition"))
-  constraints {
-    // cel-java (above) raises protobuf-java to 4.x; keep protobuf-java-util (declared 3.25.x by Temporal's
-    // serviceclient) on the same version. A constraint, not a force: a higher requested version still wins.
-    implementation(libs.protobuf.java.util) {
-      because("protobuf-java-util must match protobuf-java 4.x that cel-java brings")
-    }
-  }
 
   // Test dependencies
   // Shared test builders from continuum-commons' tests (LoopWorkflowBuilder)

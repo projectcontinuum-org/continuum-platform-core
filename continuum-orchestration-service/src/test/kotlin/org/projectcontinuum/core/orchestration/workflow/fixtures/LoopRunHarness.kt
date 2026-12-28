@@ -1,6 +1,5 @@
 package org.projectcontinuum.core.orchestration.workflow.fixtures
 
-import com.fasterxml.jackson.module.kotlin.KotlinModule
 import io.temporal.api.enums.v1.IndexedValueType
 import io.temporal.api.history.v1.History
 import io.temporal.client.WorkflowClient
@@ -22,6 +21,7 @@ import org.projectcontinuum.core.commons.model.PortDataStatus
 import org.projectcontinuum.core.commons.model.WorkflowUpdateEvent
 import org.projectcontinuum.core.commons.validation.loop.LoopConditionEvaluator
 import org.projectcontinuum.core.commons.workflow.IContinuumWorkflow
+import org.projectcontinuum.core.orchestration.config.TemporalPayloadMapperFactory
 import org.projectcontinuum.core.orchestration.utils.StatusHelper
 import org.projectcontinuum.core.orchestration.workflow.ContinuumWorkflow
 import org.projectcontinuum.core.orchestration.workflow.loop.ConditionEvaluationRunner
@@ -67,7 +67,8 @@ class LoopRunHarness(
   companion object {
     /** A new, not yet started environment with the orchestrator's data converter (Kotlin model classes). */
     fun newEnvironment(): TestWorkflowEnvironment {
-      val mapper = JacksonJsonPayloadConverter.newDefaultObjectMapper().apply { registerModule(KotlinModule.Builder().build()) }
+      // Explicitly configured Temporal payload mapper (Jackson 2), matching the production DataConverterConfig.
+      val mapper = TemporalPayloadMapperFactory.createPayloadMapper()
       val dataConverter = DefaultDataConverter.newDefaultInstance().withPayloadConverterOverrides(JacksonJsonPayloadConverter(mapper))
       return TestWorkflowEnvironment.newInstance(
         TestEnvironmentOptions.newBuilder()

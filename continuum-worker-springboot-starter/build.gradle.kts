@@ -44,8 +44,12 @@ dependencies {
 
   // Jackson dependencies (Jackson 3.x for Spring Boot 4.x)
   implementation("tools.jackson.module:jackson-module-kotlin")
-  // Jackson 2.x module needed by Temporal SDK (which still uses Jackson 2.x internally)
+  // Jackson 2.x module needed by Temporal SDK (which still uses Jackson 2.x internally). The explicit payload
+  // mapper built in TemporalPayloadMapperFactory registers these Jackson 2 modules directly, so they must be
+  // compile-scope (Temporal declares them as implementation, which hides them from this module's compile classpath).
   implementation("com.fasterxml.jackson.module:jackson-module-kotlin:2.21.2")
+  implementation("com.fasterxml.jackson.datatype:jackson-datatype-jsr310:2.21.2")
+  implementation("com.fasterxml.jackson.datatype:jackson-datatype-jdk8:2.21.2")
 
   // Temporal dependency
   implementation("io.temporal:temporal-sdk")
@@ -77,11 +81,6 @@ dependencies {
   // kafka-clients 4.4.0 declares lz4-java 1.11.2: GHSA-mcr4-qmvw-px4g (high) and two more, fixed in 1.11.4
   implementation(libs.lz4.java)
 }
-
-// Keep protobuf-java on 3.25.x. The Spring Boot BOM manages protobuf-java 4.x (the line cel-java needs), but Temporal's
-// serviceclient, Parquet/Hadoop and the feature workers are built against 3.25.x, so this module must not pull 4.x in.
-// The `protobuf-java.version` property is read by the dependency-management plugin and overrides the BOM's version.
-extra["protobuf-java.version"] = "3.25.8"
 
 dependencyManagement {
   imports {

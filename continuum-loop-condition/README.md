@@ -7,13 +7,12 @@ a full [CEL](https://cel.dev) validator and evaluator. The contract itself (`Loo
 
 ## Why a separate module
 
-cel-java brings `protobuf-java` 4.x and `guava` 33.x. `continuum-commons` is on every feature worker's classpath, so
+cel-java brings `guava` 33.x. `continuum-commons` is on every feature worker's classpath, so
 the engine is kept out of it: only `continuum-orchestration-service` and `continuum-api-server` depend on this module.
 Commons, `continuum-worker-springboot-starter`, `continuum-message-bridge`, `continuum-knime-base` and every feature
-worker stay on protobuf-java 3.25.x and their previous guava.
-The two consumers pin `protobuf-java-util` to 4.36.2 (version catalog entry `protobuf-java-util`, a Gradle
-dependency constraint in their build files), so it matches the protobuf-java 4.36.2 that cel-java brings instead of
-the 3.25.x that Temporal declares.
+worker stay on their previous guava.
+protobuf is not part of that boundary: the whole platform runs one protobuf-java and protobuf-java-util line, 4.36.2
+(version catalog entry `protobuf`, managed by the Spring Boot BOM, checked by `./gradlew verifyProtobufVersions`).
 
 The module is not published to Maven Central and has no Spring dependency.
 
