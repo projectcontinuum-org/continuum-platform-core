@@ -8,19 +8,16 @@ import org.slf4j.LoggerFactory
 import org.springframework.beans.factory.annotation.Qualifier
 import org.springframework.beans.factory.annotation.Value
 import org.springframework.core.ParameterizedTypeReference
-import org.springframework.http.HttpEntity
-import org.springframework.http.HttpHeaders
-import org.springframework.http.HttpMethod
 import org.springframework.http.MediaType
 import org.springframework.stereotype.Component
+import org.springframework.web.client.RestClient
 import org.springframework.web.client.RestClientException
-import org.springframework.web.client.RestTemplate
 
 @Component
 @ActivityImpl(taskQueues = [TaskQueues.ACTIVITY_TASK_QUEUE_INITIALIZE])
 class InitializeActivity(
-  @param:Qualifier("orchestrationRestTemplate")
-  private val restTemplate: RestTemplate,
+  @param:Qualifier("orchestrationRestClient")
+  private val restClient: RestClient,
   @param:Value("\${continuum.core.orchestration.api-server-base-url}")
   private val apiServerBaseUrl: String,
 ) : IInitializeActivity {
@@ -39,15 +36,17 @@ class InitializeActivity(
     logger.info("Fetching task queues for {} node(s) from {}", nodeIds.size, url)
 
     val taskQueueMap = try {
-      val headers = HttpHeaders().apply {
-        contentType = MediaType.APPLICATION_JSON
-      }
-      val requestEntity = HttpEntity(nodeIds, headers)
-
+      // POST the node ids as a JSON array; RestClient throws a RestClientException on 4xx/5xx and on I/O errors.
       val responseType = object : ParameterizedTypeReference<Map<String, String>>() {}
-      val response = restTemplate.exchange(url, HttpMethod.POST, requestEntity, responseType)
+      val response = restClient.post()
+        .uri(url)
+        .contentType(MediaType.APPLICATION_JSON)
+        .body(nodeIds)
+        .retrieve()
+        .body(responseType)
 
-      val result = response.body ?: emptyMap()
+      // An empty response body means no task queue is known yet; the missing-queue check below retries.
+      val result = response ?: emptyMap()
       logger.info("Received task queues for {} node(s)", result.size)
       result
     } catch (e: RestClientException) {

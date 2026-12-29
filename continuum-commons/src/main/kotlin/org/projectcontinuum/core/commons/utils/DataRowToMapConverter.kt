@@ -69,7 +69,7 @@ class DataRowToMapConverter {
     val value = resolveStringValue(cellValue = cellValue)
     return DataCell.newBuilder()
       .setName(cellName)
-      .setValue(ByteBuffer.wrap(value.toString().toByteArray()))
+      .setValue(ByteBuffer.wrap(value.toByteArray()))
       .setContentType(mimeType)
       .build()
   }

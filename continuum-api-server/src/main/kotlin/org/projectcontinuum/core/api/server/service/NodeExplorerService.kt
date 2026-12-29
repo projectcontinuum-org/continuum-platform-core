@@ -61,7 +61,7 @@ class NodeExplorerService(
     for (match in matches) {
       var insertionList = root
       for (ancestor in walkAncestorsRootFirst(match.parentId)) {
-        val category = categoryByEntryId.getOrPut(ancestor.id!!) {
+        val category = categoryByEntryId.getOrPut(ancestor.id) {
           NodeExplorerTreeItem(
             id = ancestor.path,
             name = ancestor.entity.name,

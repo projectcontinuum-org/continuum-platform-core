@@ -137,6 +137,8 @@ If any step cannot be done (for example the lint cannot run), say so in the repo
 ./gradlew spotlessCheck   # verify; part of `check`/`build`, and run in the Unit Tests CI workflow
 ```
 
+The test JVM flags (`testJvmFlags`: native access, dynamic agent loading, `-Xshare:off`) are set once for every module's `Test` tasks in the root `build.gradle.kts`; do not repeat them per module.
+
 Run `spotlessApply` before reporting any Kotlin or Gradle-script change as done. The ktlint rules live in `ktlintRules` in the root `build.gradle.kts`; versions are `spotless` and `ktlint` in `gradle/libs.versions.toml`; keep the root `.editorconfig` in line with the rules for IDEs.
 
 **Run tests (all):**

@@ -24,7 +24,7 @@ class ContinuumNodeMcpToolsCallbackTest {
   private fun call(method: String, args: Map<String, Any>): Pair<Boolean, String> {
     val javaMethod = ContinuumNodeMcpTools::class.java.methods.single { it.name == method }
     val callback = SyncMcpToolMethodCallback(ReturnMode.TEXT, javaMethod, tools)
-    val result = callback.apply(mock(), CallToolRequest(method, args))
+    val result = callback.apply(mock(), CallToolRequest.builder(method).arguments(args).build())
     return (result.isError == true) to (result.content.single() as TextContent).text
   }
 

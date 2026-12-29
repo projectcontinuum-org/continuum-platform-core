@@ -3,11 +3,8 @@ package org.projectcontinuum.core.worker.starter.credential
 import org.slf4j.LoggerFactory
 import org.springframework.beans.factory.annotation.Qualifier
 import org.springframework.beans.factory.annotation.Value
-import org.springframework.http.HttpEntity
-import org.springframework.http.HttpHeaders
-import org.springframework.http.HttpMethod
 import org.springframework.stereotype.Component
-import org.springframework.web.client.RestTemplate
+import org.springframework.web.client.RestClient
 import org.springframework.web.util.UriComponentsBuilder
 import tools.jackson.core.type.TypeReference
 import tools.jackson.module.kotlin.jacksonObjectMapper
@@ -22,8 +19,8 @@ import java.net.URI
  */
 @Component
 class CredentialFetcherService(
-  @param:Qualifier("continuumWorkerSpringbootStarterRestTemplate")
-  private val restTemplate: RestTemplate,
+  @param:Qualifier("continuumWorkerSpringbootStarterRestClient")
+  private val restClient: RestClient,
   @param:Value("\${continuum.core.worker.credentials-server-base-url:http://localhost:8083}")
   private val credentialsServerBaseUrl: String,
 ) {
@@ -36,7 +33,7 @@ class CredentialFetcherService(
   /**
    * Builds `{credentialsServerBaseUrl}/api/v1/credentials/{name}` with [name] encoded as a single path segment,
    * so `/`, `..`, `?`, `#`, `%` and whitespace in a credential name cannot change the request path or query.
-   * Returned as a [URI] so RestTemplate's `exchange(URI, ...)` overload sends it as-is (the String overload would
+   * Returned as a [URI] so RestClient's `uri(URI)` overload sends it as-is (the String overload would
    * re-expand `{...}` templates and double-encode `%`).
    */
   internal fun credentialUri(name: String): URI = UriComponentsBuilder.fromUriString(credentialsServerBaseUrl)
@@ -48,7 +45,7 @@ class CredentialFetcherService(
   /**
    * Fetches a single credential from the Credentials Server by name.
    *
-   * Note: RestTemplate throws on non-2xx responses by default, so we only
+   * Note: RestClient's `retrieve()` throws on 4xx/5xx responses by default, so we only
    * need to catch exceptions — no manual status code checking is needed.
    *
    * @param name The credential name to fetch
@@ -66,17 +63,12 @@ class CredentialFetcherService(
     return try {
       val url = credentialUri(name)
 
-      val headers = HttpHeaders()
-      headers.set("x-continuum-user-id", ownerId)
-
-      val response = restTemplate.exchange(
-        url,
-        HttpMethod.GET,
-        HttpEntity<Void>(headers),
-        String::class.java,
-      )
-
-      val body = response.body
+      // Send the owner id so the Credentials Server only returns credentials this user owns.
+      val body = restClient.get()
+        .uri(url)
+        .header("x-continuum-user-id", ownerId)
+        .retrieve()
+        .body(String::class.java)
       if (body != null) {
         val responseMap: Map<String, Any> = objectMapper.readValue(
           body,
@@ -89,7 +81,7 @@ class CredentialFetcherService(
         null
       }
     } catch (e: RuntimeException) {
-      // Any runtime error from RestTemplate (non-2xx response, connection refused, JSON parse failure)
+      // Any runtime error from RestClient (non-2xx response, connection refused, JSON parse failure)
       // is logged and returns null so the node can continue without the credential.
       logger.error("Error fetching credential '$name' from server: ${e.message}", e)
       null

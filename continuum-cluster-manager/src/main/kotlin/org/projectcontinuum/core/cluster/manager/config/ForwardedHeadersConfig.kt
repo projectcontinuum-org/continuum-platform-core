@@ -26,9 +26,12 @@ class ForwardedHeadersConfig {
 
   @Bean
   fun forwardedHeaderFilter(): FilterRegistrationBean<ForwardedHeaderFilter> {
-    val filter: ForwardedHeaderFilter = object : ForwardedHeaderFilter() {
+    // The proxies in front of the cluster manager (Traefik, nginx) send the `X-Forwarded-*` headers, not the standard
+    // `Forwarded` header, so the filter is told to read those. The prefix header is off by default in this constructor
+    // and is needed for the `/ui/` redirects, so it is switched on explicitly.
+    val filter: ForwardedHeaderFilter = object : ForwardedHeaderFilter(false) {
       override fun shouldNotFilter(request: HttpServletRequest): Boolean = request.requestURI.removePrefix(request.contextPath) == AUTHORIZE_PATH
-    }
+    }.apply { setUseForwardedPrefix(true) }
     return FilterRegistrationBean(filter).apply {
       setDispatcherTypes(DispatcherType.REQUEST, DispatcherType.ASYNC, DispatcherType.ERROR)
       order = Ordered.HIGHEST_PRECEDENCE

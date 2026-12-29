@@ -414,6 +414,31 @@ class DataRowToMapConverterTest {
     assert(roundTrippedString.contains("</svg>"))
   }
 
+  @Test
+  fun `cell bytes are the UTF-8 bytes of a String value and of the text form of a non-String value`() {
+    // Given a String value with a non-ASCII character and a numeric value
+    val dataRow = converter.toDataRow(
+      rowNumber = 1,
+      data = linkedMapOf(
+        "text" to "caf\u00e9",
+        "number" to 42,
+      ),
+    )
+
+    // When the cells are read back as raw bytes
+    val bytesByName = dataRow.cells.associate { cell -> cell.name to cell.value.array() }
+
+    // Then a String is stored as its own UTF-8 bytes and a number as the bytes of its decimal text
+    assertEquals(
+      "caf\u00e9".toByteArray().toList(),
+      bytesByName["text"]?.toList(),
+    )
+    assertEquals(
+      "42".toByteArray().toList(),
+      bytesByName["number"]?.toList(),
+    )
+  }
+
   private fun parseSvg(svgString: String): Document {
     val factory = DocumentBuilderFactory.newInstance()
     factory.isNamespaceAware = true

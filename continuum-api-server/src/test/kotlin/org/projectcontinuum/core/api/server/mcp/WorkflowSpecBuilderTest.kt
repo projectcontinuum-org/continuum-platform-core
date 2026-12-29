@@ -138,7 +138,7 @@ class WorkflowSpecBuilderTest {
     assertTrue(result.valid, result.errors.toString())
     assertEquals("live-build.cwf", result.fileName)
     assertEquals(emptyList(), result.workflow!!.nodes)
-    assertEquals(emptyList(), result.workflow!!.edges)
+    assertEquals(emptyList(), result.workflow.edges)
     assertEquals(listOf("The workflow has no nodes yet."), result.warnings.map { it.message })
   }
 

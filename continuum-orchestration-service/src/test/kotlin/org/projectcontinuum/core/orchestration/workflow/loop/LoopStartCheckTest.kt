@@ -17,7 +17,7 @@ class LoopStartCheckTest {
   private fun rejection(overrides: Map<String, Any?>): String {
     val result = check.check(loopId = "L", properties = LoopNodeDescriptor.defaultProperties + overrides)
     assertTrue(result is LoopStartCheck.Result.Rejected, "expected a rejection for $overrides, got $result")
-    return (result as LoopStartCheck.Result.Rejected).message
+    return result.message
   }
 
   @Test
