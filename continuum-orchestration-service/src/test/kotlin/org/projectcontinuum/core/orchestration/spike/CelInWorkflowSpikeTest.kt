@@ -114,7 +114,7 @@ class CelInWorkflowSpikeTest {
       val celOptions = CelOptions.current()
         .enableHeterogeneousNumericComparisons(true)
         .build()
-      return CelFactory.standardCelBuilder()
+      return CelFactory.plannerCelBuilder()
         .setOptions(celOptions)
         .addVar("vars", MapType.create(SimpleType.STRING, SimpleType.DYN))
         .build()

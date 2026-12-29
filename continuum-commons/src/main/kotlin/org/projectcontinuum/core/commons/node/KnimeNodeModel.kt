@@ -82,7 +82,7 @@ abstract class KnimeNodeModel : ProcessNodeModel() {
       // Render the workflow files from templates.
       renderKnimeWorkflow(
         workflowDir = workflowDir.toPath(),
-        nodeProperties = node.data.properties!!,
+        nodeProperties = node.data.properties,
       )
 
       // Execute the KNIME batch process and wait for it to finish.

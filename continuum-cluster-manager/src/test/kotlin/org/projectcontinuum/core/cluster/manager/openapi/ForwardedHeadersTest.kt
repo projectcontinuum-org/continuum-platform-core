@@ -2,6 +2,7 @@ package org.projectcontinuum.core.cluster.manager.openapi
 
 import io.fabric8.kubernetes.client.KubernetesClient
 import org.hamcrest.Matchers.containsString
+import org.hamcrest.Matchers.not
 import org.junit.jupiter.api.Test
 import org.mockito.kotlin.eq
 import org.mockito.kotlin.verify
@@ -99,5 +100,30 @@ class ForwardedHeadersTest(
     mockMvc.perform(get("/").header("X-Forwarded-Prefix", "/cluster-manager"))
       .andExpect(status().is3xxRedirection)
       .andExpect(header().string("Location", containsString("/cluster-manager/ui/")))
+  }
+
+  @Test
+  fun `X-Forwarded host proto and prefix are honoured outside authorize`() {
+    // given a request that carries the X-Forwarded-* headers set by the reverse proxy
+    // when the root redirect is built
+    // then the Location header uses the external scheme, host and prefix
+    mockMvc.perform(
+      get("/")
+        .header("X-Forwarded-Host", "continuum.example.com")
+        .header("X-Forwarded-Proto", "https")
+        .header("X-Forwarded-Prefix", "/cluster-manager"),
+    )
+      .andExpect(status().is3xxRedirection)
+      .andExpect(header().string("Location", containsString("https://continuum.example.com/cluster-manager/ui/")))
+  }
+
+  @Test
+  fun `the standard Forwarded header is ignored`() {
+    // given a request that carries only the standard Forwarded header
+    // when the root redirect is built
+    // then the host and scheme from that header are not used
+    mockMvc.perform(get("/").header("Forwarded", "host=evil.example.com;proto=https"))
+      .andExpect(status().is3xxRedirection)
+      .andExpect(header().string("Location", not(containsString("evil.example.com"))))
   }
 }

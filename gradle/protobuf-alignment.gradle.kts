@@ -63,6 +63,9 @@ fun collectResolvedProtobuf(moduleProject: Project, configurationName: String): 
     }
 }
 
+// Captured at configuration time: using Task.project inside doLast is a deprecated execution-time access in Gradle 9
+val buildProject: Project = project
+
 tasks.register("verifyProtobufVersions") {
   group = "verification"
   description = "Fails when a platform module resolves protobuf-java or protobuf-java-util on another line than the catalog."
@@ -72,13 +75,13 @@ tasks.register("verifyProtobufVersions") {
 
   doLast {
     // Read the one expected version from the shared catalog
-    val expectedVersion = project.extensions.getByType<VersionCatalogsExtension>()
+    val expectedVersion = buildProject.extensions.getByType<VersionCatalogsExtension>()
       .named("libs").findVersion("protobuf").get().requiredVersion
 
     val mismatches = mutableListOf<String>()
     for (modulePath in protobufGuardedModules) {
       // Resolve both classpaths of the module and gather every protobuf artifact on them
-      val moduleProject = project.project(modulePath)
+      val moduleProject = buildProject.project(modulePath)
       val resolved = protobufGuardedConfigurations.flatMap { configurationName ->
         collectResolvedProtobuf(moduleProject = moduleProject, configurationName = configurationName)
       }

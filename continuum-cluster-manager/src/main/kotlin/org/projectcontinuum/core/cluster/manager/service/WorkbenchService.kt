@@ -90,7 +90,7 @@ class WorkbenchService(
           updatedAt = Instant.now(),
         )
         repository.save(entityToSave)
-      }!!
+      }
 
       auditLogger.logSuccess(
         operation = AuditLogger.Operation.CREATE,
@@ -299,7 +299,7 @@ class WorkbenchService(
         updatedAt = Instant.now(),
       )
       repository.save(entityToSave)
-    }!!
+    }
 
     auditLogger.logSuccess(
       operation = AuditLogger.Operation.SUSPEND,
@@ -372,7 +372,7 @@ class WorkbenchService(
         updatedAt = Instant.now(),
       )
       repository.save(entityToSave)
-    }!!
+    }
 
     auditLogger.logSuccess(
       operation = AuditLogger.Operation.RESUME,
@@ -414,7 +414,7 @@ class WorkbenchService(
     // Only save to DB after K8s resources are successfully updated.
     val savedEntity = transactionTemplate.execute {
       repository.save(updatedEntity.copy(ingressUrl = ingressUrl))
-    }!!
+    }
 
     auditLogger.logSuccess(
       operation = AuditLogger.Operation.UPDATE,
@@ -493,7 +493,7 @@ class WorkbenchService(
   ): WorkbenchResponse {
     val savedSuspendedEntity = transactionTemplate.execute {
       repository.save(updatedEntity)
-    }!!
+    }
     auditLogger.logSuccess(
       operation = AuditLogger.Operation.UPDATE,
       userId = userId,

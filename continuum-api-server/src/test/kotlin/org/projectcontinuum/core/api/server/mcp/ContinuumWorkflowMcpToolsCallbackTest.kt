@@ -25,7 +25,7 @@ class ContinuumWorkflowMcpToolsCallbackTest {
 
   private fun call(args: Map<String, Any>, tool: String = "validateContinuumWorkflow"): Pair<Boolean, String> {
     val callback = SyncMcpToolMethodCallback(ReturnMode.TEXT, toolMethod(tool), tools)
-    val result = callback.apply(mock(), CallToolRequest(tool, args))
+    val result = callback.apply(mock(), CallToolRequest.builder(tool).arguments(args).build())
     return (result.isError == true) to (result.content.single() as TextContent).text
   }
 

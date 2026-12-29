@@ -133,7 +133,7 @@ class NodeOutputRepository(
           val cells = resultSet.getArray("cells") as DuckDBArray
 
           @Suppress("UNCHECKED_CAST")
-          val cellsDtos = (cells.array as Array<Object>).mapNotNull {
+          val cellsDtos = (cells.array as Array<Any?>).mapNotNull {
             if (it is DuckDBStruct) {
               val value = (it.map["value"] as DuckDBResultSet.DuckDBBlobResult)
               CellDto(
